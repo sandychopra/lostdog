@@ -147,4 +147,4 @@ dropdb lostdog_restore_test
 ## Still to do (Phase 9)
 
 - Run the restore drill above once and record the result in [`external-services.md`](external-services.md#railway-production-hosting).
-- At launch: switch `NOTIFICATION_TO` to the Google Group, then have volunteers install the app from `7cornerscats.com`.
+- At launch: switch `NOTIFICATION_TO` to the Google Group, then have volunteers install the app from `7cornerscats.com` (send them [`install-app.md`](install-app.md)).
