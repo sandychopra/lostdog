@@ -5,6 +5,7 @@ import {
   Cat,
   ClipboardList,
   LayoutGrid,
+  KeyRound,
   LogOut,
   Megaphone,
   Menu,
@@ -128,13 +129,26 @@ export default function BottomNav() {
                 {label}
               </NavLink>
             ))}
+            <NavLink
+              to="/account/password"
+              onClick={() => setMoreOpen(false)}
+              className={({ isActive }) =>
+                cn(
+                  "mt-2 flex min-h-12 items-center gap-3 rounded-lg border-t px-3 text-base text-navy",
+                  isActive && "bg-muted font-bold",
+                )
+              }
+            >
+              <KeyRound className="size-5 text-blue" />
+              Change password
+            </NavLink>
             <button
               type="button"
               onClick={() => {
                 setMoreOpen(false);
                 void signOut();
               }}
-              className="mt-2 flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border-t px-3 text-base text-navy"
+              className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg px-3 text-base text-navy"
             >
               <LogOut className="size-5 text-blue" />
               Sign out

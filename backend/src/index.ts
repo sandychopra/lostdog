@@ -60,16 +60,26 @@ app.use(
 
 // Only sign-in attempts are brute-forceable; limiting all of /api/auth/* would
 // also count the get-session call the frontend makes on every page load.
+const authLimiterKey = clientIpHeader && {
+  keyGenerator: (req: Request) => ipKeyGenerator(req.get(clientIpHeader)?.trim() || req.ip || ""),
+};
 const signInLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 20,
   skip: () => !isProduction,
-  ...(clientIpHeader && {
-    keyGenerator: (req) => ipKeyGenerator(req.get(clientIpHeader)?.trim() || req.ip || ""),
-  }),
+  ...authLimiterKey,
+});
+// Each request emails someone, so keep it low enough that the form can't be
+// used to flood a user's inbox (or burn the SendGrid quota).
+const passwordResetLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 5,
+  skip: () => !isProduction,
+  ...authLimiterKey,
 });
 
 app.use("/api/auth/sign-in", signInLimiter);
+app.use("/api/auth/request-password-reset", passwordResetLimiter);
 app.all("/api/auth/*splat", toNodeHandler(auth));
 
 app.use(express.json());

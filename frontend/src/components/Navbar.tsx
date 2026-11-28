@@ -1,5 +1,5 @@
 import { Link, NavLink, useNavigate } from "react-router";
-import { LogOut } from "lucide-react";
+import { KeyRound, LogOut } from "lucide-react";
 import { Role } from "shared/constants/role.ts";
 import { authClient } from "../lib/auth-client";
 import { useReportShortcut } from "../lib/useMyDraft";
@@ -120,6 +120,12 @@ export default function Navbar() {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <div className="px-2 py-1.5 text-sm font-bold text-navy">{session.user.name}</div>
+                  <DropdownMenuItem asChild>
+                    <Link to="/account/password">
+                      <KeyRound className="size-4" />
+                      Change password
+                    </Link>
+                  </DropdownMenuItem>
                   <DropdownMenuItem onClick={signOut}>
                     <LogOut className="size-4" />
                     Sign out

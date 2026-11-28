@@ -1,6 +1,9 @@
 import { Navigate, Route, Routes as RouterRoutes } from "react-router";
 import { withSentryReactRouterV7Routing } from "@sentry/react";
 import LoginPage from "./components/LoginPage";
+import ForgotPasswordPage from "./components/ForgotPasswordPage";
+import ResetPasswordPage from "./components/ResetPasswordPage";
+import ChangePasswordPage from "./components/ChangePasswordPage";
 import UsersPage from "./components/UsersPage";
 import KennelsPage from "./components/KennelsPage";
 import CatsPage from "./components/CatsPage";
@@ -24,6 +27,16 @@ export default function App() {
       <ReloadPrompt />
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route
+          path="/account/password"
+          element={
+            <RequireAuth>
+              <ChangePasswordPage />
+            </RequireAuth>
+          }
+        />
         <Route
           path="/"
           element={

@@ -19,6 +19,14 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     return;
   }
 
+  // An admin set a temporary password: until the user picks their own (via Better
+  // Auth's /api/auth/change-password, which isn't behind this middleware), the
+  // rest of the API is off limits. The frontend redirects on this code.
+  if (session.user.mustChangePassword) {
+    res.status(403).json({ error: "Password change required", code: "PASSWORD_CHANGE_REQUIRED" });
+    return;
+  }
+
   (req as AuthedRequest).session = session;
   next();
 }

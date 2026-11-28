@@ -94,10 +94,14 @@ export default function UserForm({ user, onSuccess }: UserFormProps) {
             id="password"
             type="password"
             placeholder={isEdit ? "Leave blank to keep current" : "Minimum 8 characters"}
+            aria-describedby="password-help"
             autoComplete="new-password"
             aria-invalid={!!form.formState.errors.password}
             {...form.register("password")}
           />
+          <p id="password-help" className="text-sm text-muted-foreground">
+            Temporary: the user will be asked to choose their own at next sign-in.
+          </p>
           <ErrorMessage message={form.formState.errors.password?.message} />
         </div>
         <div className="space-y-2">

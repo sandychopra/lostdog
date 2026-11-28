@@ -3,10 +3,13 @@ import sgMail from "@sendgrid/mail";
 export interface EmailMessage {
   subject: string;
   text: string;
+  /** Overrides the default recipient, e.g. a password-reset email to one user. */
+  to?: string;
 }
 
-// Every notification goes to the one configured address (the Google Group in
-// production), so the recipient lives in the Mailer, not in each message.
+// Notifications go to the one configured address (the Google Group in
+// production), so the default recipient lives in the Mailer; a message only
+// names its own `to` when it's meant for one person.
 export interface Mailer {
   send(message: EmailMessage): Promise<void>;
 }
@@ -14,7 +17,7 @@ export interface Mailer {
 class ConsoleMailer implements Mailer {
   async send(message: EmailMessage): Promise<void> {
     console.log(
-      `[mailer] (not sent — console mailer)\nSubject: ${message.subject}\n\n${message.text}`,
+      `[mailer] (not sent — console mailer)\nTo: ${message.to ?? "(default recipient)"}\nSubject: ${message.subject}\n\n${message.text}`,
     );
   }
 }
@@ -30,7 +33,7 @@ class SendGridMailer implements Mailer {
 
   async send(message: EmailMessage): Promise<void> {
     await sgMail.send({
-      to: this.to,
+      to: message.to ?? this.to,
       from: this.from,
       subject: message.subject,
       text: message.text,

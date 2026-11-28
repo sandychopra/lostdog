@@ -1,7 +1,23 @@
+import * as Sentry from "@sentry/bun";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { APIError } from "better-auth/api";
+import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
+import { haveIBeenPwned } from "better-auth/plugins";
 import { prisma } from "./prisma.ts";
+import { mailer } from "./mailer.ts";
+import { renderPasswordResetEmail } from "./emailTemplates.ts";
+import {
+  assertPasswordNotCompromised,
+  COMPROMISED_PASSWORD_MESSAGE,
+  PasswordCheckError,
+} from "./passwords.ts";
+
+async function clearMustChangePassword(userId: string) {
+  await prisma.user.updateMany({
+    where: { id: userId, mustChangePassword: true },
+    data: { mustChangePassword: false },
+  });
+}
 
 export const auth = betterAuth({
   database: prismaAdapter(prisma, { provider: "postgresql" }),
@@ -21,7 +37,65 @@ export const auth = betterAuth({
       },
     },
   },
-  emailAndPassword: { enabled: true, disableSignUp: true },
+  emailAndPassword: {
+    enabled: true,
+    disableSignUp: true,
+    minPasswordLength: 8,
+    maxPasswordLength: 128,
+    resetPasswordTokenExpiresIn: 60 * 60,
+    // A reset is often because the account was compromised; end every session.
+    revokeSessionsOnPasswordReset: true,
+    sendResetPassword: async ({ user, url }) => {
+      // Deactivated users get nothing, but the response is the same either way,
+      // so the form doesn't reveal which emails have (active) accounts.
+      if ((user as { deletedAt?: Date | null }).deletedAt) return;
+      try {
+        await mailer.send(renderPasswordResetEmail(user, url));
+      } catch (error) {
+        console.error("Failed to send password reset email:", error);
+        Sentry.captureException(error);
+      }
+    },
+    onPasswordReset: async ({ user }) => {
+      await clearMustChangePassword(user.id);
+    },
+  },
+  hooks: {
+    // /reset-password consumes the one-time token before hashing, which is where
+    // the haveIBeenPwned plugin checks — so a breached password would burn the
+    // emailed link. Check first, while the link is still good.
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== "/reset-password") return;
+      const newPassword: unknown = ctx.body?.newPassword;
+      if (typeof newPassword !== "string") return;
+      try {
+        await assertPasswordNotCompromised(newPassword);
+      } catch (error) {
+        if (!(error instanceof PasswordCheckError)) throw error;
+        throw new APIError(error.status === 400 ? "BAD_REQUEST" : "SERVICE_UNAVAILABLE", {
+          message: error.message,
+          code: error.status === 400 ? "PASSWORD_COMPROMISED" : "PASSWORD_CHECK_UNAVAILABLE",
+        });
+      }
+    }),
+    // After an admin sets a temporary password the user must choose their own
+    // (see requireAuth); a successful self-service change clears that. The
+    // reset-password flow clears it in onPasswordReset above.
+    after: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== "/change-password" || isAPIError(ctx.context.returned)) return;
+      const userId = ctx.context.session?.user.id;
+      if (userId) await clearMustChangePassword(userId);
+    }),
+  },
+  plugins: [
+    // Rejects passwords found in known breaches on change/reset-password. The
+    // admin create/reset routes hash passwords themselves, so they run the same
+    // check via assertPasswordNotCompromised (passwords.ts).
+    haveIBeenPwned({
+      enabled: process.env.NODE_ENV !== "test",
+      customPasswordCompromisedMessage: COMPROMISED_PASSWORD_MESSAGE,
+    }),
+  ],
   // Better Auth's own rate limiter (on in production) and session IP tracking read
   // X-Forwarded-For by default; behind a proxy that sends the client IP in its own
   // header instead (CLIENT_IP_HEADER, see index.ts) read that, or every client
@@ -45,6 +119,12 @@ export const auth = betterAuth({
       deletedAt: {
         type: "date",
         required: false,
+        input: false,
+      },
+      mustChangePassword: {
+        type: "boolean",
+        required: false,
+        defaultValue: false,
         input: false,
       },
     },
