@@ -9,6 +9,7 @@ import {
 import { CatEntryType } from "shared/constants/catEntryType.ts";
 import { Role } from "shared/constants/role.ts";
 import { ShiftReportStatus } from "shared/constants/shiftReportStatus.ts";
+import { ShiftType } from "shared/constants/shiftType.ts";
 import { requireAuth, type AuthedRequest } from "../middleware/requireAuth.ts";
 import { validate } from "../lib/validate.ts";
 import { prisma } from "../lib/prisma.ts";
@@ -76,6 +77,27 @@ function detailFields(detail: GroupEntryCatDetailInput) {
   return {
     wetFoodAmount: detail.wetFoodAmount ?? null,
     foodNotes: detail.foodNotes ?? null,
+  };
+}
+
+// Mid-day volunteers only give snacks, so a Mid-day report records no wet
+// food. The form hides the field; this also drops a value entered before the
+// shift type was switched to Mid-day.
+export function withoutMidDayWetFood<T extends CreateShiftReportInput>(data: T): T {
+  if (data.shiftType !== ShiftType.MidDay) return data;
+  return {
+    ...data,
+    catEntries: data.catEntries.map((entry) =>
+      entry.entryType === CatEntryType.Individual
+        ? { ...entry, wetFoodAmount: undefined }
+        : {
+            ...entry,
+            catDetails: entry.catDetails.map((detail) => ({
+              ...detail,
+              wetFoodAmount: undefined,
+            })),
+          },
+    ),
   };
 }
 
@@ -258,8 +280,9 @@ router.post("/", requireAuth, async (req, res: Response) => {
   const requestedStatus = resolveRequestedStatus(req.body);
   const contentSchema =
     requestedStatus === ShiftReportStatus.Draft ? draftShiftReportSchema : createShiftReportSchema;
-  const data = validate(contentSchema, req.body, res);
-  if (!data) return;
+  const parsed = validate(contentSchema, req.body, res);
+  if (!parsed) return;
+  const data = withoutMidDayWetFood(parsed);
 
   if (!(await validateReferences(data, res))) return;
 
@@ -347,19 +370,20 @@ router.put("/:id", requireAuth, async (req, res: Response) => {
     res.status(403).json({ error: "Only the report's author or an Admin can edit it" });
     return;
   }
+  // A Submitted report is read-only; its author unsubmits it (POST
+  // /:id/unsubmit) to turn it back into a Draft and edit that.
+  if (existing.status === ShiftReportStatus.Submitted) {
+    res.status(409).json({ error: "Unsubmit the report to edit it" });
+    return;
+  }
 
-  // A Submitted report can never go back to Draft — once submitted it always
-  // requires full/strict validation, regardless of what the client requests.
-  const clientRequestedStatus = resolveRequestedStatus(req.body);
-  const effectiveStatus =
-    existing.status === ShiftReportStatus.Submitted
-      ? ShiftReportStatus.Submitted
-      : clientRequestedStatus;
+  const effectiveStatus = resolveRequestedStatus(req.body);
   const contentSchema =
     effectiveStatus === ShiftReportStatus.Draft ? draftShiftReportSchema : updateShiftReportSchema;
 
-  const data = validate(contentSchema, req.body, res);
-  if (!data) return;
+  const parsed = validate(contentSchema, req.body, res);
+  if (!parsed) return;
+  const data = withoutMidDayWetFood(parsed);
 
   if (!(await validateReferences(data, res))) return;
 
@@ -504,10 +528,7 @@ router.put("/:id", requireAuth, async (req, res: Response) => {
           isSplitShift: data.isSplitShift,
           splitShiftPosition: data.splitShiftPosition ?? null,
           status: effectiveStatus,
-          submittedAt:
-            effectiveStatus === ShiftReportStatus.Submitted
-              ? (existing.submittedAt ?? new Date())
-              : null,
+          submittedAt: effectiveStatus === ShiftReportStatus.Submitted ? new Date() : null,
           cleaningNotes: data.cleaningNotes ?? null,
           suppliesNotes: data.suppliesNotes ?? null,
           otherNotes: data.otherNotes ?? null,
@@ -524,6 +545,76 @@ router.put("/:id", requireAuth, async (req, res: Response) => {
   });
 
   res.json({ shiftReport });
+});
+
+// Only the author can unsubmit their Submitted report, turning it back into
+// their Draft so they can correct it and submit again. Resubmitting sends the
+// group a fresh email, marked "(Updated)" if the first one already went out.
+// Blocked while the author has another Draft open, to keep the one-open-draft
+// rule that POST enforces (under the same per-author lock).
+router.post("/:id/unsubmit", requireAuth, async (req, res: Response) => {
+  const id = Number(req.params.id);
+  const session = (req as AuthedRequest).session;
+
+  const existing = await prisma.shiftReport.findUnique({
+    where: { id },
+    select: { authorId: true, status: true },
+  });
+  if (!existing) {
+    res.status(404).json({ error: "Shift report not found" });
+    return;
+  }
+  if (existing.authorId !== session.user.id) {
+    res.status(403).json({ error: "Only the report's author can unsubmit it" });
+    return;
+  }
+
+  const result = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${existing.authorId}))`;
+    const report = await tx.shiftReport.findUniqueOrThrow({
+      where: { id },
+      select: { status: true, emailSentAt: true, resubmitted: true },
+    });
+    if (report.status !== ShiftReportStatus.Submitted) return { notSubmitted: true as const };
+
+    const otherDraft = await tx.shiftReport.findFirst({
+      where: { authorId: existing.authorId, status: ShiftReportStatus.Draft },
+      select: { id: true },
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+    });
+    if (otherDraft) return { draftId: otherDraft.id };
+
+    await tx.shiftReport.update({
+      where: { id },
+      data: {
+        status: ShiftReportStatus.Draft,
+        submittedAt: null,
+        resubmitted: report.resubmitted || report.emailSentAt !== null,
+        emailSentAt: null,
+        emailAttempts: 0,
+        emailLastError: null,
+      },
+    });
+    const shiftReport = await tx.shiftReport.findUniqueOrThrow({
+      where: { id },
+      include: shiftReportInclude,
+      omit: outboxOmit,
+    });
+    return { shiftReport };
+  });
+
+  if ("notSubmitted" in result) {
+    res.status(409).json({ error: "Only a submitted report can be unsubmitted" });
+    return;
+  }
+  if ("draftId" in result) {
+    res.status(409).json({
+      error: "You already have a draft in progress — submit or discard it first",
+      draftId: result.draftId,
+    });
+    return;
+  }
+  res.json({ shiftReport: result.shiftReport });
 });
 
 // Admins can delete any report; an author can discard their own Draft (most

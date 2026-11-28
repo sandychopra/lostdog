@@ -279,6 +279,70 @@ describe("ShiftReportForm", () => {
     expect(screen.getAllByRole("radio", { name: "Most" }).length).toBeGreaterThan(0);
   });
 
+  test("a Mid-day report hides Wet Food (snacks only) but keeps Dry Food", async () => {
+    const user = userEvent.setup();
+    renderWithQuery(<ShiftReportForm onSuccess={() => {}} />);
+
+    await user.selectOptions(screen.getByLabelText("Shift Type"), "Morning");
+    const addPicker = await screen.findByRole("combobox", { name: /add a cat/i });
+    await user.selectOptions(addPicker, "cat:1");
+    await user.selectOptions(addPicker, "group:10");
+    let dialog = await openEditor(user, "Pepsi");
+    expect(within(dialog).getByRole("radiogroup", { name: "Wet food amount" })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+
+    await user.selectOptions(screen.getByLabelText("Shift Type"), "MidDay");
+
+    dialog = await openEditor(user, "Pepsi");
+    expect(within(dialog).queryByRole("radiogroup", { name: "Wet food amount" })).toBeNull();
+    expect(within(dialog).getByRole("radiogroup", { name: "Dry food amount" })).toBeInTheDocument();
+    expect(within(dialog).getByText(/snacks only/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+
+    dialog = await openEditor(user, "Sprite / Nehi");
+    expect(within(dialog).queryByRole("radiogroup", { name: /wet food amount/ })).toBeNull();
+    expect(within(dialog).getByRole("radiogroup", { name: "Dry food amount" })).toBeInTheDocument();
+    expect(within(dialog).getByText(/snacks only/)).toBeInTheDocument();
+  });
+
+  test("switching to Mid-day clears wet food already entered", async () => {
+    const user = userEvent.setup();
+    renderWithQuery(<ShiftReportForm onSuccess={() => {}} />);
+    await waitForInitialDraft();
+
+    await user.selectOptions(screen.getByLabelText("Shift Type"), "Morning");
+    await user.selectOptions(await screen.findByRole("combobox", { name: /add a cat/i }), [
+      "cat:1",
+    ]);
+    const dialog = await openEditor(user, "Pepsi");
+    await user.click(
+      within(within(dialog).getByRole("radiogroup", { name: "Wet food amount" })).getByRole(
+        "radio",
+        {
+          name: "All",
+        },
+      ),
+    );
+    await user.click(
+      within(within(dialog).getByRole("radiogroup", { name: "Dry food amount" })).getByRole(
+        "radio",
+        {
+          name: "Some",
+        },
+      ),
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+
+    await user.selectOptions(screen.getByLabelText("Shift Type"), "MidDay");
+    await user.click(screen.getByRole("button", { name: "Submit Report" }));
+
+    await waitFor(() => expect(submittedPayloads()).toHaveLength(1));
+    const [entry] = (submittedPayloads()[0] as unknown as { catEntries: Record<string, unknown>[] })
+      .catEntries;
+    expect(entry).toMatchObject({ dryFoodAmount: "Some" });
+    expect(entry!.wetFoodAmount).toBeUndefined();
+  });
+
   test("group entry has no Water noted field", async () => {
     const user = userEvent.setup();
     renderWithQuery(<ShiftReportForm onSuccess={() => {}} />);

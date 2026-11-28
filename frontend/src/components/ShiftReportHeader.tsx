@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { isAxiosError } from "axios";
 import { Link, useNavigate } from "react-router";
-import { ChevronLeft, Eye, MoreVertical, Pencil, Trash2 } from "lucide-react";
+import { ChevronLeft, Eye, MoreVertical, Pencil, Trash2, Undo2 } from "lucide-react";
 import { Role } from "shared/constants/role.ts";
 import { ShiftReportStatus } from "shared/constants/shiftReportStatus.ts";
 import { shiftTypeLabel } from "shared/constants/shiftType.ts";
@@ -43,21 +44,25 @@ interface ShiftReportHeaderProps {
 /**
  * Title block shared by a report's view and edit pages: a link back to the
  * list, date and shift, status, author, and (top right) a visible button to
- * switch between viewing and editing — kept out of the ⋮ menu so volunteers
- * can find Edit — plus a ⋮ menu holding Delete (Admins) or Discard draft
- * (the author of a draft).
+ * switch between viewing and editing a Draft — kept out of the ⋮ menu so
+ * volunteers can find Edit — plus a ⋮ menu holding Delete (Admins) or
+ * Discard draft (the author of a draft). A Submitted report can't be edited;
+ * its author gets an Unsubmit button instead, which turns it back into their
+ * Draft.
  */
 export default function ShiftReportHeader({ report, mode }: ShiftReportHeaderProps) {
   const navigate = useNavigate();
   const { data: session } = authClient.useSession();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [confirmingUnsubmit, setConfirmingUnsubmit] = useState(false);
 
   const isAdmin = session?.user.role === Role.Admin;
   const isAuthor = report.authorId === session?.user.id;
   const isDraft = report.status === ShiftReportStatus.Draft;
   const canEdit = isAuthor || isAdmin;
   const canDelete = isAdmin || (isAuthor && isDraft);
-  const showEdit = mode === "view" && canEdit;
+  const showEdit = mode === "view" && canEdit && isDraft;
+  const showUnsubmit = mode === "view" && isAuthor && !isDraft;
   const showView = mode === "edit";
 
   return (
@@ -86,7 +91,7 @@ export default function ShiftReportHeader({ report, mode }: ShiftReportHeaderPro
           </p>
         </div>
 
-        {(showEdit || showView || canDelete) && (
+        {(showEdit || showUnsubmit || showView || canDelete) && (
           <div className="flex shrink-0 items-center gap-1">
             {showEdit && (
               <Button
@@ -96,6 +101,12 @@ export default function ShiftReportHeader({ report, mode }: ShiftReportHeaderPro
               >
                 <Pencil className="h-4 w-4" />
                 Edit
+              </Button>
+            )}
+            {showUnsubmit && (
+              <Button type="button" variant="outline" onClick={() => setConfirmingUnsubmit(true)}>
+                <Undo2 className="h-4 w-4" />
+                Unsubmit
               </Button>
             )}
             {showView && (
@@ -138,6 +149,14 @@ export default function ShiftReportHeader({ report, mode }: ShiftReportHeaderPro
         onOpenChange={setConfirmingDelete}
         onDeleted={() => navigate("/shift-reports")}
       />
+      {showUnsubmit && (
+        <UnsubmitShiftReportDialog
+          reportId={report.id}
+          open={confirmingUnsubmit}
+          onOpenChange={setConfirmingUnsubmit}
+          onUnsubmitted={() => navigate(`/shift-reports/${report.id}/edit`)}
+        />
+      )}
     </div>
   );
 }
@@ -202,6 +221,87 @@ export function DeleteShiftReportDialog({
             disabled={deleteMutation.isPending}
           >
             {isDraft ? "Discard" : "Confirm"}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+interface UnsubmitShiftReportDialogProps {
+  reportId: number;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onUnsubmitted: () => void;
+}
+
+/**
+ * Confirm-then-unsubmit for the author's own Submitted report. Fails with a
+ * link to their open draft when they already have one (one draft per user).
+ */
+function UnsubmitShiftReportDialog({
+  reportId,
+  open,
+  onOpenChange,
+  onUnsubmitted,
+}: UnsubmitShiftReportDialogProps) {
+  const queryClient = useQueryClient();
+
+  const unsubmitMutation = useMutation({
+    mutationFn: () => api.post(`/api/shift-reports/${reportId}/unsubmit`),
+    onSuccess: async () => {
+      onOpenChange(false);
+      // Includes the report itself and the my-draft query behind "Edit Draft".
+      await queryClient.invalidateQueries({ queryKey: ["shiftReports"] });
+      onUnsubmitted();
+    },
+  });
+
+  const error = unsubmitMutation.error;
+  const otherDraftId =
+    isAxiosError(error) && typeof error.response?.data?.draftId === "number"
+      ? (error.response.data.draftId as number)
+      : null;
+
+  return (
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) unsubmitMutation.reset();
+        onOpenChange(next);
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Unsubmit Shift Report</AlertDialogTitle>
+          <AlertDialogDescription>
+            This report goes back to being your draft so you can edit it and submit it again. The
+            group will get an updated email when you resubmit.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        {unsubmitMutation.isError && (
+          <div className="space-y-2">
+            <ErrorAlert error={error} fallback="Failed to unsubmit report" />
+            {otherDraftId !== null && (
+              <Link
+                to={`/shift-reports/${otherDraftId}/edit`}
+                className="text-sm font-medium text-primary underline underline-offset-4"
+              >
+                Go to your draft
+              </Link>
+            )}
+          </div>
+        )}
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={(event) => {
+              event.preventDefault();
+              unsubmitMutation.mutate();
+            }}
+            disabled={unsubmitMutation.isPending}
+          >
+            Unsubmit
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

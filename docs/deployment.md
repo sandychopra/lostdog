@@ -36,9 +36,10 @@ Production runs as **one Railway service** built from the root `Dockerfile`, plu
    S3_SECRET_ACCESS_KEY=
 
    SENDGRID_API_KEY=
-   EMAIL_FROM=
+   EMAIL_FROM="7 Corners Cats <noreply@7cornerscats.com>"  # no-reply sender; authenticate 7cornerscats.com in SendGrid (Sender Authentication, DNS records in Cloudflare) first
    NOTIFICATION_TO=                                # a personal address while testing; the Google Group at launch
                                                    # (password-reset emails go to the user's own address instead)
+   # APP_TIMEZONE=America/New_York                 # optional; zone for times in emails (default shown)
 
    SENTRY_DSN=                                     # lostdog-server
    PUBLIC_SENTRY_DSN=                              # lostdog-frontend (build-time; inlined into the bundle)

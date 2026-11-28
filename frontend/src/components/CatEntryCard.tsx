@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ShiftType } from "shared/constants/shiftType.ts";
 import { useWatch } from "react-hook-form";
 import { MoreVertical, Pencil, Trash2 } from "lucide-react";
 import { CatEntryType } from "shared/constants/catEntryType.ts";
@@ -69,6 +70,8 @@ export default function CatEntryCard({
   const [editing, setEditing] = useState(false);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const entry = useWatch({ control: form.control, name: `catEntries.${index}` as const });
+  // Mid-day records no wet food (the server drops it), so don't badge any.
+  const isMidDay = useWatch({ control: form.control, name: "shiftType" }) === ShiftType.MidDay;
   const entryError = (form.formState.errors.catEntries?.[index] as { message?: string } | undefined)
     ?.message;
 
@@ -133,10 +136,11 @@ export default function CatEntryCard({
             {fecal && <Badge variant="outline">Fecal: {fecal}</Badge>}
             {entry.pee && <Badge variant="outline">Pee</Badge>}
             {entry.dryFoodAmount && <Badge variant="outline">Dry: {entry.dryFoodAmount}</Badge>}
-            {!isGroup && entry.wetFoodAmount && (
+            {!isGroup && !isMidDay && entry.wetFoodAmount && (
               <Badge variant="outline">Wet: {entry.wetFoodAmount}</Badge>
             )}
             {isGroup &&
+              !isMidDay &&
               (entry.catDetails ?? []).map((detail) => {
                 const name = members.find((m) => m.id === Number(detail.catId))?.name;
                 return detail.wetFoodAmount && name ? (
