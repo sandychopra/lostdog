@@ -197,7 +197,7 @@ export default function ShiftReportForm({
         },
   });
 
-  const { control, register, formState } = form;
+  const { control, register, formState, getValues, setValue } = form;
 
   // Tracks the authoritative saved report once one exists, independent of
   // the `report` prop (which won't update after the parent's background
@@ -235,6 +235,20 @@ export default function ShiftReportForm({
   ).length;
 
   const catOptions = (cats ?? []).map((c) => ({ id: c.id, name: c.name }));
+
+  function clearWetFood() {
+    getValues("catEntries").forEach((entry, i) => {
+      if (entry.entryType === CatEntryType.Individual) {
+        if (entry.wetFoodAmount) setValue(`catEntries.${i}.wetFoodAmount`, undefined);
+        return;
+      }
+      entry.catDetails.forEach((detail, j) => {
+        if (detail.wetFoodAmount) {
+          setValue(`catEntries.${i}.catDetails.${j}.wetFoodAmount`, undefined);
+        }
+      });
+    });
+  }
 
   // The saved report's id, as a ref so a save that starts right after the
   // first draft was created PUTs to it instead of POSTing a second report.
@@ -630,7 +644,13 @@ export default function ShiftReportForm({
           <NativeSelect
             id="shiftType"
             aria-invalid={formState.errors.shiftType ? true : undefined}
-            {...register("shiftType")}
+            {...register("shiftType", {
+              // Mid-day is snacks only: its cat cards hide Wet Food, so clear
+              // any already entered rather than keep a hidden value.
+              onChange: (event: { target: { value: string } }) => {
+                if (event.target.value === ShiftType.MidDay) clearWetFood();
+              },
+            })}
           >
             <NativeSelectOption value={NO_SHIFT_TYPE}>Select shift…</NativeSelectOption>
             <NativeSelectOption value={ShiftType.Morning}>Morning</NativeSelectOption>

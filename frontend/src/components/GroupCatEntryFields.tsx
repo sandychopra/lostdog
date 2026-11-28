@@ -7,6 +7,8 @@ import FecalScorePicker from "./FecalScorePicker";
 import CollarDot from "./CollarDot";
 import ErrorMessage from "./ErrorMessage";
 import type { Cat } from "./CatsTable";
+import MidDaySnacksNote from "./MidDaySnacksNote";
+import { ShiftType } from "shared/constants/shiftType.ts";
 import type { ShiftReportFormApi } from "../lib/shiftReportForm";
 
 interface GroupCatEntryFieldsProps {
@@ -29,6 +31,7 @@ function GroupCatDetailFields({
   const { control, register, setValue } = form;
   const base = `catEntries.${entryIndex}.catDetails.${detailIndex}` as const;
   const wetFoodAmount = useWatch({ control, name: `${base}.wetFoodAmount` as const });
+  const isMidDay = useWatch({ control, name: "shiftType" }) === ShiftType.MidDay;
 
   return (
     // A plain heading rather than a <legend>: browsers draw a legend on the
@@ -45,14 +48,18 @@ function GroupCatDetailFields({
         <span className="truncate">{cat.name}</span>
         <CollarDot color={cat.collarColor} />
       </h3>
-      <div className="space-y-1">
-        <Label>Wet Food</Label>
-        <FoodAmountPicker
-          aria-label={`${cat.name} wet food amount`}
-          value={wetFoodAmount}
-          onChange={(v) => setValue(`${base}.wetFoodAmount` as const, v, { shouldValidate: true })}
-        />
-      </div>
+      {!isMidDay && (
+        <div className="space-y-1">
+          <Label>Wet Food</Label>
+          <FoodAmountPicker
+            aria-label={`${cat.name} wet food amount`}
+            value={wetFoodAmount}
+            onChange={(v) =>
+              setValue(`${base}.wetFoodAmount` as const, v, { shouldValidate: true })
+            }
+          />
+        </div>
+      )}
       <div className="space-y-1">
         <Label htmlFor={`${base}.foodNotes`}>Food Notes</Label>
         <Textarea
@@ -77,6 +84,7 @@ export default function GroupCatEntryFields({ form, index, cats }: GroupCatEntry
   const fecalScores = useWatch({ control, name: `${base}.fecalScores` as const }) ?? [];
   const fecalEmpty = useWatch({ control, name: `${base}.fecalEmpty` as const }) ?? false;
   const dryFoodAmount = useWatch({ control, name: `${base}.dryFoodAmount` as const });
+  const isMidDay = useWatch({ control, name: "shiftType" }) === ShiftType.MidDay;
 
   const { fields: detailFields } = useFieldArray({
     control,
@@ -153,6 +161,7 @@ export default function GroupCatEntryFields({ form, index, cats }: GroupCatEntry
       {detailFields.length > 0 && (
         <div className="space-y-2">
           <Label>Per-Cat Details</Label>
+          {isMidDay && <MidDaySnacksNote />}
           <div className="space-y-3">
             {detailFields.map((field, detailIndex) => {
               const cat = cats.find((c) => c.id === Number(field.catId));

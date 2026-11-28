@@ -5,6 +5,8 @@ import { Checkbox } from "./ui/checkbox";
 import FecalScorePicker from "./FecalScorePicker";
 import FoodAmountPicker from "./FoodAmountPicker";
 import ErrorMessage from "./ErrorMessage";
+import MidDaySnacksNote from "./MidDaySnacksNote";
+import { ShiftType } from "shared/constants/shiftType.ts";
 import type { ShiftReportFormApi } from "../lib/shiftReportForm";
 
 interface CatEntryFieldsProps {
@@ -25,6 +27,7 @@ export default function CatEntryFields({ form, index }: CatEntryFieldsProps) {
   const fecalEmpty = useWatch({ control, name: `${base}.fecalEmpty` as const }) ?? false;
   const dryFoodAmount = useWatch({ control, name: `${base}.dryFoodAmount` as const });
   const wetFoodAmount = useWatch({ control, name: `${base}.wetFoodAmount` as const });
+  const isMidDay = useWatch({ control, name: "shiftType" }) === ShiftType.MidDay;
 
   return (
     <div className="space-y-4">
@@ -78,14 +81,20 @@ export default function CatEntryFields({ form, index }: CatEntryFieldsProps) {
         />
       </div>
 
-      <div className="space-y-2">
-        <Label>Wet Food</Label>
-        <FoodAmountPicker
-          aria-label="Wet food amount"
-          value={wetFoodAmount}
-          onChange={(v) => setValue(`${base}.wetFoodAmount` as const, v, { shouldValidate: true })}
-        />
-      </div>
+      {isMidDay ? (
+        <MidDaySnacksNote />
+      ) : (
+        <div className="space-y-2">
+          <Label>Wet Food</Label>
+          <FoodAmountPicker
+            aria-label="Wet food amount"
+            value={wetFoodAmount}
+            onChange={(v) =>
+              setValue(`${base}.wetFoodAmount` as const, v, { shouldValidate: true })
+            }
+          />
+        </div>
+      )}
 
       <div className="space-y-2">
         <Label htmlFor={`${base}.foodNotes`}>Food Notes</Label>

@@ -11,7 +11,7 @@ mock.module("../lib/prisma.ts", () => ({
 }));
 mock.module("../middleware/requireAuth.ts", () => ({ requireAuth: fakeRequireAuth }));
 
-const { default: router } = await import("./shiftReports.ts");
+const { default: router, withoutMidDayWetFood } = await import("./shiftReports.ts");
 const server = await serveRouter("/api/shift-reports", router);
 afterAll(() => server.close());
 
@@ -127,6 +127,129 @@ describe("PUT /api/shift-reports/:id — author or Admin", () => {
     const res = await server.call("PUT", `/${report.id}`, bob, draftBody);
 
     expect(res.status).toBe(403);
+  });
+
+  test("a submitted report can't be edited, even by its author or an Admin", async () => {
+    const report = seedReport(alice.id, ShiftReportStatus.Submitted);
+
+    for (const user of [alice, admin]) {
+      const res = await server.call("PUT", `/${report.id}`, user, draftBody);
+      expect(res.status).toBe(409);
+    }
+    expect(db.rows("shiftReport")[0]).toEqual(
+      expect.objectContaining({ status: ShiftReportStatus.Submitted }),
+    );
+  });
+});
+
+describe("POST /api/shift-reports/:id/unsubmit", () => {
+  const emailedAt = new Date("2026-11-27T13:00:00Z");
+  function seedSubmitted(authorId: string, overrides: Record<string, unknown> = {}) {
+    return seedReport(authorId, ShiftReportStatus.Submitted, {
+      submittedAt: new Date("2026-11-27T12:30:00Z"),
+      emailSentAt: emailedAt,
+      emailAttempts: 1,
+      emailLastError: null,
+      resubmitted: false,
+      ...overrides,
+    });
+  }
+
+  test("turns the author's submitted report back into their draft and re-arms its email", async () => {
+    const report = seedSubmitted(alice.id);
+
+    const res = await server.call("POST", `/${report.id}/unsubmit`, alice);
+
+    expect(res.status).toBe(200);
+    expect(db.rows("shiftReport")[0]).toEqual(
+      expect.objectContaining({
+        status: ShiftReportStatus.Draft,
+        submittedAt: null,
+        emailSentAt: null,
+        emailAttempts: 0,
+        resubmitted: true,
+      }),
+    );
+  });
+
+  test("isn't marked resubmitted when the first email never went out", async () => {
+    const report = seedSubmitted(alice.id, { emailSentAt: null });
+
+    await server.call("POST", `/${report.id}/unsubmit`, alice);
+
+    expect(db.rows("shiftReport")[0]).toEqual(expect.objectContaining({ resubmitted: false }));
+  });
+
+  test("only the author can unsubmit — not another volunteer, not an Admin", async () => {
+    const report = seedSubmitted(alice.id);
+
+    for (const user of [bob, admin]) {
+      const res = await server.call("POST", `/${report.id}/unsubmit`, user);
+      expect(res.status).toBe(403);
+    }
+    expect(db.rows("shiftReport")[0]).toEqual(
+      expect.objectContaining({ status: ShiftReportStatus.Submitted }),
+    );
+  });
+
+  test("rejects a report that's already a draft", async () => {
+    const report = seedReport(alice.id, ShiftReportStatus.Draft);
+
+    const res = await server.call("POST", `/${report.id}/unsubmit`, alice);
+
+    expect(res.status).toBe(409);
+    expect(res.body.draftId).toBeUndefined();
+  });
+
+  test("blocked while the author has another draft open, returning its id", async () => {
+    const report = seedSubmitted(alice.id);
+    const draft = seedReport(alice.id, ShiftReportStatus.Draft);
+
+    const res = await server.call("POST", `/${report.id}/unsubmit`, alice);
+
+    expect(res.status).toBe(409);
+    expect(res.body.draftId).toBe(draft.id);
+    expect(db.where("shiftReport", { id: report.id })[0]).toEqual(
+      expect.objectContaining({ status: ShiftReportStatus.Submitted }),
+    );
+  });
+
+  test("returns 404 for a missing report", async () => {
+    const res = await server.call("POST", "/12345/unsubmit", alice);
+
+    expect(res.status).toBe(404);
+  });
+});
+
+describe("withoutMidDayWetFood", () => {
+  const entries = [
+    { entryType: "Individual", catId: 1, wetFoodAmount: "All", dryFoodAmount: "Some" },
+    {
+      entryType: "Group",
+      groupId: 2,
+      dryFoodAmount: "Most",
+      catDetails: [{ catId: 3, wetFoodAmount: "Some", foodNotes: "ate treats" }],
+    },
+  ];
+  const report = (shiftType: string) =>
+    ({ shiftType, catEntries: entries }) as unknown as Parameters<typeof withoutMidDayWetFood>[0];
+
+  test("drops wet food from every entry on a Mid-day report, keeping dry food and notes", () => {
+    const result = withoutMidDayWetFood(report("MidDay"));
+
+    expect(result.catEntries).toEqual([
+      expect.objectContaining({ wetFoodAmount: undefined, dryFoodAmount: "Some" }),
+      expect.objectContaining({
+        dryFoodAmount: "Most",
+        catDetails: [{ catId: 3, wetFoodAmount: undefined, foodNotes: "ate treats" }],
+      }),
+    ]);
+  });
+
+  test("leaves other shifts alone", () => {
+    const input = report("Morning");
+
+    expect(withoutMidDayWetFood(input)).toBe(input);
   });
 });
 

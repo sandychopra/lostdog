@@ -163,6 +163,17 @@ describe("flushPendingEmails", () => {
     expect(draft.emailAttempts).toBe(0);
   });
 
+  test("re-emails a resubmitted report, marked as updated", async () => {
+    // What an unsubmit + resubmit leaves: Submitted again, email re-armed.
+    addShiftReport({ resubmitted: true, emailSentAt: null, emailAttempts: 0 });
+    const { mailer, sent } = recordingMailer();
+
+    await flushPendingEmails(mailer);
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.subject).toStartWith("(Updated) Shift report: 2026-10-20 Morning");
+  });
+
   test("records a failed send and retries it on the next flush", async () => {
     const notification = addNotification();
     const report = addShiftReport();

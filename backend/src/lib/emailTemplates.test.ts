@@ -6,7 +6,7 @@ import {
   type NotificationForEmail,
   type ShiftReportForEmail,
 } from "./emailTemplates.ts";
-import { createMailer } from "./mailer.ts";
+import { createMailer, NO_REPLY_FOOTER, withNoReplyFooter } from "./mailer.ts";
 
 function notification(overrides: Partial<NotificationForEmail>): NotificationForEmail {
   return {
@@ -155,7 +155,7 @@ describe("renderShiftReportEmail", () => {
     } as unknown as ShiftReportForEmail;
 
     const { subject, text } = renderShiftReportEmail(report);
-    expect(subject).toContain("2026-10-15 Mid-day");
+    expect(subject).toStartWith("Shift report: 2026-10-15 Mid-day");
     expect(text).toContain("Cleaning notes:");
     expect(text).toContain("- Pepsi");
     expect(text).toMatch(/Medical notes:\n- Pepsi: Sneezing$/m);
@@ -163,6 +163,9 @@ describe("renderShiftReportEmail", () => {
     // A blank play group note leaves no dangling colon.
     expect(text).toMatch(/Play groups:\n- Pepsi$/m);
     expect(text).toContain("Photos are not included");
+
+    const resent = renderShiftReportEmail({ ...report, resubmitted: true });
+    expect(resent.subject).toStartWith("(Updated) Shift report: 2026-10-15 Mid-day");
   });
 });
 
@@ -175,6 +178,13 @@ describe("renderPasswordResetEmail", () => {
     expect(email.text).toContain("Hi Pat,");
     expect(email.text).toContain(url);
     expect(email.text).toContain("expires in 1 hour");
+  });
+});
+
+describe("withNoReplyFooter", () => {
+  test("appends the do-not-reply footer under a signature separator", () => {
+    expect(withNoReplyFooter("Hello")).toBe(`Hello\n\n-- \n${NO_REPLY_FOOTER}`);
+    expect(NO_REPLY_FOOTER).toContain("please don't reply");
   });
 });
 

@@ -118,6 +118,7 @@ erDiagram
     DateTime email_sent_at "❓"
     Int email_attempts 
     String email_last_error "❓"
+    Boolean resubmitted 
     DateTime created_at 
     DateTime updated_at 
     }

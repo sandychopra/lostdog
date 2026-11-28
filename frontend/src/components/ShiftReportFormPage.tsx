@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
+import { ShiftReportStatus } from "shared/constants/shiftReportStatus.ts";
 import { shiftTypeLabel } from "shared/constants/shiftType.ts";
 import { api } from "../lib/api";
 import { MY_DRAFT_QUERY_KEY, useMyDraft } from "../lib/useMyDraft";
@@ -64,6 +65,11 @@ export default function ShiftReportFormPage() {
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
 
   const blockingDraft = !isEdit && !newFormAllowed && myDraft ? myDraft : null;
+
+  // A Submitted report is read-only (its author unsubmits it to edit it).
+  if (report?.status === ShiftReportStatus.Submitted) {
+    return <Navigate to={`/shift-reports/${report.id}`} replace />;
+  }
 
   return (
     <AppLayout width="3xl">

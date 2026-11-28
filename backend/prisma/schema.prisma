@@ -316,6 +316,9 @@ model ShiftReport {
   emailSentAt        DateTime?           @map("email_sent_at")
   emailAttempts      Int                 @default(0) @map("email_attempts")
   emailLastError     String?             @map("email_last_error")
+  // Set when the author unsubmits a report whose email already went out, so
+  // the email sent on resubmit is labelled "(Updated)".
+  resubmitted        Boolean             @default(false) @map("resubmitted")
   createdAt          DateTime            @default(now()) @map("created_at")
   updatedAt          DateTime            @updatedAt @map("updated_at")
 

@@ -41,6 +41,12 @@ function CatEntrySummary({ entry }: { entry: CatEntry }) {
             <dd>{entry.dryFoodAmount}</dd>
           </>
         )}
+        {entry.entryType === CatEntryType.Individual && entry.wetFoodAmount && (
+          <>
+            <dt className="text-muted-foreground">Wet food</dt>
+            <dd>{entry.wetFoodAmount}</dd>
+          </>
+        )}
         {entry.foodNotes && (
           <>
             <dt className="text-muted-foreground">Food notes</dt>
@@ -48,14 +54,21 @@ function CatEntrySummary({ entry }: { entry: CatEntry }) {
           </>
         )}
       </dl>
-      {entry.entryType === CatEntryType.Group && entry.groupDetails.length > 0 && (
-        <div className="space-y-2">
-          {entry.groupDetails.map((detail) => (
-            <div key={detail.id} className="rounded-md bg-muted/40 p-2 text-sm">
-              <p className="font-medium">{detail.cat.name}</p>
-              <p className="text-muted-foreground">Wet food: {detail.wetFoodAmount ?? "—"}</p>
-            </div>
-          ))}
+      {entry.entryType === CatEntryType.Group && (
+        <div className="space-y-2 empty:hidden">
+          {entry.groupDetails
+            .filter((detail) => detail.wetFoodAmount || detail.foodNotes)
+            .map((detail) => (
+              <div key={detail.id} className="rounded-md bg-muted/40 p-2 text-sm">
+                <p className="font-medium">{detail.cat.name}</p>
+                {detail.wetFoodAmount && (
+                  <p className="text-muted-foreground">Wet food: {detail.wetFoodAmount}</p>
+                )}
+                {detail.foodNotes && (
+                  <p className="text-muted-foreground">Food notes: {detail.foodNotes}</p>
+                )}
+              </div>
+            ))}
         </div>
       )}
       {entry.photos.length > 0 && (

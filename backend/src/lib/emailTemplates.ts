@@ -201,7 +201,8 @@ function compact(lines: (string | null)[], indent = "  "): string[] {
 export function renderShiftReportEmail(report: ShiftReportForEmail): EmailMessage {
   const shift = report.shiftType ? (SHIFT_LABELS[report.shiftType] ?? report.shiftType) : "Shift";
   const split = report.isSplitShift ? ` (split shift, ${report.splitShiftPosition})` : "";
-  const subject = `Shift report: ${formatDate(report.date)} ${shift}${split} — ${report.author.name}`;
+  const updated = report.resubmitted ? "(Updated) " : "";
+  const subject = `${updated}Shift report: ${formatDate(report.date)} ${shift}${split} — ${report.author.name}`;
 
   const lines: string[] = [
     `Shift report — ${formatDate(report.date)}, ${shift}${split}`,
