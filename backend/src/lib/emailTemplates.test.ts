@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   renderNotificationEmail,
+  renderPasswordResetEmail,
   renderShiftReportEmail,
   type NotificationForEmail,
   type ShiftReportForEmail,
@@ -147,6 +148,18 @@ describe("renderShiftReportEmail", () => {
     // A blank play group note leaves no dangling colon.
     expect(text).toMatch(/Play groups:\n- Pepsi$/m);
     expect(text).toContain("Photos are not included");
+  });
+});
+
+describe("renderPasswordResetEmail", () => {
+  test("goes to the one user, with the link and its expiry", () => {
+    const url = "https://example.org/api/auth/reset-password/tok?callbackURL=x";
+    const email = renderPasswordResetEmail({ name: "Pat", email: "pat@example.org" }, url);
+
+    expect(email.to).toBe("pat@example.org");
+    expect(email.text).toContain("Hi Pat,");
+    expect(email.text).toContain(url);
+    expect(email.text).toContain("expires in 1 hour");
   });
 });
 

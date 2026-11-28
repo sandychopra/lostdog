@@ -267,3 +267,23 @@ export function renderShiftReportEmail(report: ShiftReportForEmail): EmailMessag
   );
   return { subject, text: lines.join("\n") };
 }
+
+/** Sent to one user (not the Google Group) from Better Auth's sendResetPassword. */
+export function renderPasswordResetEmail(
+  user: { name: string; email: string },
+  url: string,
+): EmailMessage {
+  return {
+    to: user.email,
+    subject: "Reset your Lost Dog and Cat Rescue password",
+    text: [
+      `Hi ${user.name},`,
+      "",
+      "Someone (hopefully you) asked to reset the password for your shift-report account. Open this link to choose a new one:",
+      "",
+      url,
+      "",
+      "The link works once and expires in 1 hour. If you didn't ask for this, you can ignore this email; your password won't change.",
+    ].join("\n"),
+  };
+}

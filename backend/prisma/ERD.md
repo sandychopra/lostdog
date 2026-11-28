@@ -9,6 +9,7 @@ erDiagram
     String image "❓"
     Role role 
     DateTime deleted_at "❓"
+    Boolean must_change_password 
     DateTime created_at 
     DateTime updated_at 
     }

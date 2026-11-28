@@ -1,0 +1,31 @@
+import type { ReactNode } from "react";
+import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
+
+/**
+ * The signed-out page frame (navy banner with the logo, one card) shared by
+ * sign-in, forgot/reset password, and the forced password change.
+ */
+export default function AuthPageShell({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="min-h-dvh bg-background">
+      <div className="border-b-4 border-gold bg-navy pt-[env(safe-area-inset-top)] text-white">
+        <div className="mx-auto flex max-w-sm flex-col items-center gap-3 px-6 pt-10 pb-20 text-center">
+          <img src="/logo.png" alt="Lost Dog & Cat Rescue Foundation" className="size-28" />
+          <p className="font-display text-xl font-semibold tracking-tight">
+            Shift reports and kennel updates
+          </p>
+        </div>
+      </div>
+      <main className="relative mx-auto -mt-12 max-w-sm px-6 pb-16">
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <h1 className="text-3xl font-bold">{title}</h1>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>{children}</CardContent>
+        </Card>
+      </main>
+    </div>
+  );
+}

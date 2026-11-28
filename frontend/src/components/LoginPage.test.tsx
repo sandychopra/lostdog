@@ -29,6 +29,15 @@ describe("LoginPage", () => {
     signInEmail.mockReset();
   });
 
+  test("links to the forgot-password page", () => {
+    renderWithQuery(<LoginPage />);
+
+    expect(screen.getByRole("link", { name: "Forgot password?" })).toHaveAttribute(
+      "href",
+      "/forgot-password",
+    );
+  });
+
   test("shows the server's error for bad credentials", async () => {
     signInEmail.mockImplementation(async () => ({
       error: { message: "Invalid email or password" },

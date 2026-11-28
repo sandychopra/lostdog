@@ -38,6 +38,7 @@ Production runs as **one Railway service** built from the root `Dockerfile`, plu
    SENDGRID_API_KEY=
    EMAIL_FROM=
    NOTIFICATION_TO=                                # a personal address while testing; the Google Group at launch
+                                                   # (password-reset emails go to the user's own address instead)
 
    SENTRY_DSN=                                     # lostdog-server
    PUBLIC_SENTRY_DSN=                              # lostdog-frontend (build-time; inlined into the bundle)
@@ -67,12 +68,18 @@ Production runs as **one Railway service** built from the root `Dockerfile`, plu
    bun run seed-kennels
    ```
 
-   It prints a one-time random password (or uses `ADMIN_PASSWORD` if set). Sign in, change the password from the Users page, and add everyone else there. The script refuses to run once an active Admin exists. `seed-kennels` only creates empty kennels 1–8 and leaves existing ones alone, so it is safe to re-run. Never run `bun run seed` against production: it creates demo cats and `changeme` accounts.
+   It prints a one-time random password, which you must replace at first sign-in (or it uses `ADMIN_PASSWORD` if set, after checking it isn't in a known breach). Then add everyone else from the Users page. The script refuses to run once an active Admin exists. `seed-kennels` only creates empty kennels 1–8 and leaves existing ones alone, so it is safe to re-run. Never run `bun run seed` against production: it creates demo cats and `changeme` accounts.
 7. **Move to `7cornerscats.com`.** Follow [`external-services.md`](external-services.md#the-apps-address) to add the domain in Railway and its two records in Cloudflare, which hosts the domain's DNS. Once Railway shows the green check, and not before, change both `BETTER_AUTH_URL` and `FRONTEND_URL` to `https://7cornerscats.com`, written out literally.
    - `${{RAILWAY_PUBLIC_DOMAIN}}` keeps resolving to the railway.app domain even after a custom domain is added. Leaving the reference in place makes sign-in on the custom domain fail with `403 Invalid origin`, while the railway.app address still works.
    - Saving them redeploys. From then on, signing in only works on `7cornerscats.com`, which is intended.
    - Install the app on phones only after this step: an installed PWA is tied to the address it was installed from.
    - The app ran on `app.7cornerscats.com` from Nov 22 to Nov 28, 2026. That address now 301-redirects to the bare domain through a Cloudflare redirect rule.
+
+## Password security
+
+- Every password set in the app (by an admin, by the user, or through a reset link) is checked against Have I Been Pwned's breached-password list. Only the first 5 characters of the password's SHA-1 hash are sent. The container needs outbound HTTPS to `api.pwnedpasswords.com`. If that service is down, password changes fail with a "try again" message instead of skipping the check.
+- A password an admin sets for someone else is temporary. That user must choose their own at next sign-in.
+- "Forgot password?" emails a 1-hour, single-use link through SendGrid to the user's own address. Resetting signs out all their sessions. It's limited to 5 requests per IP per hour. A deactivated user gets no email, and the form doesn't reveal whether an address has an account.
 
 ## Every deploy
 

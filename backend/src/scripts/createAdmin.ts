@@ -5,6 +5,7 @@ import { createUserSchema } from "shared/schemas/users.ts";
 import { Role } from "../generated/prisma/enums.ts";
 import { prisma } from "../lib/prisma.ts";
 import { createUserWithPassword } from "../lib/users.ts";
+import { assertPasswordNotCompromised, PasswordCheckError } from "../lib/passwords.ts";
 
 // One-time bootstrap for a fresh production database (which never gets the demo
 // seed): creates the first Admin, who then adds everyone else from the Users
@@ -14,7 +15,7 @@ import { createUserWithPassword } from "../lib/users.ts";
 //   bun run create-admin --email you@example.org --name "Your Name"
 //
 // The password comes from ADMIN_PASSWORD if set; otherwise a random one is
-// generated and printed once (change it from the Users page after signing in).
+// generated and printed once, and the Admin must replace it at first sign-in.
 
 const USAGE = 'Usage: bun run create-admin --email <email> --name "<full name>"';
 
@@ -52,11 +53,22 @@ try {
     fail(`A user with email ${input.email} already exists.`);
   }
 
-  await createUserWithPassword(input);
+  if (!generatedPassword) {
+    try {
+      await assertPasswordNotCompromised(input.password);
+    } catch (error) {
+      if (error instanceof PasswordCheckError) fail(`ADMIN_PASSWORD rejected: ${error.message}`);
+      throw error;
+    }
+  }
+
+  await createUserWithPassword(input, { mustChangePassword: generatedPassword !== null });
 
   console.log(`Created Admin ${input.name} <${input.email}>.`);
   if (generatedPassword) {
-    console.log(`Temporary password (shown only once): ${generatedPassword}`);
+    console.log(
+      `Temporary password (shown only once; you'll choose your own at first sign-in): ${generatedPassword}`,
+    );
   }
 } finally {
   await prisma.$disconnect();

@@ -39,6 +39,10 @@ describe("BottomNav", () => {
     await user.click(screen.getByRole("button", { name: "More" }));
     const sheet = within(await screen.findByRole("dialog"));
     expect(sheet.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+    expect(sheet.getByRole("link", { name: "Change password" })).toHaveAttribute(
+      "href",
+      "/account/password",
+    );
     expect(sheet.queryByRole("link", { name: "Users" })).not.toBeInTheDocument();
 
     await user.click(sheet.getByRole("link", { name: "Kennels" }));

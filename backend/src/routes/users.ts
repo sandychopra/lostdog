@@ -6,10 +6,23 @@ import { requireAdmin } from "../middleware/requireAdmin.ts";
 import { validate } from "../lib/validate.ts";
 import { prisma } from "../lib/prisma.ts";
 import { createUserWithPassword } from "../lib/users.ts";
+import { assertPasswordNotCompromised, PasswordCheckError } from "../lib/passwords.ts";
 
 const router = Router();
 
 const userSelect = { id: true, name: true, email: true, role: true, createdAt: true } as const;
+
+/** Sends the error response and returns false if the password is in a known breach. */
+async function passwordAllowed(password: string, res: Response): Promise<boolean> {
+  try {
+    await assertPasswordNotCompromised(password);
+    return true;
+  } catch (error) {
+    if (!(error instanceof PasswordCheckError)) throw error;
+    res.status(error.status).json({ error: error.message });
+    return false;
+  }
+}
 
 router.get("/", requireAuth, requireAdmin, async (_req, res: Response) => {
   const users = await prisma.user.findMany({
@@ -31,7 +44,10 @@ router.post("/", requireAuth, requireAdmin, async (req, res: Response) => {
     return;
   }
 
-  const userId = await createUserWithPassword(data);
+  if (!(await passwordAllowed(data.password, res))) return;
+
+  // The admin chose this password, so it's only temporary.
+  const userId = await createUserWithPassword(data, { mustChangePassword: true });
 
   const user = await prisma.user.findUnique({ where: { id: userId }, select: userSelect });
 
@@ -52,9 +68,21 @@ router.put("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
     return;
   }
 
+  if (password && !(await passwordAllowed(password, res))) return;
+
+  // A password an admin sets for someone else is temporary; they must replace it
+  // at next sign-in. Resetting your own password here is already your choice.
+  const isSelf = id === (req as AuthedRequest).session.user.id;
+
   await prisma.user.update({
     where: { id },
-    data: { name, email, role, updatedAt: new Date() },
+    data: {
+      name,
+      email,
+      role,
+      ...(password && !isSelf && { mustChangePassword: true }),
+      updatedAt: new Date(),
+    },
   });
 
   if (password) {
