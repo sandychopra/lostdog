@@ -193,7 +193,7 @@ Nice to have, not blocking launch:
 - [ ] **Off-site photo backups — deferred (decided Nov 22, 2026).** R2 has no versioning, so a deleted or overwritten photo can't be recovered; revisit with a scheduled copy (e.g. `rclone sync`) of `lostdog-photos` to a second bucket or provider
 - [ ] Upgrade Bun to 1.4.6+ (local and `BUN_VERSION` in the `Dockerfile`) and add `--preload @sentry/bun/import` to the `start` script and the `Dockerfile` `CMD`, so Sentry records Express/Prisma spans and the "diagnostics-channel" startup warning goes away
 - [ ] Slim the production image: the release stage installs frontend runtime deps too (~660 MB of `node_modules`) that the server never uses
-- [ ] Optional: redirect `www.7cornerscats.com` → `https://7cornerscats.com` (proxied `www` CNAME plus a Cloudflare redirect rule; steps in `docs/external-services.md#the-apps-address`)
+- [x] Redirect `www.7cornerscats.com` → `https://7cornerscats.com` (done Nov 28, 2026; a proxied `www` CNAME plus the Cloudflare redirect rule `www to apex`, 301; see `docs/external-services.md#the-apps-address`)
 
 ## Phase 10 — QA & launch
 Goal: confident handoff to real volunteers.

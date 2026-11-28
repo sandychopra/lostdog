@@ -34,8 +34,9 @@ The app's domain is **`7cornerscats.com`**. It is **registered at GoDaddy**, whi
 | CNAME | `@` (shown as `7cornerscats.com`) | `5oa2itd0.up.railway.app` | **DNS only** | The app on Railway. Cloudflare flattens it to Railway's IP. |
 | TXT | `_railway-verify` | `railway-verify=e0ea7858…` | n/a | Proves to Railway that we own `7cornerscats.com`. Keep it. |
 | CNAME | `app` | `lostdog-production.up.railway.app` | **Proxied** | Exists only so the redirect rule can send `app.` to the bare domain. The target is never reached. |
+| CNAME | `www` | `7cornerscats.com` | **Proxied** | Exists only so the redirect rule can send `www.` to the bare domain. The target is never reached. |
 
-**Proxy status rule:** every record that points at another service (SendGrid, Railway) must be **DNS only (grey cloud)**. A proxied (orange) record breaks SendGrid's DKIM checks, and on `@` it puts Cloudflare's wildcard certificate in front of Railway's. The only proxied record is `app`, which exists just so Cloudflare can redirect it (see [The app's address](#the-apps-address)).
+**Proxy status rule:** every record that points at another service (SendGrid, Railway) must be **DNS only (grey cloud)**. A proxied (orange) record breaks SendGrid's DKIM checks, and on `@` it puts Cloudflare's wildcard certificate in front of Railway's. The only proxied records are `app` and `www`, which exist just so Cloudflare can redirect them (see [The app's address](#the-apps-address)).
 
 ### Allowing SendGrid to send as `@7cornerscats.com`
 
@@ -99,7 +100,7 @@ Always copy the exact values from the provider's own setup page at the time you 
 
 ### The app's address
 
-**The app lives at `https://7cornerscats.com`** (since Nov 28, 2026). The old `https://app.7cornerscats.com` 301-redirects there, keeping the path and query string. Before that date the app ran on `app.`, and the steps below are how it moved.
+**The app lives at `https://7cornerscats.com`** (since Nov 28, 2026). The old `https://app.7cornerscats.com` and `https://www.7cornerscats.com` both 301-redirect there, keeping the path and query string. Before that date the app ran on `app.`, and the steps below are how it moved.
 
 **Why DNS had to move:** Railway connects a custom domain with a `CNAME` record and has no fixed IP, so `A` records won't work. DNS doesn't allow a `CNAME` on the bare domain unless the DNS host supports "CNAME flattening" or `ALIAS` records. GoDaddy doesn't, and Railway's docs list it as unsupported. Cloudflare flattens a `CNAME` on `@` automatically. That's why the app first lived on `app.` and why DNS moved to Cloudflare.
 
@@ -130,7 +131,10 @@ All four steps were done on Nov 28, 2026. See the log below.
    - When you click Deploy, Cloudflare may warn "Your DNS configuration may not be proxying traffic for http…". Choose **Deploy anyway**. Closing the dialog discards the rule.
    - New rules and edits took **about 2 minutes** to take effect everywhere. Before that, `app.` returned Railway's `404 Application not found` (`x-railway-fallback: true`), not a redirect.
    - Remove `app.7cornerscats.com` from Railway's Networking settings, and delete the `_railway-verify.app` TXT record.
-   - Optional (not done): do the same for `www`. Add a proxied CNAME `www` → `7cornerscats.com` and a rule for `https://www.7cornerscats.com/*` → `https://7cornerscats.com/${1}`.
+   - **`www` redirect (done Nov 28, 2026):** works the same way.
+     - A **proxied** CNAME `www` → `7cornerscats.com`.
+     - A second redirect rule, `www to apex`: Wildcard pattern `https://www.7cornerscats.com/*` → `https://7cornerscats.com/${1}`, 301, query string preserved.
+     - There's no Railway step, because `www` traffic never reaches Railway. Cloudflare's free certificate already covers `*.7cornerscats.com`, so HTTPS works on `www` once the record is proxied.
 
 R2 doesn't need a domain: photo links are signed `*.r2.cloudflarestorage.com` URLs.
 
@@ -140,7 +144,7 @@ R2 doesn't need a domain: photo links are signed `*.r2.cloudflarestorage.com` UR
 - `dig +short NS 7cornerscats.com` — should print `uma.ns.cloudflare.com` and `braden.ns.cloudflare.com`. If it prints `domaincontrol.com`, the nameservers were switched back to GoDaddy.
 - `dig +short TXT _dmarc.7cornerscats.com` / `dig +short TXT _twilio.7cornerscats.com` / `dig +short MX 7cornerscats.com`
 - `dig +short @1.1.1.1 A 7cornerscats.com` — should print Railway's IP (`153.52.x`), not Cloudflare's (`104.21.x`/`172.67.x`). `curl -s https://7cornerscats.com/api/health` should print `{"status":"ok","database":"connected"}`.
-- `curl -sI https://app.7cornerscats.com/cats/1` — should return `301` with `location: https://7cornerscats.com/cats/1`.
+- `curl -sI https://app.7cornerscats.com/cats/1` and `curl -sI https://www.7cornerscats.com/cats/1` — both should return `301` with `location: https://7cornerscats.com/cats/1`.
 - Some `dig` installs return nothing from the default resolver. Add `@1.1.1.1` (e.g. `dig +short @1.1.1.1 NS 7cornerscats.com`). In a shell loop, don't quote `"$type $name"` as one argument, or `dig` silently returns nothing.
 - Cloudflare adds the domain to the **Name** field for you, just as GoDaddy did. Enter `s1._domainkey`, not `s1._domainkey.7cornerscats.com`, or the record ends up at `s1._domainkey.7cornerscats.com.7cornerscats.com` and SendGrid's Verify fails.
 - A record that suddenly stops working may have been switched to **Proxied**. Records pointing at SendGrid or Railway must stay **DNS only**.
@@ -168,6 +172,7 @@ R2 doesn't need a domain: photo links are signed `*.r2.cloudflarestorage.com` UR
 8. Follow-up checks after the move:
    - **Email links:** every link in a notification email is `FRONTEND_URL` plus a path, read at send time (`appLink` in `emailTemplates.ts`). `railway variables --kv | grep -E '^(FRONTEND_URL|BETTER_AUTH_URL)='` showed both set to `https://7cornerscats.com`. The running deployment has loaded them: sign-in's trusted origin comes from the same variable and accepts the new origin. Emails sent before the move have `app.` links, which still work through the 301.
    - **Sentry:** both projects' **Allowed Domains** are `*`, so browser events from the new domain are accepted with no change. Checked with `sentry api /projects/foglight-innovations/<project>/` (the `allowedDomains` field). `sentry issue list … --period 24h` showed no issues in either project after the switch.
+9. Added the `www` redirect: a proxied `www` CNAME → `7cornerscats.com` and the redirect rule `www to apex` (302 while testing, then 301). `https://www.7cornerscats.com/cats/1?x=1` returns 301 → `https://7cornerscats.com/cats/1?x=1`, and `http://www…` reaches the same place through "Always Use HTTPS".
 
 ## Cloudflare R2 (photo storage)
 
