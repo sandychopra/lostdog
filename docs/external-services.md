@@ -1,10 +1,10 @@
 # External Services & Tools
 
-Setup, configuration, and troubleshooting for the third-party services this app depends on: the `7cornerscats.com` domain (GoDaddy), Cloudflare R2 (photo storage), SendGrid (email), Sentry (error monitoring), Railway (production hosting), ngrok (testing from a phone), and Better Auth (sign-in and sessions). R2, SendGrid, Sentry, and ngrok are optional in local development. With their settings blank, the app falls back to local disk, logs emails to the console, reports errors only to the log, and runs only on `localhost`. Tools installed on your own Mac (VS Code, Claude Code, DataGrip) are in [`dev-machine-setup.md`](dev-machine-setup.md). For everyday commands, see [`cheat-sheet.md`](cheat-sheet.md). For the full list of env vars, see [`post-pull-checklist.md`](post-pull-checklist.md).
+Setup, configuration, and troubleshooting for the third-party services this app depends on: the `7cornerscats.com` domain (registered at GoDaddy, DNS on Cloudflare), Cloudflare R2 (photo storage), SendGrid (email), Sentry (error monitoring), Railway (production hosting), ngrok (testing from a phone), and Better Auth (sign-in and sessions). R2, SendGrid, Sentry, and ngrok are optional in local development. With their settings blank, the app falls back to local disk, logs emails to the console, reports errors only to the log, and runs only on `localhost`. Tools installed on your own Mac (VS Code, Claude Code, DataGrip) are in [`dev-machine-setup.md`](dev-machine-setup.md). For everyday commands, see [`cheat-sheet.md`](cheat-sheet.md). For the full list of env vars, see [`post-pull-checklist.md`](post-pull-checklist.md).
 
 | Service | Used for | Needed in dev? | Settings (`backend/.env` unless noted) |
 |---|---|---|---|
-| [Domain & DNS](#domain--dns-7cornerscatscom-on-godaddy) | `7cornerscats.com`: email sender now, app address later | No — only for real email and production | DNS records at GoDaddy (no `.env` settings) |
+| [Domain & DNS](#domain--dns-7cornerscatscom) | `7cornerscats.com`: email sender and the app's address | No — only for real email and production | DNS records in Cloudflare (no `.env` settings) |
 | [Cloudflare R2](#cloudflare-r2-photo-storage) | Photo storage | No — local disk by default | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION` (optional) |
 | [SendGrid](#sendgrid-email-notifications) | Notification emails | No — printed to the log by default | `SENDGRID_API_KEY`, `EMAIL_FROM`, `NOTIFICATION_TO` |
 | [Sentry](#sentry-error-monitoring) | Errors, traces, logs, and Session Replay from the backend and the browser | No — off when the DSNs are blank | `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE`; `PUBLIC_SENTRY_DSN`, `PUBLIC_SENTRY_ENVIRONMENT`, `PUBLIC_SENTRY_RELEASE`, and `SENTRY_AUTH_TOKEN` (build only) in `frontend/.env` |
@@ -12,30 +12,50 @@ Setup, configuration, and troubleshooting for the third-party services this app 
 | [ngrok](#ngrok-phone--remote-testing) | Using the dev app from another device | No — only for phone testing | `TUNNEL_URL`, plus `PUBLIC_API_URL` and `TUNNEL_HOST` in `frontend/.env` |
 | [Better Auth](#better-auth-sign-in--sessions) | Sign-in, sessions, roles | Yes — always on (a library, no account) | `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `FRONTEND_URL` |
 
-## Domain & DNS (`7cornerscats.com` on GoDaddy)
+## Domain & DNS (`7cornerscats.com`)
 
-The app's domain is **`7cornerscats.com`**, registered at **GoDaddy**, which also hosts its DNS (nameservers `ns19`/`ns20.domaincontrol.com`). Today it's used only to send email through SendGrid. Once deployed (Phase 9), it will also be the app's address. DNS changes are made in GoDaddy: **My Products → Domains → `7cornerscats.com` → DNS**.
+The app's domain is **`7cornerscats.com`**. It is **registered at GoDaddy**, which is where it's renewed and where the nameservers are set, but its **DNS is hosted on Cloudflare** (since Nov 28, 2026; nameservers `uma.ns.cloudflare.com` and `braden.ns.cloudflare.com`, on the same Cloudflare account as R2, Free plan). It sends the app's email through SendGrid and is the app's address.
 
-> **Other developers:** the GoDaddy account is Sandy's. Ask before changing any record, since a wrong DNS edit can stop email for everyone.
+- **DNS changes are made in Cloudflare:** [dash.cloudflare.com](https://dash.cloudflare.com) → `7cornerscats.com` → **DNS → Records**. GoDaddy's DNS page no longer does anything. Records edited there are silently ignored.
+- **GoDaddy is only for the registration:** renewal, contact details, and the nameserver setting (**My Products → Domains → `7cornerscats.com` → Nameservers**). Don't switch the nameservers back to GoDaddy's: its DNS doesn't have the current records.
+- DNS moved off GoDaddy because GoDaddy can't point the bare domain at Railway. See [The app's address](#the-apps-address).
+
+> **Other developers:** the GoDaddy and Cloudflare accounts are Sandy's. Ask before changing any record, since a wrong DNS edit can stop email for everyone.
+
+### Current records
+
+| Type | Name | Content | Proxy | What it's for |
+|---|---|---|---|---|
+| CNAME | `em1210` | `u117331245.wl246.sendgrid.net` | DNS only | SendGrid return path / SPF |
+| CNAME | `s1._domainkey` | `s1.domainkey.u117331245.wl246.sendgrid.net` | DNS only | SendGrid DKIM key 1 |
+| CNAME | `s2._domainkey` | `s2.domainkey.u117331245.wl246.sendgrid.net` | DNS only | SendGrid DKIM key 2 |
+| TXT | `_dmarc` | `v=DMARC1; p=quarantine; adkim=r; aspf=r; rua=mailto:dmarc_rua@onsecureserver.net;` | n/a | DMARC policy |
+| TXT | `_twilio` | `twilio-domain-verification=e0d501c59c2f43719d67e68a664aca38` | n/a | Verifies the domain with the Twilio/SendGrid account. Keep it. |
+| CNAME | `@` (shown as `7cornerscats.com`) | `5oa2itd0.up.railway.app` | **DNS only** | The app on Railway. Cloudflare flattens it to Railway's IP. |
+| TXT | `_railway-verify` | `railway-verify=e0ea7858…` | n/a | Proves to Railway that we own `7cornerscats.com`. Keep it. |
+| CNAME | `app` | `lostdog-production.up.railway.app` | **Proxied** | Exists only so the redirect rule can send `app.` to the bare domain. The target is never reached. |
+
+**Proxy status rule:** every record that points at another service (SendGrid, Railway) must be **DNS only (grey cloud)**. A proxied (orange) record breaks SendGrid's DKIM checks, and on `@` it puts Cloudflare's wildcard certificate in front of Railway's. The only proxied record is `app`, which exists just so Cloudflare can redirect it (see [The app's address](#the-apps-address)).
 
 ### Allowing SendGrid to send as `@7cornerscats.com`
 
 A mail server only accepts email "from" a domain if that domain's DNS says the sender is allowed. Otherwise the email lands in spam or is rejected. SendGrid gets that permission through **Domain Authentication** (SendGrid → Settings → Sender Authentication → Authenticate Your Domain):
 
-- **Choose GoDaddy as the DNS host.** SendGrid can then add the records for you: you sign in to GoDaddy and **approve** SendGrid's request to change the domain's DNS. Or add the records by hand in GoDaddy's DNS page.
-- **The records it adds** (all `CNAME`, pointing at `sendgrid.net`):
-  - `em<NNNN>` — return path / SPF: lets SendGrid handle bounces and passes SPF for the domain
-  - `s1._domainkey` and `s2._domainkey` — DKIM signing keys. SendGrid signs each email as `7cornerscats.com`, and receiving servers check the signature against these.
-  - The exact names and targets are listed in SendGrid under Sender Authentication. Live now: `s1`/`s2._domainkey` → `s1`/`s2.domainkey.u117331245.wl246.sendgrid.net`.
-- **Click Verify in SendGrid.** DNS changes at GoDaddy usually show up within minutes but can take up to 48h.
-- **Don't delete or edit these records.** If DNS ever moves away from GoDaddy (e.g. to Cloudflare), copy them across first. Without them, email stops arriving in inboxes.
+- **The DNS host was GoDaddy when this was set up**, so SendGrid added the records itself once Sandy approved its request in GoDaddy. They were copied to Cloudflare by hand when DNS moved. If SendGrid ever asks for new records, choose Cloudflare (or "Other") as the DNS host and add them in Cloudflare yourself.
+- **The records** (all `CNAME`, pointing at `sendgrid.net`, all **DNS only** in Cloudflare):
+  - `em1210`: return path / SPF. Lets SendGrid handle bounces and passes SPF for the domain.
+  - `s1._domainkey` and `s2._domainkey`: DKIM signing keys. SendGrid signs each email as `7cornerscats.com`, and receiving servers check the signature against these.
+  - Exact targets are in [Current records](#current-records), and SendGrid lists them under Sender Authentication.
+- **Click Verify in SendGrid** after any change. Cloudflare changes usually show up within minutes.
+- **Don't delete or edit these records.** If DNS ever moves again, copy them across first. Without them, email stops arriving in inboxes. Cloudflare's import scan finds `s1`/`s2._domainkey` but **misses `em1210`**, because DNS can't list a zone and the scan only tries common names. The same goes for the `_twilio` and `_railway-verify` TXT records.
 
 ### What else is in DNS
 
 - **DMARC** (`TXT` at `_dmarc`): `v=DMARC1; p=quarantine; adkim=r; aspf=r; rua=mailto:dmarc_rua@onsecureserver.net;`
-  - This is GoDaddy's default. It tells receivers to send email that fails authentication to spam.
+  - This is GoDaddy's default, carried over to Cloudflare. It tells receivers to send email that fails authentication to spam.
   - SendGrid's DKIM signature matches the domain, so the app's emails pass.
   - Reports go to a GoDaddy address; change `rua` to your own address to see them.
+- **Twilio verification** (`TXT` at `_twilio`): Twilio owns SendGrid, and this record ties the domain to that account. Keep it.
 - **No SPF record** at the root (`TXT v=spf1 …`). That's fine for SendGrid, since its SPF check runs on the `em<NNNN>` return-path domain. If anything else ever sends as `@7cornerscats.com` (e.g. Google Workspace or GoDaddy email), add a **single** SPF record covering all senders. Two SPF records break SPF.
 - **No MX records** (as of Nov 2026): the domain can't **receive** email. Replies to `team@7cornerscats.com` bounce. See [Receiving email](#receiving-email-at-7cornerscatscom-mx-records) below to fix that.
 
@@ -49,21 +69,21 @@ You don't pick MX values yourself. They come from whichever service will receive
 |---|---|---|---|
 | **[ImprovMX](https://improvmx.com)** forwarding (recommended to start) | Free tier | You just want `team@7cornerscats.com` to land in an existing inbox (a personal Gmail, or the org's Google Group) | `mx1.improvmx.com` priority **10**, `mx2.improvmx.com` priority **20** |
 | **Google Workspace** | Paid; free for eligible nonprofits via [Google for Nonprofits](https://www.google.com/nonprofits/) | The org wants real `@7cornerscats.com` mailboxes with Gmail | `smtp.google.com` priority **1** (one record) |
-| **GoDaddy email** (Microsoft 365 from GoDaddy) | Paid | You'd rather keep everything in GoDaddy | Added automatically by GoDaddy when you buy it |
+| **GoDaddy email** (Microsoft 365 from GoDaddy) | Paid | You'd rather buy from GoDaddy | GoDaddy shows them, but since DNS is on Cloudflare you must add them in Cloudflare yourself |
 
 Always copy the exact values from the provider's own setup page at the time you do it; the ones above are current as of Nov 2026.
 
-#### Adding the records in GoDaddy (step by step)
+#### Adding the records in Cloudflare (step by step)
 
-1. Sign up with the chosen provider and add `7cornerscats.com` as a domain there. For ImprovMX, enter the domain, set the inbox to forward to, then create the alias `team` → that inbox. The provider's dashboard then shows the records it expects.
-2. Sign in at [godaddy.com](https://www.godaddy.com) → your name (top right) → **My Products** → **Domains** → `7cornerscats.com` → **DNS** (also labeled **Manage DNS**).
-3. Look through the record list for existing `MX` rows. As of Nov 2026 there are none. If any exist, delete them (trash icon) unless you know they're in use, because records from two providers would split your mail.
-4. Click **Add New Record** and fill it in:
-   - **Type:** `MX` (it defaults to `A`, so check this)
+1. Sign up with the chosen provider and add `7cornerscats.com` as a domain there. For ImprovMX, enter the domain, set the inbox to forward to, then create the alias `team` → that inbox. The provider's dashboard then shows the records it expects. If it offers to add them automatically and asks for your DNS host, pick Cloudflare, or add them by hand as below.
+2. Sign in at [dash.cloudflare.com](https://dash.cloudflare.com) → `7cornerscats.com` → **DNS → Records**.
+3. Look through the record list for existing `MX` rows. As of Nov 2026 there are none. If any exist, delete them unless you know they're in use, because records from two providers would split your mail.
+4. Click **Add record** and fill it in:
+   - **Type:** `MX`
    - **Name:** `@`, meaning the domain itself. Don't type `7cornerscats.com`.
-   - **Value** (also called **Points to**): the server from the table, e.g. `mx1.improvmx.com`
+   - **Mail server:** the server from the table, e.g. `mx1.improvmx.com`
    - **Priority:** the number from the table. When there are several records, the lower number is tried first.
-   - **TTL:** leave the default (1 hour)
+   - **TTL:** Auto
 5. Click **Save**, then repeat step 4 for each additional MX record (e.g. `mx2.improvmx.com` at priority 20).
 6. Add the provider's **SPF** record if it asks for one, e.g. ImprovMX's `TXT` with Name `@` and Value `v=spf1 include:spf.improvmx.com ~all`. There must be only **one** `v=spf1` TXT record at `@`. If a second provider later needs SPF too, merge both into one record (`v=spf1 include:a include:b ~all`) rather than adding another. This doesn't affect SendGrid, which passes SPF through its own `em<NNNN>` record.
 7. **Don't touch** the SendGrid `CNAME`s (`em<NNNN>`, `s1`/`s2._domainkey`) or `_dmarc` while you're in there.
@@ -77,30 +97,74 @@ Always copy the exact values from the provider's own setup page at the time you 
 - **It bounces with "domain not found" or "no MX":** DNS hasn't updated yet, or the record was saved as the wrong type (an `A` or `TXT` instead of `MX`).
 - **It arrives in spam:** check the forwarding provider's SPF record from step 6 is in place.
 
-### The app's address: `app.7cornerscats.com`
+### The app's address
 
-The app lives on the **`app.`** subdomain, not the bare `7cornerscats.com`. Railway connects a custom domain with a `CNAME` record, and DNS doesn't allow a `CNAME` on the bare domain unless the DNS host supports "CNAME flattening" or `ALIAS` records. GoDaddy doesn't. The workaround would be moving the domain's DNS to Cloudflare, but a subdomain avoids that and leaves the email records alone.
+**The app lives at `https://7cornerscats.com`** (since Nov 28, 2026). The old `https://app.7cornerscats.com` 301-redirects there, keeping the path and query string. Before that date the app ran on `app.`, and the steps below are how it moved.
 
-1. **Railway:** app service → **Settings → Networking → + Custom Domain** → `app.7cornerscats.com`. If it asks for a port, use `8080` (the `PORT` Railway gives the container). Railway then shows **two** records to add:
-   - a `CNAME`: `app` → `<something>.up.railway.app`
-   - a `TXT` that proves you own the domain. Both are required: without the `TXT`, the domain returns `404` even once the `CNAME` works.
-2. **GoDaddy:** **My Products → Domains → `7cornerscats.com` → DNS → Add New Record**, once for each (TTL: leave GoDaddy's default of 1 hour; it only matters when a record is later changed):
-   - **Type** `CNAME`, **Name** `app`, **Value** as Railway shows it
-   - **Type** `TXT`, **Name** and **Value** exactly as Railway shows them. GoDaddy adds `.7cornerscats.com` to the Name itself, so leave that part off (the same trap as the SendGrid records below).
-   - Leave the SendGrid `CNAME`s and `_dmarc` alone
-3. **Wait** for Railway's green check next to the domain. It usually takes minutes, but DNS can take up to 72 hours. Railway then issues the HTTPS certificate on its own.
-4. **Switch the app's URL settings** to `https://app.7cornerscats.com` (`BETTER_AUTH_URL` and `FRONTEND_URL`). That's step 7 in [`deployment.md`](deployment.md#one-time-setup). Links in notification emails use `FRONTEND_URL`. `PUBLIC_API_URL` stays blank, since the backend serves the frontend from the same origin.
-5. **Optional, the bare domain:** GoDaddy **Domain → Forwarding** can send `7cornerscats.com` to `https://app.7cornerscats.com` (permanent 301). GoDaddy's forwarding is reliable for `http://` but may not work for `https://7cornerscats.com`, so share the `app.` link itself.
+**Why DNS had to move:** Railway connects a custom domain with a `CNAME` record and has no fixed IP, so `A` records won't work. DNS doesn't allow a `CNAME` on the bare domain unless the DNS host supports "CNAME flattening" or `ALIAS` records. GoDaddy doesn't, and Railway's docs list it as unsupported. Cloudflare flattens a `CNAME` on `@` automatically. That's why the app first lived on `app.` and why DNS moved to Cloudflare.
+
+**No code changes are involved.** The app's address comes only from `BETTER_AUTH_URL` and `FRONTEND_URL`:
+- sign-in `trustedOrigins` in `auth.ts`
+- CORS in `index.ts`
+- email links in `emailTemplates.ts`
+- the CSP's HTTPS check in `frontendHosting.ts`
+
+`PUBLIC_API_URL` stays blank, since the backend serves the frontend from the same origin.
+
+All four steps were done on Nov 28, 2026. See the log below.
+
+1. **Move DNS to Cloudflare.** Copy every record across first, then change the nameservers at GoDaddy.
+2. **Add the bare domain in Railway.** Go to the app service → **Settings → Networking → + Custom Domain**, enter `7cornerscats.com`, and use port `8080` (the `PORT` Railway gives the container). Railway shows **two** records. Add both in Cloudflare under **DNS → Records → Add record**:
+   - **CNAME**, Name `@`, Target `<something>.up.railway.app`, **DNS only**. Cloudflare notes that it will flatten it, which is expected. Railway gives the bare domain its **own** target (`5oa2itd0.up.railway.app`), not the service's `lostdog-production` one. To see the records again, click the domain's status in Railway's Networking settings.
+   - **TXT**, with the Name and Content exactly as Railway shows them (leave `.7cornerscats.com` off the Name). Both are required: without the `TXT`, the domain returns `404` even once the `CNAME` works.
+   - Check that the CNAME's cloud is **grey** after saving. Cloudflare can default a new `@` CNAME to Proxied. That still loads the site, but Cloudflare serves its wildcard certificate instead of Railway's. You can tell from `dig +short @1.1.1.1 A 7cornerscats.com`: `104.21.x`/`172.67.x` means proxied, Railway's `153.52.x` means DNS only.
+   - Wait for Railway's green check. Railway then issues the HTTPS certificate on its own.
+3. **Switch the app's URL settings**, only after step 2's green check. Set `BETTER_AUTH_URL` and `FRONTEND_URL` to `https://7cornerscats.com`, written out literally (see step 7 in [`deployment.md`](deployment.md#one-time-setup)). Saving redeploys. After that, sign-in only works on the bare domain. On Nov 28 this was saved before the `@` CNAME existed, so sign-in briefly worked nowhere. Sessions and installed PWAs are tied to the hostname, so everyone signs in again and reinstalls from the new address. Links in notification emails use `FRONTEND_URL`.
+4. **Redirect `app.` to the bare domain:**
+   - In Cloudflare, switch the `app` record to **Proxied (orange)**. Redirect rules only run on proxied traffic.
+   - Go to **Rules → Overview → Create rule → Redirect Rule**. The live rule is called `app subdomain to apex`:
+     - **Wildcard pattern**, Request URL `https://app.7cornerscats.com/*`. Cloudflare rejects `http*://` with "Please include the protocol in the Request URL". Plain `http://` is covered anyway, since "Always Use HTTPS" sends it to `https://app.…` first.
+     - **Target URL** `https://7cornerscats.com/${1}` (`${1}` is the path captured by the `*`)
+     - **Preserve query string** on
+     - **Status code:** `302` while testing, then `301`. Browsers cache a 301 for a long time.
+   - When you click Deploy, Cloudflare may warn "Your DNS configuration may not be proxying traffic for http…". Choose **Deploy anyway**. Closing the dialog discards the rule.
+   - New rules and edits took **about 2 minutes** to take effect everywhere. Before that, `app.` returned Railway's `404 Application not found` (`x-railway-fallback: true`), not a redirect.
+   - Remove `app.7cornerscats.com` from Railway's Networking settings, and delete the `_railway-verify.app` TXT record.
+   - Optional (not done): do the same for `www`. Add a proxied CNAME `www` → `7cornerscats.com` and a rule for `https://www.7cornerscats.com/*` → `https://7cornerscats.com/${1}`.
 
 R2 doesn't need a domain: photo links are signed `*.r2.cloudflarestorage.com` URLs.
 
 ### Checking & troubleshooting
 
 - `dig +short CNAME s1._domainkey.7cornerscats.com` — should print a `sendgrid.net` target (same for `s2`)
-- `dig +short TXT _dmarc.7cornerscats.com` / `dig +short MX 7cornerscats.com` / `dig +short NS 7cornerscats.com`
-- `dig +short CNAME app.7cornerscats.com` — should print the `*.up.railway.app` target Railway gave you. `curl -s https://app.7cornerscats.com/api/health` should print `{"status":"ok","database":"connected"}`.
-- GoDaddy adds the domain to the **Name** field for you. Enter `s1._domainkey`, not `s1._domainkey.7cornerscats.com`, or the record ends up at `s1._domainkey.7cornerscats.com.7cornerscats.com` and SendGrid's Verify fails.
+- `dig +short NS 7cornerscats.com` — should print `uma.ns.cloudflare.com` and `braden.ns.cloudflare.com`. If it prints `domaincontrol.com`, the nameservers were switched back to GoDaddy.
+- `dig +short TXT _dmarc.7cornerscats.com` / `dig +short TXT _twilio.7cornerscats.com` / `dig +short MX 7cornerscats.com`
+- `dig +short @1.1.1.1 A 7cornerscats.com` — should print Railway's IP (`153.52.x`), not Cloudflare's (`104.21.x`/`172.67.x`). `curl -s https://7cornerscats.com/api/health` should print `{"status":"ok","database":"connected"}`.
+- `curl -sI https://app.7cornerscats.com/cats/1` — should return `301` with `location: https://7cornerscats.com/cats/1`.
+- Some `dig` installs return nothing from the default resolver. Add `@1.1.1.1` (e.g. `dig +short @1.1.1.1 NS 7cornerscats.com`). In a shell loop, don't quote `"$type $name"` as one argument, or `dig` silently returns nothing.
+- Cloudflare adds the domain to the **Name** field for you, just as GoDaddy did. Enter `s1._domainkey`, not `s1._domainkey.7cornerscats.com`, or the record ends up at `s1._domainkey.7cornerscats.com.7cornerscats.com` and SendGrid's Verify fails.
+- A record that suddenly stops working may have been switched to **Proxied**. Records pointing at SendGrid or Railway must stay **DNS only**.
 - To see whether an email passed: in Gmail, open it → ⋮ → **Show original**. `SPF`, `DKIM`, and `DMARC` should all say `PASS`.
+
+### How DNS moved to Cloudflare (Sandy, Nov 28, 2026)
+
+1. Checked first: DNSSEC was off at GoDaddy (no `DS` record), so the nameservers could change without first turning it off. Recorded the live records with `dig` for comparison.
+2. In Cloudflare (the R2 account), went to **Onboard a domain**, entered `7cornerscats.com`, picked the Free plan and a quick scan. The scan missed `em1210`, `_twilio` and `_railway-verify.app`, which were added by hand from GoDaddy's record list.
+3. Deleted the leftovers it imported or that GoDaddy had added:
+   - the two `@` `A` records (`76.223.105.230`, `13.248.243.5`, GoDaddy's parking page)
+   - `www` (a CNAME to the parking page)
+   - `_domainconnect` (GoDaddy's hook that lets other services edit its DNS)
+   - GoDaddy's `NS` records, since Cloudflare manages its own
+4. Set every CNAME to **DNS only**. That left the 7 records in [Current records](#current-records).
+5. In GoDaddy, went to **Nameservers → Change → I'll use my own** and entered `uma.ns.cloudflare.com` and `braden.ns.cloudflare.com`. The switch was visible on public resolvers within about 5 minutes.
+6. Verified from Cloudflare's DNS: every SendGrid, DMARC, Twilio and Railway record resolved with the same values as before, and `https://app.7cornerscats.com/api/health` returned OK.
+7. Moved the app to the bare domain, following steps 2–4 in [The app's address](#the-apps-address):
+   - Added `7cornerscats.com` in Railway (target `5oa2itd0.up.railway.app`) and its `@` CNAME and `_railway-verify` TXT in Cloudflare.
+   - The CNAME first saved as Proxied. Switching it to DNS only gave Railway's own Let's Encrypt certificate for `7cornerscats.com`.
+   - Set `BETTER_AUTH_URL`/`FRONTEND_URL` to `https://7cornerscats.com`.
+   - Proxied `app` and added the `app subdomain to apex` redirect rule (302, then 301).
+   - Removed `app.` from Railway and deleted `_railway-verify.app`.
+   - Checks: health OK, a sign-in probe from the new origin returns `401` (not `403`), `app.…/cats/1?x=1` returns 301 → `7cornerscats.com/cats/1?x=1`, and the email records are unchanged.
 
 ## Cloudflare R2 (photo storage)
 
@@ -231,7 +295,7 @@ The app emails every submitted shift report and these announcements — new arri
 ### Setting up (one-time)
 
 - Sign up at [sendgrid.com](https://sendgrid.com)
-- Settings → Sender Authentication → **Domain Authentication** — adds DNS records that authorize SendGrid to send for the domain. Best for landing in the inbox, but needs access to the domain's DNS (for `7cornerscats.com`, GoDaddy; see [Domain & DNS](#domain--dns-7cornerscatscom-on-godaddy)).
+- Settings → Sender Authentication → **Domain Authentication** — adds DNS records that authorize SendGrid to send for the domain. Best for landing in the inbox, but needs access to the domain's DNS (for `7cornerscats.com`, Cloudflare; see [Domain & DNS](#domain--dns-7cornerscatscom)).
 - Settings → Sender Authentication → **Single Sender Verification** — verify one from-address by clicking a link emailed to it; quickest option
 - Settings → API Keys → Create API Key → **Restricted Access** with only **Mail Send** turned on — the key is shown once, so copy it straight into `backend/.env`
 
@@ -254,7 +318,7 @@ The app emails every submitted shift report and these announcements — new arri
 ### How it was set up on this machine (Sandy, Oct 2026)
 
 1. Created a personal SendGrid account
-2. Authenticated the `7cornerscats.com` domain (Domain Authentication), choosing GoDaddy as the DNS host and approving SendGrid's permission to add its records there. All DNS records validate; see [Domain & DNS](#domain--dns-7cornerscatscom-on-godaddy) for what was added.
+2. Authenticated the `7cornerscats.com` domain (Domain Authentication), choosing GoDaddy as the DNS host and approving SendGrid's permission to add its records there. All DNS records validate; see [Domain & DNS](#domain--dns-7cornerscatscom) for what was added. (DNS has since moved to Cloudflare, Nov 28, 2026, with the records copied across.)
 3. Verified the single sender `team@7cornerscats.com`, display name "Cat Team"
 4. Created an API key — currently a full-access key; better to replace it with a **Mail Send**–only key (create it, paste it into `backend/.env`, `bun run dev:restart`, then delete the old key in SendGrid)
 5. Set `backend/.env`: the API key, `EMAIL_FROM=team@7cornerscats.com`, `NOTIFICATION_TO=sandy.chopra@gmail.com`
@@ -374,6 +438,7 @@ Runs the production app: one service built from the root `Dockerfile`, where Exp
 10. Enabled scheduled Postgres backups (Postgres service → **Backups** tab); see [`deployment.md`](deployment.md#database-backups) for the schedules, what a restore does, and the restore drill.
 11. Ran the production smoke test on `app.7cornerscats.com` (add a volunteer, shift report with a photo, notification email). Sentry showed no new errors in `lostdog-server` or `lostdog-frontend`; the two issues left over from setup (LOSTDOG-SERVER-3, the missing `S3_*` vars, and LOSTDOG-SERVER-4, `Invalid base URL`) hadn't recurred since their fixes and were marked resolved, so a recurrence will show as a regression.
 12. Still to do: the restore drill (dump → local scratch database) and switching `NOTIFICATION_TO` to the Google Group at launch. Plan and region: record here.
+13. Nov 28, 2026: moved the app to the bare `https://7cornerscats.com`, with `app.` 301-redirecting there. DNS moved from GoDaddy to Cloudflare so the bare domain could point at Railway. Details: [How DNS moved to Cloudflare](#how-dns-moved-to-cloudflare-sandy-nov-28-2026) and [The app's address](#the-apps-address).
 
 ## Better Auth (sign-in & sessions)
 
