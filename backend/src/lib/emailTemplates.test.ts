@@ -69,6 +69,21 @@ describe("renderNotificationEmail", () => {
     expect(text).toContain("Scheduled pickup:");
   });
 
+  test("scheduled pickup is shown in Eastern time, not the server's UTC", () => {
+    const { text } = renderNotificationEmail(
+      notification({
+        type: "Adopted",
+        cat: {
+          id: 1,
+          name: "Pepsi",
+          pickupAt: new Date("2026-11-28T20:00:00Z"),
+          kennel: { id: 3, number: 3 },
+        },
+      }),
+    );
+    expect(text).toMatch(/Scheduled pickup: Nov 28, 2026.* 3:00 PM EST/);
+  });
+
   test("manual notification lists its checklist tasks", () => {
     const { subject, text } = renderNotificationEmail(
       notification({

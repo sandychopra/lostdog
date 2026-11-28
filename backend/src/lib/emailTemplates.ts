@@ -85,8 +85,20 @@ function formatDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
+// The server runs in UTC (Railway), so times are shown in the shelter's own
+// zone, with the zone name spelled out (e.g. "Nov 28, 2026 at 3:00 PM EST").
+const APP_TIME_ZONE = process.env.APP_TIMEZONE || "America/New_York";
+
 function formatDateTime(date: Date): string {
-  return date.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
+  return date.toLocaleString("en-US", {
+    timeZone: APP_TIME_ZONE,
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
 }
 
 function names(cats: { name: string }[]): string {

@@ -71,7 +71,8 @@ const notifications = [
   notification(7, "PickedUp", { cat: gone }),
 ];
 
-const get = mock(async () => ({ data: { notifications } }));
+let current = notifications;
+const get = mock(async () => ({ data: { notifications: current } }));
 
 mock.module("../lib/api", () => ({
   api: { get, patch: mock(async () => ({ data: {} })), post: mock(async () => ({ data: {} })) },
@@ -107,9 +108,12 @@ async function renderPage() {
 }
 
 describe("NotificationsPage filters", () => {
-  beforeEach(() => get.mockClear());
+  beforeEach(() => {
+    get.mockClear();
+    current = notifications;
+  });
 
-  test("Open (default) hides done and not-relevant cards, and a departed cat's other cards", async () => {
+  test("Open (default) hides done and no-action-needed cards, and a departed cat's other cards", async () => {
     await renderPage();
     expect(headlines().sort()).toEqual(["Biscuit", "Clementine", "Kennel 7", "Pepsi"]);
     // Clementine left: only her Picked Up card stays.
@@ -117,10 +121,10 @@ describe("NotificationsPage filters", () => {
     expect(typeLabels()).not.toContain("Back Available");
   });
 
-  test("Status: Not relevant shows only dismissed cards", async () => {
+  test("Status: No action needed shows only dismissed cards", async () => {
     const user = userEvent.setup();
     await renderPage();
-    await user.selectOptions(screen.getByLabelText("Status"), "notRelevant");
+    await user.selectOptions(screen.getByLabelText("Status"), "noActionNeeded");
     await waitFor(() => expect(headlines()).toEqual(["Vet visit Friday"]));
   });
 
@@ -161,5 +165,61 @@ describe("NotificationsPage filters", () => {
 
     await user.selectOptions(screen.getByLabelText("Cat"), "2");
     expect(headlines()).toEqual(["Biscuit"]);
+  });
+});
+
+describe("NotificationsPage adoption notices", () => {
+  // Mocha went Pending Adoption → Adopted with a pickup scheduled; both sign
+  // tasks are done, so only the pickup is left to do.
+  const mocha = {
+    ...cat(4, "Mocha"),
+    status: "Adopted",
+    pickupAt: "2026-11-29T20:00:00.000Z",
+  };
+  const doneSign = (id: number, action: string) => ({
+    id,
+    action,
+    state: "Done",
+    kennel: { id: 4, number: 4 },
+    completedBy: { name: "Vera" },
+    completedAt: now,
+  });
+  const adoptionNotifications = [
+    notification(10, "PendingAdoption", { cat: mocha, signTasks: [doneSign(1, "PostPending")] }),
+    notification(11, "Adopted", { cat: mocha, signTasks: [doneSign(2, "PostAdopted")] }),
+  ];
+
+  beforeEach(() => {
+    get.mockClear();
+    current = adoptionNotifications;
+  });
+
+  async function renderAdoptionPage() {
+    renderWithQuery(<NotificationsPage />);
+    await screen.findAllByRole("button", { name: "Mocha" });
+  }
+
+  function cardOf(type: string): HTMLElement {
+    return cards().find((item) => item.querySelector("p")!.textContent === type)!;
+  }
+
+  test("Confirm pickup appears only on the Adopted notice", async () => {
+    await renderAdoptionPage();
+    expect(within(cardOf("Adopted")).getByText(/Confirm pickup/)).toBeTruthy();
+    expect(within(cardOf("Pending Adoption")).queryByText(/Confirm pickup/)).toBeNull();
+  });
+
+  test("only the card with an open task is highlighted and listed under Needs action", async () => {
+    const user = userEvent.setup();
+    await renderAdoptionPage();
+    const adopted = cardOf("Adopted");
+    expect(within(adopted).getByText("Needs action")).toBeTruthy();
+    expect(adopted.querySelector('[data-slot="card"]')!.className).toContain("bg-gold-wash");
+    const pending = cardOf("Pending Adoption");
+    expect(within(pending).queryByText("Needs action")).toBeNull();
+    expect(pending.querySelector('[data-slot="card"]')!.className).not.toContain("bg-gold-wash");
+
+    await user.click(screen.getByRole("radio", { name: "Needs action" }));
+    expect(typeLabels()).toEqual(["Adopted"]);
   });
 });

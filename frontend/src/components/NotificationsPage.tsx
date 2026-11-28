@@ -7,6 +7,7 @@ import { TaskState } from "shared/constants/taskState.ts";
 import { Role } from "shared/constants/role.ts";
 import { DewormerStatus } from "shared/constants/dewormerStatus.ts";
 import { api } from "../lib/api";
+import { cn } from "../lib/utils";
 import { authClient } from "../lib/auth-client";
 import ErrorAlert from "./ErrorAlert";
 import { Badge } from "./ui/badge";
@@ -240,7 +241,15 @@ function getSubActions(notification: Notification): SubAction[] {
         });
       }
       const cat = notification.cat;
-      if (cat && cat.status === "Adopted" && cat.pickupAt !== null && cat.pickedUpAt === null) {
+      // Only the Adopted notice carries it: a cat that skipped through Pending
+      // Adoption still has that (open) notice, which must not offer pickup too.
+      if (
+        notification.type === NotificationType.Adopted &&
+        cat &&
+        cat.status === "Adopted" &&
+        cat.pickupAt !== null &&
+        cat.pickedUpAt === null
+      ) {
         actions.push({
           kind: "confirmPickup",
           id: cat.id,
@@ -467,28 +476,46 @@ function statusBadge(notification: Notification): {
   label: string;
   variant: "secondary" | "warning" | "destructive";
 } {
-  if (notification.dismissed) return { label: "Not relevant", variant: "secondary" };
+  if (notification.dismissed) return { label: "No action needed", variant: "secondary" };
   if (notification.resolved) return { label: "Resolved", variant: "secondary" };
   if (isOverdue(notification)) return { label: "Overdue", variant: "destructive" };
   if (notification.type === NotificationType.ProbioticNeeded)
     return { label: "Open", variant: "warning" };
+  if (hasOpenAction(notification)) return { label: "Needs action", variant: "warning" };
   if (getSubActions(notification).length === 0)
     return { label: "Informational", variant: "secondary" };
   return { label: "Open", variant: "warning" };
+}
+
+// Still has a task someone can tick off (sign, pickup, move, reset, checklist
+// step, dewormer). Done-but-unresolved notices (e.g. a Pending Adoption whose
+// sign is up) don't count.
+function hasOpenAction(notification: Notification): boolean {
+  if (notification.resolved || notification.dismissed) return false;
+  return getSubActions(notification).some((action) => action.status === "open");
+}
+
+// Cards worth a volunteer's eye: an open task, or an open medical item (the
+// probiotic one has no tick-off task but still needs doses).
+function needsAttention(notification: Notification): boolean {
+  return (
+    hasOpenAction(notification) ||
+    (MEDICAL_TYPES.includes(notification.type) && !notification.resolved && !notification.dismissed)
+  );
 }
 
 function kennelNumberOf(notification: Notification): number | null {
   return notification.cat?.kennel?.number ?? notification.kennel?.number ?? null;
 }
 
-type StatusFilter = "open" | "done" | "notRelevant" | "all";
+type StatusFilter = "open" | "done" | "noActionNeeded" | "all";
 type Kind = "action" | "medical" | "info";
 type KindFilter = Kind | "all";
 
 const STATUS_FILTERS: [StatusFilter, string][] = [
   ["open", "Open"],
   ["done", "Done"],
-  ["notRelevant", "Not relevant"],
+  ["noActionNeeded", "No action needed"],
   ["all", "All"],
 ];
 
@@ -503,26 +530,13 @@ const MEDICAL_TYPES: NotificationType[] = [
   NotificationType.DewormerDue,
   NotificationType.ProbioticNeeded,
 ];
-const ACTION_TYPES: NotificationType[] = [
-  NotificationType.PendingAdoption,
-  NotificationType.Adopted,
-  NotificationType.KennelMoveRequested,
-  NotificationType.KennelNeedsReset,
-];
-
-// Medical: dewormer and probiotic. Needs action: anything with something to
-// tick off (signs, pickup, moves, resets, checklists). Informational: the rest
-// (arrivals, departures without a sign task, plain admin posts).
+// Medical: dewormer and probiotic. Needs action: anything with a task still
+// open to tick off (signs, pickup, moves, resets, checklists) — once every task
+// is done it drops out. Informational: the rest (arrivals, plain admin posts,
+// and action notices with nothing left to do).
 function kindOf(notification: Notification): Kind {
   if (MEDICAL_TYPES.includes(notification.type)) return "medical";
-  if (
-    ACTION_TYPES.includes(notification.type) ||
-    notification.checklist !== null ||
-    getSubActions(notification).length > 0
-  ) {
-    return "action";
-  }
-  return "info";
+  return hasOpenAction(notification) ? "action" : "info";
 }
 
 function matchesStatus(notification: Notification, filter: StatusFilter): boolean {
@@ -531,7 +545,7 @@ function matchesStatus(notification: Notification, filter: StatusFilter): boolea
       return !notification.resolved;
     case "done":
       return notification.resolved && !notification.dismissed;
-    case "notRelevant":
+    case "noActionNeeded":
       return notification.dismissed;
     case "all":
       return true;
@@ -878,7 +892,7 @@ export default function NotificationsPage() {
 
   // Cell contents shared by the desktop table and the phone cards.
   function renderActions(notification: Notification) {
-    // A card marked "Not relevant" keeps its message but drops its actions.
+    // A card marked "No action needed" keeps its message but drops its actions.
     const subActions = notification.dismissed ? [] : getSubActions(notification);
     return (
       <>
@@ -952,7 +966,7 @@ export default function NotificationsPage() {
       return (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="min-w-0 text-xs text-muted-foreground">
-            Not relevant
+            No action needed
             {notification.dismissNote && `: ${notification.dismissNote}`}
             {notification.resolvedBy && ` — ${notification.resolvedBy.name}`}
             {notification.resolvedAt && `, ${new Date(notification.resolvedAt).toLocaleString()}`}
@@ -1005,7 +1019,7 @@ export default function NotificationsPage() {
             setDismissing({ id: notification.id, headline: notificationHeadline(notification) });
           }}
         >
-          Not relevant
+          No action needed
         </Button>
       </div>
     );
@@ -1016,7 +1030,12 @@ export default function NotificationsPage() {
     const typeLabel = NOTIFICATION_TYPE_LABELS[notification.type];
     const headline = notificationHeadline(notification);
     return (
-      <Card className="flex-row items-start gap-3 px-3 sm:gap-4 sm:px-5">
+      <Card
+        className={cn(
+          "flex-row items-start gap-3 px-3 sm:gap-4 sm:px-5",
+          needsAttention(notification) && "border-l-4 border-l-gold bg-gold-wash",
+        )}
+      >
         {kennelNumberOf(notification) === null ? (
           // Not about a kennel (e.g. a general post): a plain notification mark
           // instead of an empty kennel tile.
@@ -1381,7 +1400,7 @@ export default function NotificationsPage() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Mark as not relevant</DialogTitle>
+            <DialogTitle>Mark as no action needed</DialogTitle>
           </DialogHeader>
           <form
             className="space-y-4"
@@ -1391,8 +1410,8 @@ export default function NotificationsPage() {
             }}
           >
             <p className="text-sm text-muted-foreground">
-              &ldquo;{dismissing?.headline}&rdquo; will be closed without being done. Any open sign
-              or move task on it is cancelled.
+              &ldquo;{dismissing?.headline}&rdquo; will be closed with no action taken. Any open
+              sign or move task on it is cancelled.
             </p>
             <div className="space-y-2">
               <Label htmlFor="dismissNote">Note (optional)</Label>
@@ -1409,7 +1428,7 @@ export default function NotificationsPage() {
                 Cancel
               </Button>
               <Button type="submit" disabled={dismiss.isPending}>
-                {dismiss.isPending ? "Saving..." : "Mark not relevant"}
+                {dismiss.isPending ? "Saving..." : "Mark no action needed"}
               </Button>
             </div>
           </form>

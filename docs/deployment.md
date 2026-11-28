@@ -39,6 +39,7 @@ Production runs as **one Railway service** built from the root `Dockerfile`, plu
    EMAIL_FROM=
    NOTIFICATION_TO=                                # a personal address while testing; the Google Group at launch
                                                    # (password-reset emails go to the user's own address instead)
+   # APP_TIMEZONE=America/New_York                 # optional; zone for times in emails (default shown)
 
    SENTRY_DSN=                                     # lostdog-server
    PUBLIC_SENTRY_DSN=                              # lostdog-frontend (build-time; inlined into the bundle)
