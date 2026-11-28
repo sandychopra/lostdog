@@ -17,7 +17,7 @@ Production runs as **one Railway service** built from the root `Dockerfile`, plu
 
 1. **Create the project.** In Railway: *New Project → Deploy from GitHub repo →* this repo. Railway first needs its GitHub App installed with access to the repo; see [`external-services.md`](external-services.md#railway-production-hosting) (and don't confuse it with the "Deploy to Railway" GitHub Action). Railway finds the root `Dockerfile` and builds it. The first deploy will fail until the variables below are set; that's expected.
 2. **Add Postgres.** *+ Create → Database → PostgreSQL* in the same project.
-3. **Generate a domain.** On the app service: *Settings → Networking → Generate Domain*. A box asks for the port the app listens on; the button stays greyed out until it has a value. Enter **`8080`**, the `PORT` Railway injects (the deploy log shows `Backend listening on http://localhost:8080`). That gives the `*.up.railway.app` URL (ours: `lostdog-production.up.railway.app`) for getting the first deploy working. The real address, `app.7cornerscats.com`, comes in step 7.
+3. **Generate a domain.** On the app service: *Settings → Networking → Generate Domain*. A box asks for the port the app listens on; the button stays greyed out until it has a value. Enter **`8080`**, the `PORT` Railway injects (the deploy log shows `Backend listening on http://localhost:8080`). That gives the `*.up.railway.app` URL (ours: `lostdog-production.up.railway.app`) for getting the first deploy working. The real address, `7cornerscats.com`, comes in step 7.
 
    **Do this before the first deploy.** Until the service has a domain, `${{RAILWAY_PUBLIC_DOMAIN}}` in step 4 is empty, so `BETTER_AUTH_URL` comes out as just `https://` and Better Auth throws `Invalid base URL: https://` on every request. Railway's log only shows a bare "promise rejected" header for this; the full error is in Sentry.
 4. **Set the service variables** (*Variables → Raw Editor*). Type these in fresh rather than pasting `backend/.env`/`frontend/.env`: the dev files hold localhost URLs, the dev auth secret, demo seed passwords, and the ngrok origin, none of which belong in production.
@@ -68,7 +68,11 @@ Production runs as **one Railway service** built from the root `Dockerfile`, plu
    ```
 
    It prints a one-time random password (or uses `ADMIN_PASSWORD` if set). Sign in, change the password from the Users page, and add everyone else there. The script refuses to run once an active Admin exists. `seed-kennels` only creates empty kennels 1–8 and leaves existing ones alone, so it is safe to re-run. Never run `bun run seed` against production: it creates demo cats and `changeme` accounts.
-7. **Move to `app.7cornerscats.com`.** Follow [`external-services.md`](external-services.md#the-apps-address-app7cornerscatscom) to add the domain in Railway and its two records in GoDaddy. Once Railway shows the green check, change both `BETTER_AUTH_URL` and `FRONTEND_URL` to `https://app.7cornerscats.com`, written out literally. `${{RAILWAY_PUBLIC_DOMAIN}}` keeps resolving to the railway.app domain even after a custom domain is added, so leaving the reference in place makes sign-in on `app.7cornerscats.com` fail with `403 Invalid origin`, while the railway.app address still works. Saving them redeploys. From then on, signing in only works on `app.7cornerscats.com`, which is intended. Install the app on phones only after this step: an installed PWA is tied to the address it was installed from.
+7. **Move to `7cornerscats.com`.** Follow [`external-services.md`](external-services.md#the-apps-address) to add the domain in Railway and its two records in Cloudflare, which hosts the domain's DNS. Once Railway shows the green check, and not before, change both `BETTER_AUTH_URL` and `FRONTEND_URL` to `https://7cornerscats.com`, written out literally.
+   - `${{RAILWAY_PUBLIC_DOMAIN}}` keeps resolving to the railway.app domain even after a custom domain is added. Leaving the reference in place makes sign-in on the custom domain fail with `403 Invalid origin`, while the railway.app address still works.
+   - Saving them redeploys. From then on, signing in only works on `7cornerscats.com`, which is intended.
+   - Install the app on phones only after this step: an installed PWA is tied to the address it was installed from.
+   - The app ran on `app.7cornerscats.com` from Nov 22 to Nov 28, 2026. That address now 301-redirects to the bare domain through a Cloudflare redirect rule.
 
 ## Every deploy
 
@@ -106,7 +110,7 @@ Then open `http://localhost:4100`. Bun also loads `backend/.env`, so this uses y
 | Sign-in fails with `403 Invalid origin` | The browser's address isn't `FRONTEND_URL`. Set it (and `BETTER_AUTH_URL`) to the address people use, written out literally, and deploy |
 | **Generate Domain** button greyed out | Enter the port (`8080`) in the box first. Otherwise: a TCP proxy on the service, a limited trial account (verify at railway.com/verify), or a workspace policy |
 
-To check the live site from a terminal: `curl -s https://app.7cornerscats.com/api/health` should print `{"status":"ok","database":"connected"}`. A sign-in probe with a made-up email should return `401 Invalid email or password` (not `403 Invalid origin`): `curl -s -H "Origin: https://app.7cornerscats.com" -H "Content-Type: application/json" -d '{"email":"nobody@example.invalid","password":"x-not-real"}' https://app.7cornerscats.com/api/auth/sign-in/email`.
+To check the live site from a terminal: `curl -s https://7cornerscats.com/api/health` should print `{"status":"ok","database":"connected"}`. A sign-in probe with a made-up email should return `401 Invalid email or password` (not `403 Invalid origin`): `curl -s -H "Origin: https://7cornerscats.com" -H "Content-Type: application/json" -d '{"email":"nobody@example.invalid","password":"x-not-real"}' https://7cornerscats.com/api/auth/sign-in/email`.
 
 ## Database backups
 
@@ -143,4 +147,4 @@ dropdb lostdog_restore_test
 ## Still to do (Phase 9)
 
 - Run the restore drill above once and record the result in [`external-services.md`](external-services.md#railway-production-hosting).
-- At launch: switch `NOTIFICATION_TO` to the Google Group, then have volunteers install the app from `app.7cornerscats.com`.
+- At launch: switch `NOTIFICATION_TO` to the Google Group, then have volunteers install the app from `7cornerscats.com`.
