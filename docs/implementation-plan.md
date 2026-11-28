@@ -186,7 +186,7 @@ Tick these off here as they're done, and record details in the Railway setup log
   - Sentry Allowed Domains is `*` on both projects, so no change was needed.
   - No Sentry issues in the 24h after the switch.
   - Remaining: reinstall installed PWAs from `https://7cornerscats.com`.
-- [ ] **At launch** (alongside Phase 10's pilot/cutover): switch `NOTIFICATION_TO` to the Google Group, then have volunteers install the app from `7cornerscats.com`
+- [ ] **At launch** (alongside Phase 10's pilot/cutover): switch `NOTIFICATION_TO` to the Google Group, then have volunteers install the app from `7cornerscats.com` (instructions: `docs/install-app.md`)
 
 Nice to have, not blocking launch:
 
