@@ -165,6 +165,9 @@ R2 doesn't need a domain: photo links are signed `*.r2.cloudflarestorage.com` UR
    - Proxied `app` and added the `app subdomain to apex` redirect rule (302, then 301).
    - Removed `app.` from Railway and deleted `_railway-verify.app`.
    - Checks: health OK, a sign-in probe from the new origin returns `401` (not `403`), `app.…/cats/1?x=1` returns 301 → `7cornerscats.com/cats/1?x=1`, and the email records are unchanged.
+8. Follow-up checks after the move:
+   - **Email links:** every link in a notification email is `FRONTEND_URL` plus a path, read at send time (`appLink` in `emailTemplates.ts`). `railway variables --kv | grep -E '^(FRONTEND_URL|BETTER_AUTH_URL)='` showed both set to `https://7cornerscats.com`. The running deployment has loaded them: sign-in's trusted origin comes from the same variable and accepts the new origin. Emails sent before the move have `app.` links, which still work through the 301.
+   - **Sentry:** both projects' **Allowed Domains** are `*`, so browser events from the new domain are accepted with no change. Checked with `sentry api /projects/foglight-innovations/<project>/` (the `allowedDomains` field). `sentry issue list … --period 24h` showed no issues in either project after the switch.
 
 ## Cloudflare R2 (photo storage)
 
@@ -345,6 +348,7 @@ Collects errors, performance traces, and logs from the backend and the browser, 
 ### Setting up (one-time)
 
 - Sign up at [sentry.io](https://sentry.io) and create an organization (the free Developer plan covers this app)
+- **Allowed Domains** (**Settings → Projects → [project] → Security & Privacy**) is `*` on both projects, which accepts browser events from any origin. If it's ever narrowed, it must include the app's address (`7cornerscats.com`), or frontend errors are silently dropped. Check it from the terminal with `sentry api /projects/foglight-innovations/lostdog-frontend/` and look at `allowedDomains`.
 - Create two projects: one with platform **Bun** (`lostdog-server`), one with **React** (`lostdog-frontend`). Each project's DSN is under **Settings → Projects → [project] → Client Keys (DSN)**.
 - For source map uploads, create a token at **Settings → Developer Settings → Organization Tokens → Create New Token** (for this org: [foglight-innovations.sentry.io/settings/auth-tokens](https://foglight-innovations.sentry.io/settings/auth-tokens/)). It's shown once, so copy it straight into `frontend/.env`. A personal token (**User Settings → Personal Tokens**) also works if it has **Project: Read & Write** and **Release: Admin**.
 - Optional: the Sentry CLI (`curl -fsSL https://cli.sentry.dev/install | bash`, then `sentry auth login`) lets you list and view issues from the terminal. The app doesn't need it.

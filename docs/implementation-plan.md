@@ -181,7 +181,11 @@ Tick these off here as they're done, and record details in the Railway setup log
   - no new errors in Sentry (`lostdog-server`, `lostdog-frontend`)
 - [ ] **Run `bun run storage:reconcile` against the production bucket** (inside the container via `railway ssh`) to confirm it reports 0 orphans
 - [ ] **Record in the setup log:** the Railway plan and region, and which Postgres backup schedules are on (daily/weekly/monthly)
-- [x] **Move to the bare domain** `https://7cornerscats.com` (done Nov 28, 2026): DNS moved from GoDaddy to Cloudflare, `app.` 301-redirects, `BETTER_AUTH_URL`/`FRONTEND_URL` updated. Still to check: a shift report's notification email links point at `7cornerscats.com`, and add `7cornerscats.com` to Sentry's Allowed Domains if either project restricts them.
+- [x] **Move to the bare domain** `https://7cornerscats.com` (done Nov 28, 2026): DNS moved from GoDaddy to Cloudflare, `app.` 301-redirects, `BETTER_AUTH_URL`/`FRONTEND_URL` updated. Checked the same day:
+  - Email links use `FRONTEND_URL`, which is `https://7cornerscats.com` in Railway and loaded by the running deployment. Not yet seen in a real email.
+  - Sentry Allowed Domains is `*` on both projects, so no change was needed.
+  - No Sentry issues in the 24h after the switch.
+  - Remaining: reinstall installed PWAs from `https://7cornerscats.com`.
 - [ ] **At launch** (alongside Phase 10's pilot/cutover): switch `NOTIFICATION_TO` to the Google Group, then have volunteers install the app from `7cornerscats.com`
 
 Nice to have, not blocking launch:
