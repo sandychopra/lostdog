@@ -566,7 +566,10 @@ export default function ShiftReportForm({
     ...(kennels ?? [])
       .flatMap((k) => k.groups)
       .filter((g) => g.cats.length > 0 && !usedGroupIds.has(g.id))
-      .map((g) => ({ value: `group:${g.id}`, label: g.cats.map((c) => c.name).join(" / ") })),
+      .map((g) => ({
+        value: `group:${g.id}`,
+        label: `${g.cats.map((c) => c.name).join(" / ")} (kennel mates)`,
+      })),
   ].sort((a, b) => a.label.localeCompare(b.label));
 
   function handlePickerChange(value: string) {

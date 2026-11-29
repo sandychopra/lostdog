@@ -66,14 +66,18 @@ function Detail({ label, value }: { label: string; value?: string | null }) {
   );
 }
 
-function EntryDetails({ entry }: { entry: HistoryEntry }) {
+function EntryDetails({ entry, catId }: { entry: HistoryEntry; catId: number }) {
   // A group entry carries shared fields plus this cat's own per-cat details.
   const own = entry.entryType === "Group" ? entry.groupDetails[0] : entry;
   return (
     <div className="space-y-0.5 text-sm">
       {entry.group && (
         <p className="text-muted-foreground">
-          Group entry with {entry.group.cats.map((c) => c.name).join(", ")}
+          Logged with kennel mates{" "}
+          {entry.group.cats
+            .filter((c) => c.id !== catId)
+            .map((c) => c.name)
+            .join(", ")}
         </p>
       )}
       <Detail label="Fecal score" value={formatFecalScore(entry) ?? undefined} />
@@ -206,7 +210,7 @@ export default function CatDetailPage() {
                 <span className="text-muted-foreground">by {report.author.name}</span>
               </header>
               {report.catEntries.map((entry) => (
-                <EntryDetails key={entry.id} entry={entry} />
+                <EntryDetails key={entry.id} entry={entry} catId={id} />
               ))}
               {report.medicalNotes.map((m) => (
                 <p key={`med${m.id}`} className="text-sm">

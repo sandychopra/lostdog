@@ -131,6 +131,12 @@ export default function CatEntryCard({
           )}
           {untouched && <Badge variant="warning">Needs info</Badge>}
         </div>
+        {isGroup && (
+          <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            Kennel mates
+            {group?.bonded && <Badge variant="secondary">Bonded pair</Badge>}
+          </p>
+        )}
         {!untouched && (
           <div className="flex flex-wrap gap-1">
             {fecal && <Badge variant="outline">Fecal: {fecal}</Badge>}

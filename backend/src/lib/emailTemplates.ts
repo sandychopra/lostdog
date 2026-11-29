@@ -233,7 +233,7 @@ export function renderShiftReportEmail(report: ShiftReportForEmail): EmailMessag
       field("Dry food", entry.dryFoodAmount),
     ];
     if (entry.entryType === CatEntryType.Group) {
-      lines.push(`- Group: ${names(entry.group?.cats ?? [])}`);
+      lines.push(`- Kennel mates: ${names(entry.group?.cats ?? [])}`);
       lines.push(...compact([...shared, field("Food notes", entry.foodNotes)]));
       for (const detail of entry.groupDetails) {
         lines.push(
