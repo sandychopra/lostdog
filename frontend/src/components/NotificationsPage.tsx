@@ -32,6 +32,8 @@ import {
 } from "./ui/alert-dialog";
 import NotificationForm from "./NotificationForm";
 import AppLayout from "./AppLayout";
+import Pagination from "./Pagination";
+import { useClientPagination } from "../lib/usePagination";
 import { Card } from "./ui/card";
 import CollarDot from "./CollarDot";
 import KennelTile from "./KennelTile";
@@ -703,6 +705,13 @@ export default function NotificationsPage() {
     });
     return list;
   }, [inView, kindFilter, catFilter, sort]);
+
+  // Any filter, date or sort change goes back to page 1.
+  const paging = useClientPagination(
+    sorted,
+    "notifications.pageSize",
+    JSON.stringify([dateFrom, dateTo, statusFilter, kindFilter, catFilter?.id, sort]),
+  );
 
   function toggleCollapsed(id: number) {
     setCollapsedIds((prev) => {
@@ -1380,11 +1389,21 @@ export default function NotificationsPage() {
           )}
         </Card>
       ) : (
-        <ul className="space-y-3">
-          {sorted.map((notification) => (
-            <li key={notification.id}>{renderCard(notification)}</li>
-          ))}
-        </ul>
+        <>
+          <ul className="space-y-3">
+            {paging.pageItems.map((notification) => (
+              <li key={notification.id}>{renderCard(notification)}</li>
+            ))}
+          </ul>
+          <Pagination
+            page={paging.page}
+            totalPages={paging.totalPages}
+            onPageChange={paging.setPage}
+            pageSize={paging.pageSize}
+            onPageSizeChange={paging.setPageSize}
+            pageSizeLabel="Notifications per page"
+          />
+        </>
       )}
 
       <Dialog

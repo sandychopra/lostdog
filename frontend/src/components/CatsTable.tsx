@@ -1,4 +1,7 @@
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import Pagination from "./Pagination";
+import { useClientPagination } from "../lib/usePagination";
 import { Link } from "react-router";
 import {
   Pencil,
@@ -67,9 +70,37 @@ interface CatActionHandlers {
   onReturnToRcc: (cat: Cat) => void;
 }
 
+/** Everyone on the roster, one roster status, or the cats that have left. */
+export type CatStatusFilter =
+  | "all"
+  | typeof CatStatus.Available
+  | typeof CatStatus.PendingAdoption
+  | typeof CatStatus.Adopted
+  | "departed";
+
+export type CatSortColumn = "kennel" | "name" | "age" | "status" | "pickup";
+
+export interface CatSort {
+  column: CatSortColumn;
+  direction: "asc" | "desc";
+}
+
+export const DEFAULT_CAT_SORT: CatSort = { column: "kennel", direction: "asc" };
+
+export const CAT_SORT_COLUMNS: [CatSortColumn, string][] = [
+  ["kennel", "Kennel"],
+  ["name", "Name"],
+  ["age", "Age"],
+  ["status", "Status"],
+  ["pickup", "Pickup"],
+];
+
 interface CatsTableProps extends CatActionHandlers {
-  /** Also list cats that have left: picked up or returned to RCC. */
-  showInactive?: boolean;
+  status?: CatStatusFilter;
+  search?: string;
+  sort?: CatSort;
+  /** Shown as a button when filters hide every cat. */
+  onClearFilters?: () => void;
 }
 
 export const CAT_STATUS_LABELS: Record<CatStatus, string> = {
@@ -121,6 +152,50 @@ function siblingsLabel(cat: Cat): string {
   return names.length > 0 ? names.join(", ") : "—";
 }
 
+function matchesStatus(cat: Cat, filter: CatStatusFilter): boolean {
+  if (filter === "departed") return !cat.active;
+  return cat.active && (filter === "all" || cat.status === filter);
+}
+
+// Lifecycle order for the Status sort; a cat returned to RCC comes last.
+const STATUS_RANK: Record<string, number> = {
+  [CAT_STATUS_LABELS[CatStatus.Available]]: 0,
+  [CAT_STATUS_LABELS[CatStatus.PendingAdoption]]: 1,
+  [CAT_STATUS_LABELS[CatStatus.Adopted]]: 2,
+  [CAT_STATUS_LABELS[CatStatus.PickedUp]]: 3,
+  "Returned to RCC": 4,
+};
+
+// null means "not set" (no kennel, age or pickup); those always sort last.
+function sortValue(cat: Cat, column: CatSortColumn): string | number | null {
+  switch (column) {
+    case "kennel":
+      return kennelNumberOf(cat);
+    case "name":
+      return cat.name.toLocaleLowerCase();
+    case "age":
+      return cat.ageYears === null && cat.ageMonths === null
+        ? null
+        : (cat.ageYears ?? 0) * 12 + (cat.ageMonths ?? 0);
+    case "status":
+      return STATUS_RANK[statusBadge(cat).label] ?? 0;
+    case "pickup":
+      return cat.pickupAt ? new Date(cat.pickupAt).getTime() : null;
+  }
+}
+
+function compareCats(a: Cat, b: Cat, sort: CatSort): number {
+  const av = sortValue(a, sort.column);
+  const bv = sortValue(b, sort.column);
+  if (av !== bv) {
+    if (av === null) return 1;
+    if (bv === null) return -1;
+    const cmp = av < bv ? -1 : 1;
+    return sort.direction === "asc" ? cmp : -cmp;
+  }
+  return a.name.localeCompare(b.name);
+}
+
 // A cat that has left shows why instead of its (now frozen) adoption status.
 function statusBadge(cat: Cat): {
   label: string;
@@ -132,23 +207,49 @@ function statusBadge(cat: Cat): {
   return { label: CAT_STATUS_LABELS[cat.status], variant: catStatusBadgeVariant(cat.status) };
 }
 
-export default function CatsTable({ showInactive = false, ...handlers }: CatsTableProps) {
+export default function CatsTable({
+  status = "all",
+  search = "",
+  sort = DEFAULT_CAT_SORT,
+  onClearFilters,
+  ...handlers
+}: CatsTableProps) {
   const { data: session } = authClient.useSession();
   const isAdmin = session?.user.role === Role.Admin;
+  // Departed cats only come back when asked for.
+  const includeInactive = status === "departed";
 
   const {
     data: cats,
     isLoading,
     error,
   } = useQuery({
-    queryKey: ["cats", { includeInactive: showInactive }],
+    queryKey: ["cats", { includeInactive }],
     queryFn: async () => {
       const { data } = await api.get<{ cats: Cat[] }>("/api/cats", {
-        params: showInactive ? { includeInactive: "true" } : {},
+        params: includeInactive ? { includeInactive: "true" } : {},
       });
       return data.cats;
     },
   });
+
+  const shown = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase();
+    return (cats ?? [])
+      .filter(
+        (cat) =>
+          matchesStatus(cat, status) && (!query || cat.name.toLocaleLowerCase().includes(query)),
+      )
+      .sort((a, b) => compareCats(a, b, sort));
+  }, [cats, status, search, sort]);
+
+  // Any filter or sort change goes back to page 1.
+  const paging = useClientPagination(
+    shown,
+    "cats.pageSize",
+    JSON.stringify([status, search, sort]),
+  );
+  const filtersActive = status !== "all" || search.trim() !== "";
 
   if (error) {
     return <ErrorAlert message="Failed to fetch cats" />;
@@ -164,7 +265,21 @@ export default function CatsTable({ showInactive = false, ...handlers }: CatsTab
     );
   }
 
-  if (!cats || cats.length === 0) {
+  if (shown.length === 0 && filtersActive) {
+    return (
+      <Card className="items-center px-4 py-10 text-center">
+        <p className="font-display text-lg font-semibold text-navy">No cats match</p>
+        <p className="text-sm text-muted-foreground">Try a different name or status.</p>
+        {onClearFilters && (
+          <Button variant="outline" size="sm" className="mt-2" onClick={onClearFilters}>
+            Clear filters
+          </Button>
+        )}
+      </Card>
+    );
+  }
+
+  if (shown.length === 0) {
     return (
       <Card className="items-center px-4 py-10 text-center">
         <p className="font-display text-lg font-semibold text-navy">No cats on the roster</p>
@@ -174,46 +289,56 @@ export default function CatsTable({ showInactive = false, ...handlers }: CatsTab
   }
 
   return (
-    <ul className="grid gap-3 lg:grid-cols-2">
-      {cats.map((cat) => (
-        <li key={cat.id}>
-          <Card
-            className={cn(
-              "h-full flex-row items-start gap-3 px-3 sm:px-4",
-              !cat.active && "opacity-70",
-            )}
-          >
-            <KennelTile number={kennelNumberOf(cat)} />
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <div className="flex items-start justify-between gap-2">
-                <Link
-                  to={`/cats/${cat.id}`}
-                  className="flex min-w-0 items-center gap-2 font-display text-lg leading-snug font-semibold text-navy hover:underline"
-                >
-                  <CollarDot color={cat.collarColor} />
-                  <span className="min-w-0 break-words">{cat.name}</span>
-                </Link>
-                <div className="-mt-1 -mr-2 flex shrink-0 items-center gap-1">
-                  <Badge variant={statusBadge(cat).variant}>{statusBadge(cat).label}</Badge>
-                  {isAdmin && cat.active && <CatActions cat={cat} {...handlers} />}
-                </div>
-              </div>
-              <p className="text-sm text-muted-foreground">{detailsLabel(cat)}</p>
-              {cat.groupId !== null && (
-                <p className="flex items-center gap-2 text-sm">
-                  {cat.group?.bonded ? (
-                    <Badge variant="secondary">Bonded pair</Badge>
-                  ) : (
-                    "In a group"
-                  )}
-                </p>
+    <>
+      <ul className="grid gap-3 lg:grid-cols-2">
+        {paging.pageItems.map((cat) => (
+          <li key={cat.id}>
+            <Card
+              className={cn(
+                "h-full flex-row items-start gap-3 px-3 sm:px-4",
+                !cat.active && "opacity-70",
               )}
-              <CatFlags cat={cat} />
-            </div>
-          </Card>
-        </li>
-      ))}
-    </ul>
+            >
+              <KennelTile number={kennelNumberOf(cat)} />
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex items-start justify-between gap-2">
+                  <Link
+                    to={`/cats/${cat.id}`}
+                    className="flex min-w-0 items-center gap-2 font-display text-lg leading-snug font-semibold text-navy hover:underline"
+                  >
+                    <CollarDot color={cat.collarColor} />
+                    <span className="min-w-0 break-words">{cat.name}</span>
+                  </Link>
+                  <div className="-mt-1 -mr-2 flex shrink-0 items-center gap-1">
+                    <Badge variant={statusBadge(cat).variant}>{statusBadge(cat).label}</Badge>
+                    {isAdmin && cat.active && <CatActions cat={cat} {...handlers} />}
+                  </div>
+                </div>
+                <p className="text-sm text-muted-foreground">{detailsLabel(cat)}</p>
+                {cat.groupId !== null && (
+                  <p className="flex items-center gap-2 text-sm">
+                    {cat.group?.bonded ? (
+                      <Badge variant="secondary">Bonded pair</Badge>
+                    ) : (
+                      "In a group"
+                    )}
+                  </p>
+                )}
+                <CatFlags cat={cat} />
+              </div>
+            </Card>
+          </li>
+        ))}
+      </ul>
+      <Pagination
+        page={paging.page}
+        totalPages={paging.totalPages}
+        onPageChange={paging.setPage}
+        pageSize={paging.pageSize}
+        onPageSizeChange={paging.setPageSize}
+        pageSizeLabel="Cats per page"
+      />
+    </>
   );
 }
 

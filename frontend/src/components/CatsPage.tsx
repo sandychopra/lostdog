@@ -1,11 +1,15 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plus, Users2 } from "lucide-react";
+import { Plus, Search, Users2 } from "lucide-react";
 import { api } from "../lib/api";
 import { authClient } from "../lib/auth-client";
 import { Role } from "shared/constants/role.ts";
+import { CatStatus } from "shared/constants/catStatus.ts";
 import { Button } from "./ui/button";
-import { Checkbox } from "./ui/checkbox";
+import { Input } from "./ui/input";
+import { Label } from "./ui/label";
+import { NativeSelect, NativeSelectOption } from "./ui/native-select";
+import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./ui/dialog";
 import {
   AlertDialog,
@@ -24,7 +28,15 @@ import EditGroupForm from "./EditGroupForm";
 import SiblingsForm from "./SiblingsForm";
 import CatStatusForm from "./CatStatusForm";
 import ReturnToRccForm from "./ReturnToRccForm";
-import CatsTable, { type Cat } from "./CatsTable";
+import CatsTable, {
+  CAT_SORT_COLUMNS,
+  CAT_STATUS_LABELS,
+  DEFAULT_CAT_SORT,
+  type Cat,
+  type CatSort,
+  type CatSortColumn,
+  type CatStatusFilter,
+} from "./CatsTable";
 import AppLayout from "./AppLayout";
 
 type DialogState =
@@ -37,17 +49,32 @@ type DialogState =
   | { mode: "returned-to-rcc"; cat: Cat }
   | null;
 
+const STATUS_FILTERS: [CatStatusFilter, string][] = [
+  ["all", "All"],
+  [CatStatus.Available, CAT_STATUS_LABELS[CatStatus.Available]],
+  [CatStatus.PendingAdoption, CAT_STATUS_LABELS[CatStatus.PendingAdoption]],
+  [CatStatus.Adopted, CAT_STATUS_LABELS[CatStatus.Adopted]],
+  ["departed", "Departed"],
+];
+
 export default function CatsPage() {
   const { data: session } = authClient.useSession();
   const isAdmin = session?.user.role === Role.Admin;
 
   const [dialog, setDialog] = useState<DialogState>(null);
-  const [showInactive, setShowInactive] = useState(false);
+  const [status, setStatus] = useState<CatStatusFilter>("all");
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<CatSort>(DEFAULT_CAT_SORT);
   const [deletingCat, setDeletingCat] = useState<Cat | null>(null);
   const [removingFromGroup, setRemovingFromGroup] = useState<Cat | null>(null);
   const queryClient = useQueryClient();
 
   const close = () => setDialog(null);
+  const filtersActive = status !== "all" || search.trim() !== "";
+  function clearFilters() {
+    setStatus("all");
+    setSearch("");
+  }
 
   const deleteMutation = useMutation({
     mutationFn: (id: number) => api.delete(`/api/cats/${id}`),
@@ -84,15 +111,80 @@ export default function CatsPage() {
           </div>
         )}
       </div>
-      <label className="mb-4 flex w-fit items-center gap-2 text-sm">
-        <Checkbox
-          checked={showInactive}
-          onCheckedChange={(checked) => setShowInactive(checked === true)}
-        />
-        Show picked up &amp; returned cats
-      </label>
+      <div className="mb-6 flex flex-wrap items-end gap-3">
+        <div className="relative w-full sm:w-64">
+          <Search
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <Input
+            type="search"
+            aria-label="Search cats"
+            placeholder="Search by name"
+            className="pl-9"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        <div className="flex w-full items-end gap-2 sm:ml-auto sm:w-auto">
+          <div className="flex-1 space-y-1">
+            <Label htmlFor="catSortBy">Sort by</Label>
+            <NativeSelect
+              id="catSortBy"
+              value={sort.column}
+              onChange={(e) =>
+                setSort((prev) => ({ ...prev, column: e.target.value as CatSortColumn }))
+              }
+            >
+              {CAT_SORT_COLUMNS.map(([column, label]) => (
+                <NativeSelectOption key={column} value={column}>
+                  {label}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </div>
+          <Button
+            variant="outline"
+            onClick={() =>
+              setSort((prev) => ({
+                ...prev,
+                direction: prev.direction === "asc" ? "desc" : "asc",
+              }))
+            }
+          >
+            {sort.direction === "asc" ? "Ascending" : "Descending"}
+          </Button>
+        </div>
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          aria-label="Status"
+          className="w-full flex-wrap"
+          value={status}
+          // Re-clicking the selected chip yields "": go back to All.
+          onValueChange={(next) => setStatus(next === "" ? "all" : (next as CatStatusFilter))}
+        >
+          {STATUS_FILTERS.map(([value, label]) => (
+            <ToggleGroupItem
+              key={value}
+              value={value}
+              className="h-9 rounded-full bg-white px-3 text-foreground data-[state=on]:border-navy data-[state=on]:bg-navy data-[state=on]:text-white data-[state=on]:hover:bg-navy data-[state=on]:hover:text-white"
+            >
+              {label}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        {filtersActive && (
+          <Button variant="ghost" size="sm" onClick={clearFilters}>
+            Clear filters
+          </Button>
+        )}
+      </div>
       <CatsTable
-        showInactive={showInactive}
+        status={status}
+        search={search}
+        sort={sort}
+        onClearFilters={clearFilters}
         onEdit={(cat) => setDialog({ mode: "edit", cat })}
         onDelete={(cat) => setDeletingCat(cat)}
         onRemoveFromGroup={(cat) => setRemovingFromGroup(cat)}

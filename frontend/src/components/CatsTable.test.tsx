@@ -1,0 +1,161 @@
+import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { renderWithQuery } from "../test/render";
+
+function cat(id: number, name: string, overrides: Record<string, unknown> = {}) {
+  return {
+    id,
+    name,
+    ageYears: 1,
+    ageMonths: null,
+    sex: "Female",
+    colorPattern: "Tabby",
+    collarColor: null,
+    microchipNumber: null,
+    kennelId: id,
+    groupId: null,
+    litterId: null,
+    status: "Available",
+    active: true,
+    dewormerStatus: "NotNeeded",
+    dewormerDueDate: null,
+    needsProbiotic: false,
+    pickupAt: null,
+    kennel: { id, number: id },
+    group: null,
+    litter: null,
+    ...overrides,
+  };
+}
+
+let roster: ReturnType<typeof cat>[] = [];
+const get = mock(async (url: string, config?: { params?: Record<string, string> }) => {
+  if (url !== "/api/cats") return { data: {} };
+  const includeInactive = config?.params?.includeInactive === "true";
+  return { data: { cats: roster.filter((c) => includeInactive || c.active) } };
+});
+
+mock.module("../lib/api", () => ({ api: { get } }));
+mock.module("../lib/auth-client", () => ({
+  authClient: {
+    useSession: () => ({
+      data: { user: { id: "u1", name: "Vera", role: "Volunteer" } },
+      isPending: false,
+    }),
+    signOut: mock(async () => {}),
+  },
+}));
+
+const { default: CatsPage } = await import("./CatsPage");
+
+// Cat names in the order the cards show them.
+function catNames(): string[] {
+  return screen
+    .getAllByRole("link")
+    .filter((link) => link.getAttribute("href")?.startsWith("/cats/"))
+    .map((link) => link.textContent ?? "");
+}
+
+async function renderPage() {
+  renderWithQuery(<CatsPage />);
+  await screen.findByRole("heading", { name: "Cats" });
+  await waitFor(() => expect(catNames().length).toBeGreaterThan(0));
+}
+
+describe("CatsPage sorting and filtering", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    get.mockClear();
+    roster = [
+      cat(3, "Apple"),
+      cat(1, "Pepsi", { status: "PendingAdoption" }),
+      cat(2, "Biscuit", { status: "Adopted", pickupAt: "2026-12-01T15:00:00.000Z" }),
+      cat(9, "Noodle", { kennel: null, kennelId: null }),
+      cat(4, "Clementine", { active: false, status: "PickedUp", kennel: null, kennelId: null }),
+    ];
+  });
+
+  test("sorts by kennel by default, with cats that have no kennel last", async () => {
+    await renderPage();
+    expect(catNames()).toEqual(["Pepsi", "Biscuit", "Apple", "Noodle"]);
+  });
+
+  test("Name descending", async () => {
+    const user = userEvent.setup();
+    await renderPage();
+    await user.selectOptions(screen.getByLabelText("Sort by"), "name");
+    expect(catNames()).toEqual(["Apple", "Biscuit", "Noodle", "Pepsi"]);
+    await user.click(screen.getByRole("button", { name: "Ascending" }));
+    expect(catNames()).toEqual(["Pepsi", "Noodle", "Biscuit", "Apple"]);
+  });
+
+  test("search narrows by name, case-insensitively", async () => {
+    const user = userEvent.setup();
+    await renderPage();
+    await user.type(screen.getByLabelText("Search cats"), "BIS");
+    expect(catNames()).toEqual(["Biscuit"]);
+  });
+
+  test("a status chip shows only that status", async () => {
+    const user = userEvent.setup();
+    await renderPage();
+    await user.click(screen.getByRole("radio", { name: "Adopted" }));
+    expect(catNames()).toEqual(["Biscuit"]);
+  });
+
+  test("Departed fetches the cats that left and shows only them", async () => {
+    const user = userEvent.setup();
+    await renderPage();
+    expect(catNames()).not.toContain("Clementine");
+    await user.click(screen.getByRole("radio", { name: "Departed" }));
+    await waitFor(() => expect(catNames()).toEqual(["Clementine"]));
+    expect(get).toHaveBeenCalledWith("/api/cats", { params: { includeInactive: "true" } });
+  });
+
+  test("filters that hide every cat offer Clear filters", async () => {
+    const user = userEvent.setup();
+    await renderPage();
+    await user.type(screen.getByLabelText("Search cats"), "zzz");
+    expect(screen.getByText("No cats match")).toBeTruthy();
+    await user.click(screen.getAllByRole("button", { name: "Clear filters" })[0]!);
+    expect(catNames()).toHaveLength(4);
+  });
+});
+
+describe("CatsPage pagination", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    roster = Array.from({ length: 12 }, (_, i) => cat(i + 1, `Cat ${i + 1}`));
+  });
+
+  test("shows 10 cats per page and pages with Next/Prev", async () => {
+    const user = userEvent.setup();
+    await renderPage();
+    expect(screen.getByText("Page 1 of 2")).toBeTruthy();
+    expect(catNames()).toHaveLength(10);
+
+    await user.click(screen.getByRole("button", { name: /Next/ }));
+    expect(catNames()).toEqual(["Cat 11", "Cat 12"]);
+
+    await user.click(screen.getByRole("button", { name: /Prev/ }));
+    expect(screen.getByText("Page 1 of 2")).toBeTruthy();
+  });
+
+  test("a filter change goes back to page 1", async () => {
+    const user = userEvent.setup();
+    await renderPage();
+    await user.click(screen.getByRole("button", { name: /Next/ }));
+    expect(screen.getByText("Page 2 of 2")).toBeTruthy();
+    await user.type(screen.getByLabelText("Search cats"), "Cat");
+    expect(screen.getByText("Page 1 of 2")).toBeTruthy();
+  });
+
+  test("remembers the per-page choice", async () => {
+    const user = userEvent.setup();
+    await renderPage();
+    await user.selectOptions(screen.getByLabelText("Cats per page"), "5");
+    expect(screen.getByText("Page 1 of 3")).toBeTruthy();
+    expect(localStorage.getItem("cats.pageSize")).toBe("5");
+  });
+});

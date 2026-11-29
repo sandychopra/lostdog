@@ -1,5 +1,4 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Link } from "react-router";
 import { shiftTypeLabel, type ShiftType } from "shared/constants/shiftType.ts";
 import { CatEntryType } from "shared/constants/catEntryType.ts";
@@ -8,15 +7,14 @@ import { SplitShiftPosition } from "shared/constants/splitShiftPosition.ts";
 import { ShiftReportStatus } from "shared/constants/shiftReportStatus.ts";
 import type { ReportableKennelState } from "shared/constants/kennelState.ts";
 import { api } from "../lib/api";
-import { cn } from "../lib/utils";
 import ErrorAlert from "./ErrorAlert";
 import { Badge } from "./ui/badge";
-import { Button } from "./ui/button";
-import { NativeSelect, NativeSelectOption } from "./ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
 import { Skeleton } from "./ui/skeleton";
 import { Card } from "./ui/card";
 import { DesktopOnly, MobileCardList } from "./ResponsiveList";
+import Pagination from "./Pagination";
+import { DEFAULT_PAGE_SIZE } from "../lib/usePagination";
 
 export interface PhotoTag {
   catId: number;
@@ -118,9 +116,6 @@ export interface ShiftReportFilters {
   from?: string;
   to?: string;
 }
-
-export const PAGE_SIZE_OPTIONS = [5, 10, 25] as const;
-export const DEFAULT_PAGE_SIZE = 10;
 
 interface ShiftReportsTableProps {
   filters?: ShiftReportFilters;
@@ -243,54 +238,15 @@ export default function ShiftReportsTable({
         <p className="mt-4 text-sm text-muted-foreground">No shift reports match.</p>
       )}
       {onPageChange && data && data.total > 0 && (
-        <nav
-          aria-label="Pagination"
-          className={cn(
-            "mt-4 flex flex-wrap items-center justify-center gap-3",
-            isPlaceholderData && "opacity-60",
-          )}
-        >
-          {totalPages > 1 && (
-            <>
-              <Button
-                variant="secondary"
-                disabled={page <= 1 || isPlaceholderData}
-                onClick={() => onPageChange(page - 1)}
-              >
-                <ChevronLeft className="h-4 w-4" />
-                Prev
-              </Button>
-              <span className="text-sm text-muted-foreground">
-                Page {Math.min(page, totalPages)} of {totalPages}
-              </span>
-              <Button
-                variant="secondary"
-                disabled={page >= totalPages || isPlaceholderData}
-                onClick={() => onPageChange(page + 1)}
-              >
-                Next
-                <ChevronRight className="h-4 w-4" />
-              </Button>
-            </>
-          )}
-          {onPageSizeChange && (
-            <label className="flex items-center gap-2 text-sm text-muted-foreground">
-              Per page
-              <NativeSelect
-                aria-label="Reports per page"
-                className="w-20"
-                value={String(pageSize)}
-                onChange={(e) => onPageSizeChange(Number(e.target.value))}
-              >
-                {PAGE_SIZE_OPTIONS.map((size) => (
-                  <NativeSelectOption key={size} value={String(size)}>
-                    {size}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </label>
-          )}
-        </nav>
+        <Pagination
+          page={page}
+          totalPages={totalPages}
+          onPageChange={onPageChange}
+          pageSize={pageSize}
+          onPageSizeChange={onPageSizeChange}
+          pageSizeLabel="Reports per page"
+          pending={isPlaceholderData}
+        />
       )}
     </>
   );
