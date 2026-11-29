@@ -135,6 +135,32 @@ describe("CatsPage sorting and filtering", () => {
     );
   });
 
+  test("kennel mates sit next to each other and name each other", async () => {
+    const group = (bonded: boolean) => ({
+      id: 5,
+      bonded,
+      kennel: { id: 8, number: 8 },
+      cats: [
+        { id: 20, name: "Zed" },
+        { id: 21, name: "Bean" },
+      ],
+    });
+    roster = [
+      cat(3, "Apple"),
+      cat(1, "Pepsi"),
+      cat(20, "Zed", { kennel: null, kennelId: null, groupId: 5, group: group(true) }),
+      cat(21, "Bean", { kennel: null, kennelId: null, groupId: 5, group: group(true) }),
+    ];
+    const user = userEvent.setup();
+    await renderPage();
+    await user.selectOptions(screen.getByLabelText("Sort by"), "name");
+    // Zed would sort last on its own; it follows its kennel mate Bean instead.
+    expect(catNames()).toEqual(["Apple", "Bean", "Zed", "Pepsi"]);
+    expect(screen.getByText("Kennel mates: Zed")).toBeInTheDocument();
+    expect(screen.getByText("Kennel mates: Bean")).toBeInTheDocument();
+    expect(screen.getAllByText("Bonded pair")).toHaveLength(2);
+  });
+
   test("filters that hide every cat offer Clear filters", async () => {
     const user = userEvent.setup();
     await renderPage();

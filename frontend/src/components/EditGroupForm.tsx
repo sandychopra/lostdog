@@ -6,7 +6,18 @@ import { Button } from "./ui/button";
 import { Label } from "./ui/label";
 import { Checkbox } from "./ui/checkbox";
 import ErrorAlert from "./ErrorAlert";
-import type { Cat } from "./CatsTable";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "./ui/alert-dialog";
+import { removeFromKennelMatesText, type Cat } from "./CatsTable";
+import { KennelMateLabel, KennelMatesHelp, byKennelThenName } from "./KennelMatesParts";
 
 interface EditGroupFormProps {
   groupId: number;
@@ -15,6 +26,7 @@ interface EditGroupFormProps {
 export default function EditGroupForm({ groupId }: EditGroupFormProps) {
   const queryClient = useQueryClient();
   const [selectedToAdd, setSelectedToAdd] = useState<number[]>([]);
+  const [removing, setRemoving] = useState<Cat | null>(null);
 
   const { data: cats } = useQuery({
     queryKey: ["cats"],
@@ -25,7 +37,7 @@ export default function EditGroupForm({ groupId }: EditGroupFormProps) {
   });
 
   const members = (cats ?? []).filter((c) => c.groupId === groupId);
-  const eligibleToAdd = (cats ?? []).filter((c) => c.groupId === null);
+  const eligibleToAdd = (cats ?? []).filter((c) => c.groupId === null).sort(byKennelThenName);
   const bonded = members[0]?.group?.bonded ?? false;
 
   const invalidate = () => {
@@ -47,7 +59,10 @@ export default function EditGroupForm({ groupId }: EditGroupFormProps) {
 
   const removeMutation = useMutation({
     mutationFn: (catId: number) => api.delete(`/api/groups/${groupId}/cats/${catId}`),
-    onSuccess: () => invalidate(),
+    onSuccess: () => {
+      setRemoving(null);
+      invalidate();
+    },
   });
 
   const bondedMutation = useMutation({
@@ -55,23 +70,33 @@ export default function EditGroupForm({ groupId }: EditGroupFormProps) {
     onSuccess: () => invalidate(),
   });
 
+  // Removing one of a pair dissolves the group, leaving nobody to list here.
+  if (cats && members.length === 0) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        These cats are no longer kennel mates. Close this and pick a kennel for any cat that needs
+        one.
+      </p>
+    );
+  }
   if (members.length === 0) return null;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
+        <KennelMatesHelp />
         <div className="space-y-2">
-          <Label>Current members</Label>
+          <Label>Kennel mates now</Label>
           <ul className="space-y-1">
             {members.map((member) => (
-              <li key={member.id} className="flex items-center justify-between text-sm">
-                {member.name}
+              <li key={member.id} className="flex items-center justify-between">
+                <KennelMateLabel cat={member} />
                 <Button
                   variant="ghost"
                   size="icon"
                   disabled={removeMutation.isPending}
-                  onClick={() => removeMutation.mutate(member.id)}
-                  aria-label={`Remove ${member.name} from group`}
+                  onClick={() => setRemoving(member)}
+                  aria-label={`Remove ${member.name} from kennel mates`}
                 >
                   <UserMinus className="h-4 w-4" />
                 </Button>
@@ -79,9 +104,6 @@ export default function EditGroupForm({ groupId }: EditGroupFormProps) {
             ))}
           </ul>
         </div>
-        {removeMutation.isError && (
-          <ErrorAlert error={removeMutation.error} fallback="Failed to remove cat from group" />
-        )}
         <div className="space-y-2">
           <Label>Add cats</Label>
           <div className="max-h-40 space-y-1 overflow-y-auto rounded-md border border-input p-2">
@@ -89,7 +111,7 @@ export default function EditGroupForm({ groupId }: EditGroupFormProps) {
               <p className="text-sm text-muted-foreground">No ungrouped cats available.</p>
             )}
             {eligibleToAdd.map((candidate) => (
-              <label key={candidate.id} className="flex items-center gap-2 text-sm">
+              <label key={candidate.id} className="flex items-center gap-2 py-0.5">
                 <Checkbox
                   checked={selectedToAdd.includes(candidate.id)}
                   onCheckedChange={() =>
@@ -100,7 +122,7 @@ export default function EditGroupForm({ groupId }: EditGroupFormProps) {
                     )
                   }
                 />
-                {candidate.name}
+                <KennelMateLabel cat={candidate} />
               </label>
             ))}
           </div>
@@ -116,7 +138,7 @@ export default function EditGroupForm({ groupId }: EditGroupFormProps) {
           </div>
         </div>
         {addMutation.isError && (
-          <ErrorAlert error={addMutation.error} fallback="Failed to add cat to group" />
+          <ErrorAlert error={addMutation.error} fallback="Failed to add kennel mates" />
         )}
         <div className="flex items-center gap-2">
           <Checkbox
@@ -125,12 +147,49 @@ export default function EditGroupForm({ groupId }: EditGroupFormProps) {
             disabled={members.length !== 2 || bondedMutation.isPending}
             onCheckedChange={(checked) => bondedMutation.mutate(checked === true)}
           />
-          <Label htmlFor="bonded">Bonded pair (only settable for exactly 2 cats)</Label>
+          <Label htmlFor="bonded">Bonded pair — only for exactly 2 kennel mates</Label>
         </div>
         {bondedMutation.isError && (
           <ErrorAlert error={bondedMutation.error} fallback="Failed to update bonded flag" />
         )}
+        <p className="text-xs text-muted-foreground">Changes save as you make them.</p>
       </div>
+      <AlertDialog
+        open={removing !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setRemoving(null);
+            removeMutation.reset();
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove from Kennel Mates</AlertDialogTitle>
+            <AlertDialogDescription>
+              {removing && removeFromKennelMatesText(removing)}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {removeMutation.isError && (
+            <ErrorAlert
+              error={removeMutation.error}
+              fallback="Failed to remove cat from kennel mates"
+            />
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                // Keep the dialog open until the removal succeeds (or shows its error).
+                e.preventDefault();
+                if (removing) removeMutation.mutate(removing.id);
+              }}
+            >
+              Confirm
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

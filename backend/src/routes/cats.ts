@@ -42,7 +42,12 @@ function forViewer<T extends { inactiveReason: string | null }>(
 const catInclude = {
   kennel: { select: { id: true, number: true } },
   group: {
-    select: { id: true, bonded: true, kennel: { select: { id: true, number: true } } },
+    select: {
+      id: true,
+      bonded: true,
+      kennel: { select: { id: true, number: true } },
+      cats: { select: { id: true, name: true } },
+    },
   },
   litter: { select: { id: true, cats: { select: { id: true, name: true } } } },
 } as const;
@@ -405,13 +410,6 @@ router.patch("/:id/returned-to-rcc", requireAuth, requireAdmin, async (req, res:
     res.status(409).json({ error: "Cat is already inactive" });
     return;
   }
-  if (existing.groupId !== null) {
-    res
-      .status(409)
-      .json({ error: "This cat is part of a group and can't be returned to RCC here" });
-    return;
-  }
-
   const actorId = (req as AuthedRequest).session.user.id;
 
   const cat = await prisma.$transaction(async (tx) => {

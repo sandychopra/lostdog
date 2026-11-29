@@ -156,7 +156,22 @@ export default function CatDetailPage() {
               label="Pickup"
               value={cat.pickupAt ? new Date(cat.pickupAt).toLocaleString() : null}
             />
-            <Detail label="Bonded pair" value={cat.group?.bonded ? "Yes" : null} />
+            {cat.group && cat.group.cats.some((c) => c.id !== cat.id) && (
+              <p>
+                <span className="text-muted-foreground">Kennel mates: </span>
+                {cat.group.cats
+                  .filter((c) => c.id !== cat.id)
+                  .map((c, i) => (
+                    <span key={c.id}>
+                      {i > 0 && ", "}
+                      <Link to={`/cats/${c.id}`} className="text-blue underline">
+                        {c.name}
+                      </Link>
+                    </span>
+                  ))}
+                {cat.group.bonded && " (bonded pair)"}
+              </p>
+            )}
             <Detail
               label="Siblings"
               value={

@@ -30,6 +30,7 @@ import CatStatusForm from "./CatStatusForm";
 import ReturnToRccForm from "./ReturnToRccForm";
 import CatsTable, {
   CAT_SORT_COLUMNS,
+  removeFromKennelMatesText,
   CAT_STATUS_LABELS,
   DEFAULT_CAT_SORT,
   type Cat,
@@ -42,7 +43,7 @@ import AppLayout from "./AppLayout";
 type DialogState =
   | { mode: "create" }
   | { mode: "edit"; cat: Cat }
-  | { mode: "group" }
+  | { mode: "group"; cat?: Cat }
   | { mode: "edit-group"; cat: Cat }
   | { mode: "siblings"; cat: Cat }
   | { mode: "status"; cat: Cat }
@@ -103,7 +104,7 @@ export default function CatsPage() {
           <div className="flex gap-2">
             <Button variant="secondary" onClick={() => setDialog({ mode: "group" })}>
               <Users2 className="mr-1 h-4 w-4" />
-              New Group
+              New Kennel Mates
             </Button>
             <Button onClick={() => setDialog({ mode: "create" })}>
               <Plus className="mr-1 h-4 w-4" />
@@ -190,6 +191,7 @@ export default function CatsPage() {
         onDelete={(cat) => setDeletingCat(cat)}
         onRemoveFromGroup={(cat) => setRemovingFromGroup(cat)}
         onEditGroup={(cat) => setDialog({ mode: "edit-group", cat })}
+        onAddKennelMates={(cat) => setDialog({ mode: "group", cat })}
         onManageSiblings={(cat) => setDialog({ mode: "siblings", cat })}
         onChangeStatus={(cat) => setDialog({ mode: "status", cat })}
         onReturnToRcc={(cat) => setDialog({ mode: "returned-to-rcc", cat })}
@@ -208,9 +210,9 @@ export default function CatsPage() {
                   {dialog?.mode === "edit"
                     ? "Edit Cat"
                     : dialog?.mode === "group"
-                      ? "Create Group"
+                      ? "Add Kennel Mates"
                       : dialog?.mode === "edit-group"
-                        ? "Edit Group"
+                        ? `Edit Kennel Mates${dialog.cat.group?.kennel ? ` · Kennel ${dialog.cat.group.kennel.number}` : ""}`
                         : dialog?.mode === "siblings"
                           ? `Siblings — ${dialog.cat.name}`
                           : dialog?.mode === "status"
@@ -221,7 +223,10 @@ export default function CatsPage() {
                 </DialogTitle>
               </DialogHeader>
               {dialog?.mode === "group" ? (
-                <CreateGroupForm onSuccess={close} />
+                <CreateGroupForm
+                  initialCatIds={dialog.cat ? [dialog.cat.id] : undefined}
+                  onSuccess={close}
+                />
               ) : dialog?.mode === "edit-group" ? (
                 <EditGroupForm groupId={dialog.cat.groupId!} />
               ) : dialog?.mode === "siblings" ? (
@@ -281,16 +286,15 @@ export default function CatsPage() {
           >
             <AlertDialogContent>
               <AlertDialogHeader>
-                <AlertDialogTitle>Remove from Group</AlertDialogTitle>
+                <AlertDialogTitle>Remove from Kennel Mates</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Remove {removingFromGroup?.name} from its group? They&apos;ll no longer have a
-                  kennel assigned — give them one from Edit afterward.
+                  {removingFromGroup && removeFromKennelMatesText(removingFromGroup)}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               {removeFromGroupMutation.isError && (
                 <ErrorAlert
                   error={removeFromGroupMutation.error}
-                  fallback="Failed to remove cat from group"
+                  fallback="Failed to remove cat from kennel mates"
                 />
               )}
               <AlertDialogFooter>

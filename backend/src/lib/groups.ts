@@ -52,7 +52,7 @@ async function retireGroup(tx: Tx, groupId: number, actorId: string): Promise<vo
  * Takes a cat out of its group (the cat ends up with no group and no kennel).
  * A group left with one cat dissolves — that cat takes the group's kennel — and
  * a group left with none is retired (see retireGroup). Shared by the Admin "Remove from Group"
- * action and Confirm Pickup.
+ * action, Confirm Pickup and Return to RCC.
  */
 export async function removeCatFromGroup(
   tx: Tx,
