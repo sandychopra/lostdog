@@ -7,7 +7,7 @@ import { Button } from "./ui/button";
 import { Label } from "./ui/label";
 import { Textarea } from "./ui/textarea";
 import ErrorAlert from "./ErrorAlert";
-import type { Cat } from "./CatsTable";
+import { kennelMatesLabel, type Cat } from "./CatsTable";
 
 interface ReturnToRccFormProps {
   cat: Cat;
@@ -16,6 +16,8 @@ interface ReturnToRccFormProps {
 
 export default function ReturnToRccForm({ cat, onSuccess }: ReturnToRccFormProps) {
   const queryClient = useQueryClient();
+  const mates = cat.groupId !== null ? kennelMatesLabel(cat) : "";
+  const kennel = cat.group?.kennel ? `kennel ${cat.group.kennel.number}` : "the kennel";
 
   const form = useForm({
     resolver: zodResolver(returnToRccSchema),
@@ -43,8 +45,11 @@ export default function ReturnToRccForm({ cat, onSuccess }: ReturnToRccFormProps
     >
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
         <p className="text-sm text-muted-foreground">
-          {cat.name} will be removed from the active roster. Its kennel will be marked as needing
-          reset. This reason is only visible to Admins.
+          {cat.name} will be removed from the active roster.{" "}
+          {mates
+            ? `This also removes ${cat.name} from ${kennel}'s kennel mates; ${mates} will stay in ${kennel}${cat.group!.cats.length <= 2 ? " on their own" : ""}.`
+            : "Its kennel will be marked as needing reset."}{" "}
+          This reason is only visible to Admins.
         </p>
         <div className="space-y-2">
           <Label htmlFor="reason">Reason (optional)</Label>

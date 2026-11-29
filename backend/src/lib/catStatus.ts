@@ -331,6 +331,7 @@ export async function returnCatToRcc(
   args: { catId: number; reason?: string; actorId: string },
 ) {
   const cat = await tx.cat.findUniqueOrThrow({ where: { id: args.catId } });
+  const kennelId = await effectiveKennelId(tx, cat);
 
   await cancelOpenSignTasks(tx, args.catId);
   // Leaving the active roster closes everything still open about this cat
@@ -343,13 +344,26 @@ export async function returnCatToRcc(
   });
   const hasSignTask = await maybeCreateRemoveSignTask(tx, {
     catId: args.catId,
-    kennelId: cat.kennelId,
+    kennelId,
     notificationId: notification.id,
   });
   if (!hasSignTask) await resolveNotification(tx, notification.id, args.actorId);
 
-  if (cat.kennelId !== null) {
-    await markKennelNeedsReset(tx, cat.kennelId, args.actorId);
+  // Same as Confirm Pickup: a cat leaving its kennel mates leaves them in the
+  // kennel (a pair dissolves, the other cat keeping the kennel), so the kennel
+  // only needs a reset once nobody is left in it.
+  let kennelNowEmpty = true;
+  if (cat.groupId !== null) {
+    const result = await removeCatFromGroup(tx, {
+      catId: args.catId,
+      groupId: cat.groupId,
+      actorId: args.actorId,
+      reason: "returned to RCC",
+    });
+    kennelNowEmpty = result.catsLeftInKennel === 0;
+  }
+  if (kennelId !== null && kennelNowEmpty) {
+    await markKennelNeedsReset(tx, kennelId, args.actorId);
   }
 
   await logCatActivity(
@@ -361,7 +375,7 @@ export async function returnCatToRcc(
 
   return tx.cat.update({
     where: { id: args.catId },
-    data: { active: false, inactiveReason: args.reason ?? null, kennelId: null },
+    data: { active: false, inactiveReason: args.reason ?? null, kennelId: null, groupId: null },
   });
 }
 

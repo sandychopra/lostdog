@@ -643,6 +643,47 @@ describe("returnCatToRcc", () => {
   });
 });
 
+describe("returnCatToRcc for a cat with kennel mates", () => {
+  test("one of three leaves the other two grouped in the kennel, with no reset", async () => {
+    const group = db.insert("group", { kennelId: kennel.id });
+    const cat = seedCat({ kennelId: null, groupId: group.id });
+    const sprite = seedCat({ name: "Sprite", kennelId: null, groupId: group.id });
+    const nehi = seedCat({ name: "Nehi", kennelId: null, groupId: group.id });
+
+    await returnCatToRcc(db.tx, { catId: cat.id, actorId: ADMIN });
+
+    expect(cat).toMatchObject({ active: false, groupId: null, kennelId: null });
+    expect(sprite.groupId).toBe(group.id);
+    expect(nehi.groupId).toBe(group.id);
+    expect(kennel.state).toBe(KennelState.Occupied);
+    expect(db.where("notification", { type: NotificationType.KennelNeedsReset })).toHaveLength(0);
+  });
+
+  test("one of a bonded pair dissolves the group; the other cat keeps the kennel", async () => {
+    const group = db.insert("group", { kennelId: kennel.id, bonded: true });
+    const cat = seedCat({ kennelId: null, groupId: group.id });
+    const mate = seedCat({ name: "Sprite", kennelId: null, groupId: group.id });
+
+    await returnCatToRcc(db.tx, { catId: cat.id, actorId: ADMIN });
+
+    expect(mate).toMatchObject({ groupId: null, kennelId: kennel.id });
+    expect(kennel.state).toBe(KennelState.Occupied);
+  });
+
+  test("a posted sign comes down from the group's kennel", async () => {
+    const group = db.insert("group", { kennelId: kennel.id });
+    const cat = seedCat({ kennelId: null, groupId: group.id });
+    seedCat({ name: "Sprite", kennelId: null, groupId: group.id });
+    await changeAndPostSign(cat.id, CatStatus.PendingAdoption);
+
+    await returnCatToRcc(db.tx, { catId: cat.id, actorId: ADMIN });
+
+    expect(openRemoveTasks(cat.id, SignAction.RemovePending)).toEqual([
+      expect.objectContaining({ kennelId: kennel.id }),
+    ]);
+  });
+});
+
 describe("createCatWithArrivalNotification", () => {
   const input = {
     name: "Biscuit",

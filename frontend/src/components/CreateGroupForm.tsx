@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -10,13 +11,16 @@ import { Checkbox } from "./ui/checkbox";
 import ErrorAlert from "./ErrorAlert";
 import ErrorMessage from "./ErrorMessage";
 import type { Cat } from "./CatsTable";
+import { KennelMateLabel, KennelMatesHelp, byKennelThenName } from "./KennelMatesParts";
 import type { Kennel } from "./KennelsTable";
 
 interface CreateGroupFormProps {
+  /** Cats to start with ticked, e.g. the cat whose "Add Kennel Mates…" opened this. */
+  initialCatIds?: number[];
   onSuccess: () => void;
 }
 
-export default function CreateGroupForm({ onSuccess }: CreateGroupFormProps) {
+export default function CreateGroupForm({ initialCatIds, onSuccess }: CreateGroupFormProps) {
   const queryClient = useQueryClient();
 
   const { data: cats } = useQuery({
@@ -35,11 +39,11 @@ export default function CreateGroupForm({ onSuccess }: CreateGroupFormProps) {
     },
   });
 
-  const eligibleCats = (cats ?? []).filter((c) => c.groupId === null);
+  const eligibleCats = (cats ?? []).filter((c) => c.groupId === null).sort(byKennelThenName);
 
   const form = useForm({
     resolver: zodResolver(createGroupSchema),
-    defaultValues: { catIds: [], kennelId: undefined, bonded: false },
+    defaultValues: { catIds: initialCatIds ?? [], kennelId: undefined, bonded: false },
   });
 
   const catIds = useWatch({ control: form.control, name: "catIds" }) ?? [];
@@ -50,7 +54,28 @@ export default function CreateGroupForm({ onSuccess }: CreateGroupFormProps) {
     if (next.length !== 2) {
       form.setValue("bonded", false);
     }
+    suggestKennel(next);
   }
+
+  // If every picked cat that has a kennel is in the same one, suggest it.
+  function suggestKennel(ids: readonly unknown[]) {
+    const kennels = new Set(
+      eligibleCats
+        .filter((c) => ids.includes(c.id))
+        .map((c) => c.kennelId)
+        .filter((id): id is number => id !== null),
+    );
+    if (kennels.size === 1 && !form.getValues("kennelId")) {
+      form.setValue("kennelId", [...kennels][0]!);
+    }
+  }
+
+  // Opened from a cat's menu: once the roster loads, start in that cat's kennel.
+  const catsLoaded = cats !== undefined;
+  useEffect(() => {
+    if (catsLoaded && initialCatIds) suggestKennel(initialCatIds);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on first load
+  }, [catsLoaded]);
 
   const selectedCurrentKennelIds = eligibleCats
     .filter((c) => catIds.includes(c.id))
@@ -82,6 +107,7 @@ export default function CreateGroupForm({ onSuccess }: CreateGroupFormProps) {
       className="flex h-full min-h-0 flex-col"
     >
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
+        <KennelMatesHelp />
         <div className="space-y-2">
           <Label>Cats (select 2 or more)</Label>
           <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border border-input p-2">
@@ -89,19 +115,19 @@ export default function CreateGroupForm({ onSuccess }: CreateGroupFormProps) {
               <p className="text-sm text-muted-foreground">No ungrouped cats available.</p>
             )}
             {eligibleCats.map((cat) => (
-              <label key={cat.id} className="flex items-center gap-2 text-sm">
+              <label key={cat.id} className="flex items-center gap-2 py-0.5">
                 <Checkbox
                   checked={catIds.includes(cat.id)}
                   onCheckedChange={() => toggleCat(cat.id)}
                 />
-                {cat.name}
+                <KennelMateLabel cat={cat} />
               </label>
             ))}
           </div>
           <ErrorMessage message={form.formState.errors.catIds?.message} />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="kennelId">Kennel</Label>
+          <Label htmlFor="kennelId">Shared kennel</Label>
           <NativeSelect
             id="kennelId"
             aria-invalid={!!form.formState.errors.kennelId}
@@ -131,15 +157,17 @@ export default function CreateGroupForm({ onSuccess }: CreateGroupFormProps) {
               />
             )}
           />
-          <Label htmlFor="bonded">Bonded pair (only settable for exactly 2 cats)</Label>
+          <Label htmlFor="bonded">Bonded pair — only for exactly 2 kennel mates</Label>
         </div>
         <ErrorMessage message={form.formState.errors.bonded?.message} />
       </div>
       <div className="shrink-0 space-y-4 pt-4">
-        {mutation.error && <ErrorAlert error={mutation.error} fallback="Failed to create group" />}
+        {mutation.error && (
+          <ErrorAlert error={mutation.error} fallback="Failed to add kennel mates" />
+        )}
         <div className="flex justify-end">
           <Button type="submit" disabled={mutation.isPending}>
-            {mutation.isPending ? "Creating..." : "Create Group"}
+            {mutation.isPending ? "Saving..." : "Save Kennel Mates"}
           </Button>
         </div>
       </div>
