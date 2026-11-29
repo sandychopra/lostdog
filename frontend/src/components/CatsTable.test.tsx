@@ -121,6 +121,20 @@ describe("CatsPage sorting and filtering", () => {
     expect(get).toHaveBeenCalledWith("/api/cats", { params: { includeInactive: "true" } });
   });
 
+  test("At PetSmart is the default; All shows every cat, with the ones that left last", async () => {
+    const user = userEvent.setup();
+    await renderPage();
+    expect(screen.getByRole("radio", { name: "At PetSmart" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await user.selectOptions(screen.getByLabelText("Sort by"), "name");
+    await user.click(screen.getByRole("radio", { name: "All" }));
+    await waitFor(() =>
+      expect(catNames()).toEqual(["Apple", "Biscuit", "Noodle", "Pepsi", "Clementine"]),
+    );
+  });
+
   test("filters that hide every cat offer Clear filters", async () => {
     const user = userEvent.setup();
     await renderPage();
