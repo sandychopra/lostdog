@@ -275,20 +275,33 @@ router.delete("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
   // Returned to RCC (which deactivates it) instead: these records reference the
   // cat with RESTRICT foreign keys, or (cat_entry) a SET NULL that the entry's
   // type/target check constraint rejects, so the delete would fail anyway.
-  const [entries, groupDetails, photoTags, meetAndGreets, playGroups, doses] = await Promise.all([
+  const [
+    entries,
+    groupDetails,
+    medicalNotes,
+    photoTags,
+    meetAndGreets,
+    playGroups,
+    doses,
+    checklistSteps,
+  ] = await Promise.all([
     prisma.catEntry.count({ where: { catId: id } }),
     prisma.groupEntryCatDetail.count({ where: { catId: id } }),
+    prisma.medicalNote.count({ where: { catId: id } }),
     prisma.photoCatTag.count({ where: { catId: id } }),
     prisma.meetAndGreetCat.count({ where: { catId: id } }),
     prisma.playGroupCat.count({ where: { catId: id } }),
     prisma.probioticDose.count({ where: { catId: id } }),
+    // A checklist move step would be left with nothing to move.
+    prisma.checklistAction.count({ where: { catId: id } }),
   ]);
   const history = [
-    (entries > 0 || groupDetails > 0) && "shift reports",
+    (entries > 0 || groupDetails > 0 || medicalNotes > 0) && "shift reports",
     photoTags > 0 && "photos",
     meetAndGreets > 0 && "meet & greets",
     playGroups > 0 && "play groups",
     doses > 0 && "probiotic doses",
+    checklistSteps > 0 && "announcement checklists",
   ].filter(Boolean);
   if (history.length > 0) {
     res.status(409).json({
@@ -298,9 +311,13 @@ router.delete("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
   }
 
   await prisma.$transaction(async (tx) => {
-    // SignTask.catId is a required FK with ON DELETE RESTRICT (unlike Notification's,
-    // which is SET NULL) — a hard delete has to clear these explicitly first.
+    // Everything that is only *about* this cat goes with it: sign tasks (a
+    // RESTRICT FK), move requests and its notifications (SET NULL FKs, which
+    // would leave a move with nothing to move and blank notification cards).
+    // Sign tasks and move requests go first, since they point at notifications.
     await tx.signTask.deleteMany({ where: { catId: id } });
+    await tx.kennelMoveRequest.deleteMany({ where: { catId: id } });
+    await tx.notification.deleteMany({ where: { catId: id } });
     await tx.cat.delete({ where: { id } });
     await logActivity(tx, {
       entityType: ActivityEntityType.Cat,
