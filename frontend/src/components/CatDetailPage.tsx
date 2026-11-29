@@ -132,7 +132,7 @@ export default function CatDetailPage() {
             <Detail label="Age" value={ageLabel(cat)} />
             <Detail label="Sex" value={cat.sex} />
             <Detail label="Color/pattern" value={cat.colorPattern} />
-            <Detail label="Collar" value={cat.collarColor} />
+            <Detail label="Collar" value={cat.collarColor || "No collar"} />
             <Detail label="Microchip" value={cat.microchipNumber} />
             <Detail
               label="Kennel"

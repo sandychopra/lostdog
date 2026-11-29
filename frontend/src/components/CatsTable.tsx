@@ -76,7 +76,7 @@ export type CatStatusFilter =
   | typeof CatStatus.Available
   | typeof CatStatus.PendingAdoption
   | typeof CatStatus.Adopted
-  | "departed";
+  | "left";
 
 export type CatSortColumn = "kennel" | "name" | "age" | "status" | "pickup";
 
@@ -141,7 +141,7 @@ function detailsLabel(cat: Cat): string {
     ageLabel(cat),
     cat.sex,
     cat.colorPattern,
-    cat.collarColor ? `${cat.collarColor.toLowerCase()} collar` : null,
+    cat.collarColor ? `${cat.collarColor.toLowerCase()} collar` : "no collar",
   ]
     .filter(Boolean)
     .join(", ");
@@ -153,7 +153,7 @@ function siblingsLabel(cat: Cat): string {
 }
 
 function matchesStatus(cat: Cat, filter: CatStatusFilter): boolean {
-  if (filter === "departed") return !cat.active;
+  if (filter === "left") return !cat.active;
   return cat.active && (filter === "all" || cat.status === filter);
 }
 
@@ -216,8 +216,8 @@ export default function CatsTable({
 }: CatsTableProps) {
   const { data: session } = authClient.useSession();
   const isAdmin = session?.user.role === Role.Admin;
-  // Departed cats only come back when asked for.
-  const includeInactive = status === "departed";
+  // Cats that left PetSmart only come back when asked for.
+  const includeInactive = status === "left";
 
   const {
     data: cats,

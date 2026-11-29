@@ -27,6 +27,9 @@ import type { Cat } from "./CatsTable";
 import type { Kennel } from "./KennelsTable";
 
 const OTHER_COLOR = "__other__";
+// "No collar" is stored as null, like an unset collar; this select-only value
+// lets the form tell an explicit "No collar" apart from "not picked yet".
+const NO_COLLAR = "__none__";
 
 function toDateInputValue(value: string | null | undefined): string {
   return value ? value.slice(0, 10) : "";
@@ -53,6 +56,9 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
   const [isOtherCollar, setIsOtherCollar] = useState(
     () => !!cat?.collarColor && !matchCollarColor(cat.collarColor),
   );
+  // Collar is a required choice in the form (the API keeps it optional): a new
+  // cat starts at "Select collar color"; editing a cat with none shows "No collar".
+  const [noCollarChosen, setNoCollarChosen] = useState(() => !!cat && !cat.collarColor);
 
   const { data: kennels } = useQuery({
     queryKey: ["kennels"],
@@ -80,7 +86,7 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
       name: cat?.name ?? "",
       ageYears: cat?.ageYears ?? undefined,
       ageMonths: cat?.ageMonths ?? undefined,
-      sex: cat?.sex as CatSex | undefined,
+      sex: (cat?.sex ?? "") as CatSex,
       colorPattern: cat?.colorPattern ?? "",
       collarColor: matchCollarColor(cat?.collarColor) ?? cat?.collarColor ?? "",
       microchipNumber: cat?.microchipNumber ?? "",
@@ -95,6 +101,16 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
   const colorPattern = useWatch({ control: form.control, name: "colorPattern" });
   const dewormerStatus = useWatch({ control: form.control, name: "dewormerStatus" });
   const collarColor = useWatch({ control: form.control, name: "collarColor" });
+
+  const collarPicked = isOtherCollar || noCollarChosen || !!collarColor;
+
+  // Returns the collar error to show, if any. Checked outside the zod resolver
+  // because "No collar" and "not picked yet" are both an empty value there.
+  const collarError = (): string | undefined => {
+    if (isOtherCollar && !form.getValues("collarColor")?.trim()) return "Describe the collar";
+    if (!collarPicked) return "Select a collar color";
+    return undefined;
+  };
 
   const mutation = useMutation({
     mutationFn: async (payload: CreateCatInput | UpdateCatInput) => {
@@ -116,7 +132,17 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
 
   return (
     <form
-      onSubmit={form.handleSubmit((data) => mutation.mutate(data))}
+      onSubmit={form.handleSubmit(
+        (data) => {
+          const message = collarError();
+          if (message) form.setError("collarColor", { message });
+          else mutation.mutate(data);
+        },
+        () => {
+          const message = collarError();
+          if (message) form.setError("collarColor", { message });
+        },
+      )}
       className="flex h-full min-h-0 flex-col"
     >
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
@@ -156,7 +182,12 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
         </div>
         <div className="space-y-2">
           <Label htmlFor="sex">Sex</Label>
-          <NativeSelect id="sex" {...form.register("sex")}>
+          <NativeSelect
+            id="sex"
+            aria-invalid={!!form.formState.errors.sex}
+            {...form.register("sex")}
+          >
+            <NativeSelectOption value="">Select sex</NativeSelectOption>
             <NativeSelectOption value={CatSex.Male}>Male</NativeSelectOption>
             <NativeSelectOption value={CatSex.Female}>Female</NativeSelectOption>
             <NativeSelectOption value={CatSex.Unknown}>Unknown</NativeSelectOption>
@@ -198,22 +229,26 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
         <div className="space-y-2">
           <Label htmlFor="collarColorSelect" className="flex items-center gap-2">
             Collar Color
-            <CollarDot color={collarColor} />
+            {collarColor ? (
+              <CollarDot color={collarColor} />
+            ) : (
+              noCollarChosen && <CollarDot color={null} />
+            )}
           </Label>
           <NativeSelect
             id="collarColorSelect"
-            value={isOtherCollar ? OTHER_COLOR : (collarColor ?? "")}
+            aria-invalid={!!form.formState.errors.collarColor}
+            value={isOtherCollar ? OTHER_COLOR : collarColor || (noCollarChosen ? NO_COLLAR : "")}
             onChange={(e) => {
-              if (e.target.value === OTHER_COLOR) {
-                setIsOtherCollar(true);
-                form.setValue("collarColor", "", { shouldValidate: true });
-              } else {
-                setIsOtherCollar(false);
-                form.setValue("collarColor", e.target.value, { shouldValidate: true });
-              }
+              const value = e.target.value;
+              setIsOtherCollar(value === OTHER_COLOR);
+              setNoCollarChosen(value === NO_COLLAR);
+              const stored = value === OTHER_COLOR || value === NO_COLLAR ? "" : value;
+              form.setValue("collarColor", stored, { shouldValidate: true });
             }}
           >
-            <NativeSelectOption value="">No collar</NativeSelectOption>
+            <NativeSelectOption value="">Select collar color</NativeSelectOption>
+            <NativeSelectOption value={NO_COLLAR}>No collar</NativeSelectOption>
             {COLLAR_COLORS.map((color) => (
               <NativeSelectOption key={color} value={color}>
                 {color}

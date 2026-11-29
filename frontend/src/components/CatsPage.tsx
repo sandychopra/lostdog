@@ -54,7 +54,7 @@ const STATUS_FILTERS: [CatStatusFilter, string][] = [
   [CatStatus.Available, CAT_STATUS_LABELS[CatStatus.Available]],
   [CatStatus.PendingAdoption, CAT_STATUS_LABELS[CatStatus.PendingAdoption]],
   [CatStatus.Adopted, CAT_STATUS_LABELS[CatStatus.Adopted]],
-  ["departed", "Departed"],
+  ["left", "Left PetSmart"],
 ];
 
 export default function CatsPage() {

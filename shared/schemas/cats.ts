@@ -22,7 +22,7 @@ const catFieldsBase = {
       .max(11, "Months must be 0–11")
       .optional(),
   ),
-  sex: z.enum(CatSex),
+  sex: z.enum(CatSex, { error: "Select a sex" }),
   colorPattern: z.string().trim().min(1, "Color/pattern is required"),
   collarColor: z.string().trim().optional().transform(emptyToUndefined),
   microchipNumber: z.string().trim().optional().transform(emptyToUndefined),

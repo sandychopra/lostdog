@@ -76,6 +76,14 @@ describe("CatsPage sorting and filtering", () => {
     ];
   });
 
+  test("a cat with no collar says so on its card", async () => {
+    roster = [cat(3, "Apple"), cat(1, "Pepsi", { collarColor: "Red" })];
+    await renderPage();
+    expect(screen.getByText("1 yr, Female, Tabby, no collar")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "No collar" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Red collar" })).toBeInTheDocument();
+  });
+
   test("sorts by kennel by default, with cats that have no kennel last", async () => {
     await renderPage();
     expect(catNames()).toEqual(["Pepsi", "Biscuit", "Apple", "Noodle"]);
@@ -104,11 +112,11 @@ describe("CatsPage sorting and filtering", () => {
     expect(catNames()).toEqual(["Biscuit"]);
   });
 
-  test("Departed fetches the cats that left and shows only them", async () => {
+  test("Left PetSmart fetches the cats that left and shows only them", async () => {
     const user = userEvent.setup();
     await renderPage();
     expect(catNames()).not.toContain("Clementine");
-    await user.click(screen.getByRole("radio", { name: "Departed" }));
+    await user.click(screen.getByRole("radio", { name: "Left PetSmart" }));
     await waitFor(() => expect(catNames()).toEqual(["Clementine"]));
     expect(get).toHaveBeenCalledWith("/api/cats", { params: { includeInactive: "true" } });
   });
