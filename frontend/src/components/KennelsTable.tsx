@@ -95,6 +95,18 @@ export function occupantLabel(kennel: Kennel): string {
   return names.length > 0 ? names.join(", ") : "—";
 }
 
+/** A cat in a kennel card: collar ring and name, linking to the cat's page. */
+function OccupantRow({ cat }: { cat: KennelCat }) {
+  return (
+    <li className="flex items-center gap-2 font-bold">
+      <CollarDot color={cat.collarColor} />
+      <Link to={`/cats/${cat.id}`} className="hover:underline">
+        {cat.name}
+      </Link>
+    </li>
+  );
+}
+
 export default function KennelsTable({
   onEdit,
   onDelete,
@@ -168,7 +180,6 @@ export default function KennelsTable({
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {kennels.map((kennel) => {
             const occupants = [...kennel.cats, ...kennel.groups.flatMap((g) => g.cats)];
-            const bonded = kennel.groups.some((g) => g.bonded);
             return (
               <li key={kennel.id}>
                 <Card className="h-full flex-row items-start gap-3 px-3">
@@ -187,17 +198,26 @@ export default function KennelsTable({
                     </div>
                     {occupants.length > 0 ? (
                       <ul className="space-y-1">
-                        {occupants.map((cat) => (
-                          <li key={cat.id} className="flex items-center gap-2 font-bold">
-                            <CollarDot color={cat.collarColor} />
-                            {cat.name}
+                        {kennel.cats.map((cat) => (
+                          <OccupantRow key={cat.id} cat={cat} />
+                        ))}
+                        {kennel.groups.map((group) => (
+                          <li key={`group-${group.id}`} className="space-y-1">
+                            <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                              Kennel mates
+                              {group.bonded && <Badge variant="secondary">Bonded pair</Badge>}
+                            </p>
+                            <ul className="space-y-1">
+                              {group.cats.map((cat) => (
+                                <OccupantRow key={cat.id} cat={cat} />
+                              ))}
+                            </ul>
                           </li>
                         ))}
                       </ul>
                     ) : (
                       <p className="text-sm text-muted-foreground">Empty</p>
                     )}
-                    {bonded && <Badge variant="secondary">Bonded pair</Badge>}
                     {isAdmin && (
                       <div className="-ml-2">
                         <KennelActions
