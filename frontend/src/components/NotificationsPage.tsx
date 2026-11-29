@@ -1135,7 +1135,7 @@ export default function NotificationsPage() {
             </div>
             {headline !== typeLabel && (
               <h2 className="mt-0.5 flex items-center gap-2 text-lg leading-snug font-semibold">
-                <CollarDot color={notification.cat?.collarColor} />
+                {notification.cat && <CollarDot color={notification.cat.collarColor} />}
                 {notification.cat && notification.type !== NotificationType.Manual ? (
                   <>
                     <Link
