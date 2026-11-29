@@ -19,6 +19,16 @@ async function clearMustChangePassword(userId: string) {
   });
 }
 
+// Never let bookkeeping get in the way of signing in.
+async function recordSignIn(userId: string) {
+  try {
+    await prisma.user.update({ where: { id: userId }, data: { lastLoginAt: new Date() } });
+  } catch (error) {
+    console.error("Failed to record sign-in:", error);
+    Sentry.captureException(error);
+  }
+}
+
 export const auth = betterAuth({
   database: prismaAdapter(prisma, { provider: "postgresql" }),
   databaseHooks: {
@@ -81,7 +91,13 @@ export const auth = betterAuth({
     // After an admin sets a temporary password the user must choose their own
     // (see requireAuth); a successful self-service change clears that. The
     // reset-password flow clears it in onPasswordReset above.
+    // Also records each successful email/password sign-in for the Users page.
     after: createAuthMiddleware(async (ctx) => {
+      if (ctx.path === "/sign-in/email") {
+        const userId = ctx.context.newSession?.user.id;
+        if (userId) await recordSignIn(userId);
+        return;
+      }
       if (ctx.path !== "/change-password" || isAPIError(ctx.context.returned)) return;
       const userId = ctx.context.session?.user.id;
       if (userId) await clearMustChangePassword(userId);
@@ -125,6 +141,16 @@ export const auth = betterAuth({
         type: "boolean",
         required: false,
         defaultValue: false,
+        input: false,
+      },
+      lastLoginAt: {
+        type: "date",
+        required: false,
+        input: false,
+      },
+      lastActiveAt: {
+        type: "date",
+        required: false,
         input: false,
       },
     },

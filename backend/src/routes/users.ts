@@ -10,7 +10,16 @@ import { assertPasswordNotCompromised, PasswordCheckError } from "../lib/passwor
 
 const router = Router();
 
-const userSelect = { id: true, name: true, email: true, role: true, createdAt: true } as const;
+const userSelect = {
+  id: true,
+  name: true,
+  email: true,
+  role: true,
+  createdAt: true,
+  deletedAt: true,
+  lastLoginAt: true,
+  lastActiveAt: true,
+} as const;
 
 /** Sends the error response and returns false if the password is in a known breach. */
 async function passwordAllowed(password: string, res: Response): Promise<boolean> {
@@ -24,9 +33,11 @@ async function passwordAllowed(password: string, res: Response): Promise<boolean
   }
 }
 
-router.get("/", requireAuth, requireAdmin, async (_req, res: Response) => {
+// Deleted (soft-deleted) users are left out unless ?includeDeleted=true.
+router.get("/", requireAuth, requireAdmin, async (req, res: Response) => {
+  const includeDeleted = req.query.includeDeleted === "true";
   const users = await prisma.user.findMany({
-    where: { deletedAt: null },
+    where: includeDeleted ? {} : { deletedAt: null },
     select: userSelect,
     orderBy: { createdAt: "asc" },
   });
@@ -61,6 +72,16 @@ router.put("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
   if (!data) return;
 
   const { name, email, password, role } = data;
+
+  const target = await prisma.user.findUnique({ where: { id }, select: { deletedAt: true } });
+  if (!target) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+  if (target.deletedAt) {
+    res.status(409).json({ error: "Restore this user before editing them" });
+    return;
+  }
 
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing && existing.id !== id) {
@@ -119,6 +140,29 @@ router.delete("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
   await prisma.session.deleteMany({ where: { userId: id } });
 
   res.json({ message: "User deleted" });
+});
+
+// Undoes a delete: the user can sign in again with their previous password.
+router.post("/:id/restore", requireAuth, requireAdmin, async (req, res: Response) => {
+  const id = req.params.id as string;
+
+  const existing = await prisma.user.findUnique({ where: { id }, select: { deletedAt: true } });
+  if (!existing) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+  if (!existing.deletedAt) {
+    res.status(409).json({ error: "User is not deleted" });
+    return;
+  }
+
+  const user = await prisma.user.update({
+    where: { id },
+    data: { deletedAt: null, updatedAt: new Date() },
+    select: userSelect,
+  });
+
+  res.json({ user });
 });
 
 export default router;

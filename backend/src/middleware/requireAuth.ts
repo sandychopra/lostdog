@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from "express";
 import { fromNodeHeaders } from "better-auth/node";
 import { auth } from "../lib/auth.ts";
+import { touchLastActive } from "../lib/lastActive.ts";
 
 export interface AuthedRequest extends Request {
   session: NonNullable<Awaited<ReturnType<typeof auth.api.getSession>>>;
@@ -27,6 +28,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     return;
   }
 
+  touchLastActive(session.user.id);
   (req as AuthedRequest).session = session;
   next();
 }

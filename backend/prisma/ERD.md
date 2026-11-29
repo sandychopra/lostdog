@@ -10,6 +10,8 @@ erDiagram
     Role role 
     DateTime deleted_at "❓"
     Boolean must_change_password 
+    DateTime last_login_at "❓"
+    DateTime last_active_at "❓"
     DateTime created_at 
     DateTime updated_at 
     }

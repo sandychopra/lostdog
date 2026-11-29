@@ -1,9 +1,13 @@
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { Role } from "shared/constants/role.ts";
 import { api } from "../lib/api";
 import { authClient } from "../lib/auth-client";
+import { useClientPagination } from "../lib/usePagination";
+import { cn } from "../lib/utils";
 import ErrorAlert from "./ErrorAlert";
+import Pagination from "./Pagination";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
@@ -11,56 +15,197 @@ import { Skeleton } from "./ui/skeleton";
 import { Card } from "./ui/card";
 import { DesktopOnly, MobileCardList } from "./ResponsiveList";
 
-interface User {
+export interface User {
   id: string;
   name: string;
   email: string;
   role: Role;
   createdAt: string;
+  deletedAt: string | null;
+  lastLoginAt: string | null;
+  lastActiveAt: string | null;
 }
 
-interface UsersTableProps {
+export type UserStatusFilter = "active" | "deleted" | "all";
+export type UserRoleFilter = "all" | Role;
+
+export type UserSortColumn = "name" | "email" | "role" | "created" | "lastLogin" | "lastActive";
+
+export interface UserSort {
+  column: UserSortColumn;
+  direction: "asc" | "desc";
+}
+
+export const DEFAULT_USER_SORT: UserSort = { column: "name", direction: "asc" };
+
+export const USER_SORT_COLUMNS: [UserSortColumn, string][] = [
+  ["name", "Name"],
+  ["email", "Email"],
+  ["role", "Role"],
+  ["created", "Created"],
+  ["lastLogin", "Last sign-in"],
+  ["lastActive", "Last active"],
+];
+
+interface UserActionHandlers {
   onEdit: (user: User) => void;
   onDelete: (user: User) => void;
+  onRestore?: (user: User) => void;
 }
 
-export default function UsersTable({ onEdit, onDelete }: UsersTableProps) {
+interface UsersTableProps extends UserActionHandlers {
+  status?: UserStatusFilter;
+  role?: UserRoleFilter;
+  search?: string;
+  sort?: UserSort;
+  /** Shown as a button when filters hide every user. */
+  onClearFilters?: () => void;
+}
+
+const timestamp = (value: string | null) => (value ? new Date(value).getTime() : null);
+
+// null means "never" (no sign-in or activity yet); those always sort last.
+function sortValue(user: User, column: UserSortColumn): string | number | null {
+  switch (column) {
+    case "name":
+      return user.name.toLocaleLowerCase();
+    case "email":
+      return user.email.toLocaleLowerCase();
+    case "role":
+      return user.role;
+    case "created":
+      return timestamp(user.createdAt);
+    case "lastLogin":
+      return timestamp(user.lastLoginAt);
+    case "lastActive":
+      return timestamp(user.lastActiveAt);
+  }
+}
+
+function compareUsers(a: User, b: User, sort: UserSort): number {
+  const av = sortValue(a, sort.column);
+  const bv = sortValue(b, sort.column);
+  if (av !== bv) {
+    if (av === null) return 1;
+    if (bv === null) return -1;
+    const cmp = av < bv ? -1 : 1;
+    return sort.direction === "asc" ? cmp : -cmp;
+  }
+  return a.name.localeCompare(b.name);
+}
+
+function matchesStatus(user: User, status: UserStatusFilter): boolean {
+  if (status === "all") return true;
+  return status === "deleted" ? user.deletedAt !== null : user.deletedAt === null;
+}
+
+function formatDateTime(value: string | null): string {
+  if (!value) return "Never";
+  return new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+export default function UsersTable({
+  status = "active",
+  role = "all",
+  search = "",
+  sort = DEFAULT_USER_SORT,
+  onClearFilters,
+  ...handlers
+}: UsersTableProps) {
   const { data: session } = authClient.useSession();
+  // Deleted users only come back when asked for.
+  const includeDeleted = status !== "active";
+
   const {
     data: users,
     isLoading,
     error,
   } = useQuery({
-    queryKey: ["users"],
+    queryKey: ["users", { includeDeleted }],
     queryFn: async () => {
-      const { data } = await api.get<{ users: User[] }>("/api/users");
+      const { data } = await api.get<{ users: User[] }>("/api/users", {
+        params: includeDeleted ? { includeDeleted: "true" } : {},
+      });
       return data.users;
     },
   });
+
+  const shown = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase();
+    return (users ?? [])
+      .filter(
+        (user) =>
+          matchesStatus(user, status) &&
+          (role === "all" || user.role === role) &&
+          (!query ||
+            user.name.toLocaleLowerCase().includes(query) ||
+            user.email.toLocaleLowerCase().includes(query)),
+      )
+      .sort((a, b) => compareUsers(a, b, sort));
+  }, [users, status, role, search, sort]);
+
+  // Any filter or sort change goes back to page 1.
+  const paging = useClientPagination(
+    shown,
+    "users.pageSize",
+    JSON.stringify([status, role, search, sort]),
+  );
+  const filtersActive = status !== "active" || role !== "all" || search.trim() !== "";
 
   if (error) {
     return <ErrorAlert message="Failed to fetch users" />;
   }
 
+  if (!isLoading && shown.length === 0) {
+    return (
+      <Card className="items-center px-4 py-10 text-center">
+        <p className="font-display text-lg font-semibold text-navy">
+          {filtersActive ? "No users match" : "No users yet"}
+        </p>
+        {filtersActive && (
+          <>
+            <p className="text-sm text-muted-foreground">
+              Try a different name, email, role or status.
+            </p>
+            {onClearFilters && (
+              <Button variant="outline" size="sm" className="mt-2" onClick={onClearFilters}>
+                Clear filters
+              </Button>
+            )}
+          </>
+        )}
+      </Card>
+    );
+  }
+
+  const isSelf = (user: User) => user.id === session?.user.id;
+
   return (
     <>
       <MobileCardList isLoading={isLoading}>
-        {users?.map((user) => (
-          <Card key={user.id} className="flex-row items-start justify-between gap-3 px-4">
+        {paging.pageItems.map((user) => (
+          <Card
+            key={user.id}
+            className={cn(
+              "flex-row items-start justify-between gap-3 px-4",
+              user.deletedAt && "opacity-60",
+            )}
+          >
             <div className="min-w-0 space-y-1">
               <p className="font-medium text-navy">{user.name}</p>
               <p className="truncate">{user.email}</p>
-              <Badge variant={user.role === Role.Admin ? "default" : "secondary"}>
-                {user.role}
-              </Badge>
+              <div className="flex flex-wrap gap-1">
+                <RoleBadge role={user.role} />
+                {user.deletedAt && <Badge variant="outline">Deleted</Badge>}
+              </div>
+              <p className="text-sm text-muted-foreground">
+                Last sign-in: {formatDateTime(user.lastLoginAt)}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Last active: {formatDateTime(user.lastActiveAt)}
+              </p>
             </div>
-            <UserActions
-              user={user}
-              canDelete={user.id !== session?.user.id}
-              onEdit={onEdit}
-              onDelete={onDelete}
-              className="shrink-0"
-            />
+            <UserActions user={user} isSelf={isSelf(user)} className="shrink-0" {...handlers} />
           </Card>
         ))}
       </MobileCardList>
@@ -72,6 +217,8 @@ export default function UsersTable({ onEdit, onDelete }: UsersTableProps) {
               <TableHead>Email</TableHead>
               <TableHead>Role</TableHead>
               <TableHead>Created</TableHead>
+              <TableHead>Last sign-in</TableHead>
+              <TableHead>Last active</TableHead>
               <TableHead>Actions</TableHead>
             </TableRow>
           </TableHeader>
@@ -89,47 +236,88 @@ export default function UsersTable({ onEdit, onDelete }: UsersTableProps) {
                       <Skeleton className="h-5 w-14 rounded-full" />
                     </TableCell>
                     <TableCell>
-                      <Skeleton className="h-4 w-24" />
+                      <Skeleton className="h-4 w-20" />
+                    </TableCell>
+                    <TableCell>
+                      <Skeleton className="h-4 w-28" />
+                    </TableCell>
+                    <TableCell>
+                      <Skeleton className="h-4 w-28" />
                     </TableCell>
                     <TableCell>
                       <Skeleton className="h-8 w-8 rounded" />
                     </TableCell>
                   </TableRow>
                 ))
-              : users?.map((user) => (
-                  <TableRow key={user.id}>
+              : paging.pageItems.map((user) => (
+                  <TableRow key={user.id} className={cn(user.deletedAt && "opacity-60")}>
                     <TableCell>{user.name}</TableCell>
                     <TableCell>{user.email}</TableCell>
                     <TableCell>
-                      <Badge variant={user.role === Role.Admin ? "default" : "secondary"}>
-                        {user.role}
-                      </Badge>
+                      <div className="flex flex-wrap gap-1">
+                        <RoleBadge role={user.role} />
+                        {user.deletedAt && <Badge variant="outline">Deleted</Badge>}
+                      </div>
                     </TableCell>
                     <TableCell>{new Date(user.createdAt).toLocaleDateString()}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {formatDateTime(user.lastLoginAt)}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {formatDateTime(user.lastActiveAt)}
+                    </TableCell>
                     <TableCell>
-                      <UserActions
-                        user={user}
-                        canDelete={user.id !== session?.user.id}
-                        onEdit={onEdit}
-                        onDelete={onDelete}
-                      />
+                      <UserActions user={user} isSelf={isSelf(user)} {...handlers} />
                     </TableCell>
                   </TableRow>
                 ))}
           </TableBody>
         </Table>
       </DesktopOnly>
+      {!isLoading && (
+        <Pagination
+          page={paging.page}
+          totalPages={paging.totalPages}
+          onPageChange={paging.setPage}
+          pageSize={paging.pageSize}
+          onPageSizeChange={paging.setPageSize}
+          pageSizeLabel="Users per page"
+        />
+      )}
     </>
   );
 }
 
+function RoleBadge({ role }: { role: Role }) {
+  return <Badge variant={role === Role.Admin ? "default" : "secondary"}>{role}</Badge>;
+}
+
 function UserActions({
   user,
-  canDelete,
+  isSelf,
   onEdit,
   onDelete,
+  onRestore,
   className,
-}: UsersTableProps & { user: User; canDelete: boolean; className?: string }) {
+}: UserActionHandlers & { user: User; isSelf: boolean; className?: string }) {
+  // A deleted user can only be restored; editing them waits until then.
+  if (user.deletedAt) {
+    return (
+      <div className={className}>
+        {onRestore && (
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => onRestore(user)}
+            aria-label={`Restore ${user.name}`}
+          >
+            <RotateCcw className="h-4 w-4" />
+          </Button>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className={className}>
       <Button
@@ -140,7 +328,7 @@ function UserActions({
       >
         <Pencil className="h-4 w-4" />
       </Button>
-      {canDelete && (
+      {!isSelf && (
         <Button
           variant="ghost"
           size="icon"
