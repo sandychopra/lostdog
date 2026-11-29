@@ -73,9 +73,10 @@ const notifications = [
 
 let current = notifications;
 const get = mock(async () => ({ data: { notifications: current } }));
+const patch = mock(async (_url: string) => ({ data: {} }));
 
 mock.module("../lib/api", () => ({
-  api: { get, patch: mock(async () => ({ data: {} })), post: mock(async () => ({ data: {} })) },
+  api: { get, patch, post: mock(async () => ({ data: {} })) },
 }));
 mock.module("../lib/auth-client", () => ({
   authClient: {
@@ -104,7 +105,11 @@ function typeLabels(): string[] {
 
 async function renderPage() {
   renderWithQuery(<NotificationsPage />);
-  await screen.findByRole("button", { name: "Pepsi" });
+  await screen.findByRole("link", { name: "Pepsi" });
+}
+
+function cardWithType(type: string): HTMLElement {
+  return cards().find((item) => item.querySelector("p")!.textContent === type)!;
 }
 
 describe("NotificationsPage filters", () => {
@@ -113,12 +118,52 @@ describe("NotificationsPage filters", () => {
     current = notifications;
   });
 
-  test("Open (default) hides done and no-action-needed cards, and a departed cat's other cards", async () => {
+  test("All (default) shows done and no-action-needed cards too, but not a departed cat's other cards", async () => {
     await renderPage();
-    expect(headlines().sort()).toEqual(["Biscuit", "Clementine", "Kennel 7", "Pepsi"]);
+    expect(screen.queryByLabelText("Status")).toBeNull();
+    expect(screen.getByRole("radio", { name: "All" }).getAttribute("data-state")).toBe("on");
+    expect(headlines().sort()).toEqual([
+      "Biscuit",
+      "Biscuit",
+      "Clementine",
+      "Kennel 7",
+      "Pepsi",
+      "Vet visit Friday",
+    ]);
     // Clementine left: only her Picked Up card stays.
+    expect(typeLabels().filter((t) => t === "New Arrival")).toHaveLength(1);
     expect(typeLabels()).toContain("Picked Up");
-    expect(typeLabels()).not.toContain("Back Available");
+  });
+
+  test("a closed card with nothing to do still reads Informational, not Resolved", async () => {
+    await renderPage();
+    expect(within(cardWithType("Back Available")).getByText("Informational")).toBeTruthy();
+  });
+
+  test("Informational cards get no Add comment button", async () => {
+    await renderPage();
+    expect(
+      within(cardWithType("Back Available")).queryByRole("button", { name: "Add comment" }),
+    ).toBeNull();
+    expect(
+      within(cardWithType("New Arrival")).queryByRole("button", { name: "Add comment" }),
+    ).toBeNull();
+    expect(
+      within(cardWithType("Kennel Needs Reset")).getByRole("button", { name: "Add comment" }),
+    ).toBeTruthy();
+  });
+
+  test("an existing comment on an Informational card stays visible", async () => {
+    current = [
+      notification(1, "NewArrival", {
+        cat: pepsi,
+        comment: "Shy at first",
+        commentedBy: { id: "u1", name: "Vera" },
+      }),
+    ];
+    await renderPage();
+    expect(screen.getByText(/Shy at first/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /comment/ })).toBeNull();
   });
 
   test("Informational cards get no 'No action needed' button", async () => {
@@ -127,15 +172,24 @@ describe("NotificationsPage filters", () => {
       cards().find((item) => item.querySelector("h2")!.textContent === name)!;
     expect(within(cardFor("Pepsi")).queryByRole("button", { name: "No action needed" })).toBeNull();
     expect(
-      within(cardFor("Biscuit")).getByRole("button", { name: "No action needed" }),
+      within(cardWithType("Probiotic")).getByRole("button", { name: "No action needed" }),
     ).toBeTruthy();
   });
 
-  test("Status: No action needed shows only dismissed cards", async () => {
+  test("Done chip: finished task cards and ones marked No action needed", async () => {
     const user = userEvent.setup();
+    current = [
+      ...notifications,
+      notification(8, "KennelNeedsReset", {
+        kennel: { id: 8, number: 8 },
+        resolved: true,
+        resolvedAt: now,
+      }),
+    ];
     await renderPage();
-    await user.selectOptions(screen.getByLabelText("Status"), "noActionNeeded");
-    await waitFor(() => expect(headlines()).toEqual(["Vet visit Friday"]));
+
+    await user.click(screen.getByRole("radio", { name: "Done" }));
+    expect(headlines().sort()).toEqual(["Kennel 8", "Vet visit Friday"]);
   });
 
   test("Kind chips: Medical, Needs action, Informational", async () => {
@@ -150,14 +204,20 @@ describe("NotificationsPage filters", () => {
     expect(headlines()).toEqual(["Kennel 7"]);
 
     await user.click(screen.getByRole("radio", { name: "Informational" }));
-    expect(headlines().sort()).toEqual(["Clementine", "Pepsi"]);
+    // The dismissed post is Done, not Informational.
+    expect(headlines().sort()).toEqual(["Biscuit", "Clementine", "Pepsi"]);
   });
 
-  test("tapping a cat's name filters to that cat, and × clears it", async () => {
+  test("a cat's name links to its cat page", async () => {
+    await renderPage();
+    expect(screen.getByRole("link", { name: "Pepsi" }).getAttribute("href")).toBe("/cats/1");
+  });
+
+  test("the filter icon next to a cat's name filters to that cat, and × clears it", async () => {
     const user = userEvent.setup();
     await renderPage();
 
-    await user.click(screen.getByRole("button", { name: "Pepsi" }));
+    await user.click(screen.getByRole("button", { name: "Show only Pepsi" }));
     await waitFor(() => expect(headlines()).toEqual(["Pepsi"]));
     expect((screen.getByLabelText("Cat") as HTMLSelectElement).value).toBe("1");
 
@@ -174,13 +234,14 @@ describe("NotificationsPage filters", () => {
     expect(options).toEqual(["All cats", "Biscuit", "Clementine", "Pepsi"]);
 
     await user.selectOptions(screen.getByLabelText("Cat"), "2");
-    expect(headlines()).toEqual(["Biscuit"]);
+    expect(headlines()).toEqual(["Biscuit", "Biscuit"]);
   });
 });
 
 describe("NotificationsPage adoption notices", () => {
   // Mocha went Pending Adoption → Adopted with a pickup scheduled; both sign
-  // tasks are done, so only the pickup is left to do.
+  // tasks are done, so only the pickup is left to do. Posting the pending sign
+  // closed the Pending Adoption card.
   const mocha = {
     ...cat(4, "Mocha"),
     status: "Adopted",
@@ -195,7 +256,12 @@ describe("NotificationsPage adoption notices", () => {
     completedAt: now,
   });
   const adoptionNotifications = [
-    notification(10, "PendingAdoption", { cat: mocha, signTasks: [doneSign(1, "PostPending")] }),
+    notification(10, "PendingAdoption", {
+      cat: mocha,
+      signTasks: [doneSign(1, "PostPending")],
+      resolved: true,
+      resolvedAt: now,
+    }),
     notification(11, "Adopted", { cat: mocha, signTasks: [doneSign(2, "PostAdopted")] }),
   ];
 
@@ -206,7 +272,7 @@ describe("NotificationsPage adoption notices", () => {
 
   async function renderAdoptionPage() {
     renderWithQuery(<NotificationsPage />);
-    await screen.findAllByRole("button", { name: "Mocha" });
+    await screen.findAllByRole("link", { name: "Mocha" });
   }
 
   function cardOf(type: string): HTMLElement {
@@ -229,6 +295,20 @@ describe("NotificationsPage adoption notices", () => {
     expect(within(cardOf("Pending Adoption")).queryByText(/Confirm pickup/)).toBeNull();
   });
 
+  test("an Adopted cat with no pickup date shows 'Pickup not scheduled yet' and still needs action", async () => {
+    current = [
+      notification(11, "Adopted", {
+        cat: { ...mocha, pickupAt: null },
+        signTasks: [doneSign(2, "PostAdopted")],
+      }),
+    ];
+    await renderAdoptionPage();
+    const adopted = cardOf("Adopted");
+    expect(within(adopted).getByText("Pickup not scheduled yet")).toBeTruthy();
+    expect(within(adopted).queryByText(/Confirm pickup/)).toBeNull();
+    expect(within(adopted).getByText("Needs action")).toBeTruthy();
+  });
+
   test("only the card with an open task is highlighted and listed under Needs action", async () => {
     const user = userEvent.setup();
     await renderAdoptionPage();
@@ -241,6 +321,64 @@ describe("NotificationsPage adoption notices", () => {
 
     await user.click(screen.getByRole("radio", { name: "Needs action" }));
     expect(typeLabels()).toEqual(["Adopted"]);
+  });
+});
+
+describe("NotificationsPage checklist undo", () => {
+  const step = (id: number, order: number, completed: boolean, actionType = "FreeText") => ({
+    id,
+    order,
+    actionType,
+    description: `Step ${order + 1}`,
+    kennel: actionType === "FreeText" ? null : { id: 5, number: 5 },
+    cat: actionType === "MoveCat" ? { id: 1, name: "Pepsi" } : null,
+    group: null,
+    completed,
+    completedBy: completed ? { name: "Vera" } : null,
+    completedAt: completed ? now : null,
+  });
+
+  beforeEach(() => {
+    patch.mockClear();
+  });
+
+  function checkboxes(): HTMLElement[] {
+    return screen.getAllByRole("checkbox");
+  }
+
+  test("only the most recently done step can be unticked, which undoes it", async () => {
+    const user = userEvent.setup();
+    current = [
+      notification(20, "Manual", {
+        title: "Prep",
+        checklist: { id: 1, actions: [step(1, 0, true), step(2, 1, true), step(3, 2, false)] },
+      }),
+    ];
+    renderWithQuery(<NotificationsPage />);
+    await screen.findByText("Prep");
+
+    const [first, second, third] = checkboxes();
+    expect(first!.hasAttribute("disabled")).toBe(true);
+    expect(second!.hasAttribute("disabled")).toBe(false);
+    expect(third!.hasAttribute("disabled")).toBe(false);
+
+    await user.click(second!);
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith("/api/kennel-prep-checklists/actions/2/uncomplete"),
+    );
+  });
+
+  test("a done move step can't be unticked", async () => {
+    current = [
+      notification(21, "Manual", {
+        title: "Prep",
+        checklist: { id: 2, actions: [step(4, 0, true, "MoveCat"), step(5, 1, false)] },
+      }),
+    ];
+    renderWithQuery(<NotificationsPage />);
+    await screen.findByText("Prep");
+
+    expect(checkboxes()[0]!.hasAttribute("disabled")).toBe(true);
   });
 });
 

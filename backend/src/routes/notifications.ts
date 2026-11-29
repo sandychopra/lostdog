@@ -347,13 +347,43 @@ router.patch("/:id/reopen", requireAuth, requireAdmin, async (req, res: Response
   res.json({ notification });
 });
 
-// Any Volunteer or Admin can leave a note on any notification type.
+// Types whose only possible task is a sign task: with none attached, the card
+// is purely informational.
+const SIGN_ONLY_TYPES: NotificationType[] = [
+  NotificationType.PendingAdoption,
+  NotificationType.BackAvailable,
+  NotificationType.ReturnedToRcc,
+  NotificationType.PickedUp,
+];
+
+// A card with nothing anyone can do (an arrival, a departure with no sign to
+// take down, a message-only announcement). Mirrors isInformational on the
+// Notifications page.
+function isInformational(notification: {
+  type: NotificationType;
+  checklistId: number | null;
+  signTasks: unknown[];
+}): boolean {
+  if (notification.type === NotificationType.NewArrival) return true;
+  if (notification.type === NotificationType.Manual) return notification.checklistId === null;
+  return SIGN_ONLY_TYPES.includes(notification.type) && notification.signTasks.length === 0;
+}
+
+// Any Volunteer or Admin can leave a note on a notification that has something
+// to do — not on informational ones.
 router.patch("/:id/comment", requireAuth, async (req, res: Response) => {
   const id = Number(req.params.id);
 
-  const existing = await prisma.notification.findUnique({ where: { id } });
+  const existing = await prisma.notification.findUnique({
+    where: { id },
+    include: { signTasks: { select: { id: true } } },
+  });
   if (!existing) {
     res.status(404).json({ error: "Notification not found" });
+    return;
+  }
+  if (isInformational(existing)) {
+    res.status(400).json({ error: "Informational notifications can't be commented on" });
     return;
   }
 

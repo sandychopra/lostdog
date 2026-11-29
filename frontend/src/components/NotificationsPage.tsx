@@ -38,7 +38,19 @@ import { Card } from "./ui/card";
 import CollarDot from "./CollarDot";
 import KennelTile from "./KennelTile";
 import { NativeSelect, NativeSelectOption } from "./ui/native-select";
-import { Plus, Pencil, Trash2, ChevronDown, ChevronRight, Megaphone, Pill, X } from "lucide-react";
+import { Link } from "react-router";
+import {
+  Plus,
+  Pencil,
+  Trash2,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  Filter,
+  Megaphone,
+  Pill,
+  X,
+} from "lucide-react";
 
 interface NotificationCat {
   id: number;
@@ -139,7 +151,13 @@ const SIGN_ACTION_LABELS: Record<SignAction, string> = {
 };
 
 type SubActionKind =
-  "signTask" | "confirmPickup" | "kennelMove" | "checklistAction" | "kennelReset" | "dewormerGiven";
+  | "signTask"
+  | "confirmPickup"
+  | "pickupPending"
+  | "kennelMove"
+  | "checklistAction"
+  | "kennelReset"
+  | "dewormerGiven";
 
 interface SubAction {
   kind: SubActionKind;
@@ -149,6 +167,8 @@ interface SubAction {
   completedByName?: string;
   completedAt?: string | null;
   enabled: boolean;
+  /** A done task that can be unticked to undo a mistaken checkoff. */
+  canUndo?: boolean;
 }
 
 function groupOrCatLabel(entry: {
@@ -205,6 +225,9 @@ function getSubActions(notification: Notification): SubAction[] {
   if (notification.checklist) {
     const actions = [...notification.checklist.actions].sort((a, b) => a.order - b.order);
     const firstIncompleteIndex = actions.findIndex((a) => !a.completed);
+    // Only the most recently done step can be undone, and never a move (that
+    // really moved a cat — a new move request puts it back).
+    const lastDoneIndex = actions.findLastIndex((a) => a.completed);
     return actions.map((action, index) => ({
       kind: "checklistAction",
       id: action.id,
@@ -218,6 +241,10 @@ function getSubActions(notification: Notification): SubAction[] {
       completedByName: action.completedBy?.name,
       completedAt: action.completedAt,
       enabled: !action.completed && index === firstIncompleteIndex,
+      canUndo:
+        action.completed &&
+        index === lastDoneIndex &&
+        action.actionType !== ChecklistActionType.MoveCat,
     }));
   }
 
@@ -240,6 +267,7 @@ function getSubActions(notification: Notification): SubAction[] {
           completedByName: task.completedBy?.name,
           completedAt: task.completedAt,
           enabled: true,
+          canUndo: true,
         });
       }
       const cat = notification.cat;
@@ -249,16 +277,27 @@ function getSubActions(notification: Notification): SubAction[] {
         notification.type === NotificationType.Adopted &&
         cat &&
         cat.status === "Adopted" &&
-        cat.pickupAt !== null &&
         cat.pickedUpAt === null
       ) {
-        actions.push({
-          kind: "confirmPickup",
-          id: cat.id,
-          label: `Confirm pickup — scheduled ${new Date(cat.pickupAt).toLocaleString()}`,
-          status: "open",
-          enabled: true,
-        });
+        // The pickup is the Adopted card's last task, so it stays open (and
+        // reads as Needs action) even before a date is set.
+        actions.push(
+          cat.pickupAt !== null
+            ? {
+                kind: "confirmPickup",
+                id: cat.id,
+                label: `Confirm pickup — scheduled ${new Date(cat.pickupAt).toLocaleString()}`,
+                status: "open",
+                enabled: true,
+              }
+            : {
+                kind: "pickupPending",
+                id: cat.id,
+                label: "Pickup not scheduled yet",
+                status: "open",
+                enabled: false,
+              },
+        );
       }
       return actions;
     }
@@ -281,6 +320,7 @@ function getSubActions(notification: Notification): SubAction[] {
           completedByName: task.completedBy?.name,
           completedAt: task.completedAt,
           enabled: true,
+          canUndo: true,
         },
       ];
     }
@@ -315,6 +355,7 @@ function getSubActions(notification: Notification): SubAction[] {
           completedByName: notification.resolvedBy?.name,
           completedAt: notification.resolvedAt,
           enabled: true,
+          canUndo: true,
         },
       ];
     }
@@ -360,11 +401,14 @@ function ActionRow({
   error?: unknown;
 }) {
   const checked = action.status === "done";
-  const canUncheck = checked && (action.kind === "signTask" || action.kind === "kennelReset");
+  const canUncheck = checked && action.canUndo === true;
 
   return (
     <div className="flex items-start gap-2">
-      {action.status === "cancelled" ? (
+      {action.kind === "pickupPending" ? (
+        // Waiting on an Admin to schedule it: nothing to tick yet.
+        <Clock className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      ) : action.status === "cancelled" ? (
         <Badge variant="secondary" title="No longer applicable">
           N/A
         </Badge>
@@ -479,17 +523,19 @@ function statusBadge(notification: Notification): {
   variant: "secondary" | "warning" | "destructive";
 } {
   if (notification.dismissed) return { label: "No action needed", variant: "secondary" };
+  // Nothing to do was ever attached, so "Resolved" would mislead.
+  if (isInformational(notification)) return { label: "Informational", variant: "secondary" };
   if (notification.resolved) return { label: "Resolved", variant: "secondary" };
   if (isOverdue(notification)) return { label: "Overdue", variant: "destructive" };
   if (notification.type === NotificationType.ProbioticNeeded)
     return { label: "Open", variant: "warning" };
   if (hasOpenAction(notification)) return { label: "Needs action", variant: "warning" };
-  if (isInformational(notification)) return { label: "Informational", variant: "secondary" };
   return { label: "Open", variant: "warning" };
 }
 
-// Nothing to do at all (an arrival, a plain post): no tasks and not the
-// probiotic notice.
+// Nothing to do at all (an arrival, a departure with no sign to take down, a
+// plain post): no tasks and not the probiotic notice. Mirrors isInformational
+// in the backend's notifications route, which refuses comments on these.
 function isInformational(notification: Notification): boolean {
   return (
     notification.type !== NotificationType.ProbioticNeeded &&
@@ -518,48 +564,34 @@ function kennelNumberOf(notification: Notification): number | null {
   return notification.cat?.kennel?.number ?? notification.kennel?.number ?? null;
 }
 
-type StatusFilter = "open" | "done" | "noActionNeeded" | "all";
-type Kind = "action" | "medical" | "info";
+type Kind = "action" | "medical" | "info" | "done";
 type KindFilter = Kind | "all";
-
-const STATUS_FILTERS: [StatusFilter, string][] = [
-  ["open", "Open"],
-  ["done", "Done"],
-  ["noActionNeeded", "No action needed"],
-  ["all", "All"],
-];
 
 const KIND_FILTERS: [KindFilter, string][] = [
   ["all", "All"],
   ["action", "Needs action"],
   ["medical", "Medical"],
   ["info", "Informational"],
+  ["done", "Done"],
 ];
 
 const MEDICAL_TYPES: NotificationType[] = [
   NotificationType.DewormerDue,
   NotificationType.ProbioticNeeded,
 ];
-// Medical: dewormer and probiotic. Needs action: anything with a task still
-// open to tick off (signs, pickup, moves, resets, checklists) — once every task
-// is done it drops out. Informational: the rest (arrivals, plain admin posts,
-// and action notices with nothing left to do).
+// The one filter on the page (besides date and cat). Every card is exactly one:
+// - Done: finished work — a task card that's closed, or one marked "No action needed".
+// - Medical: an open dewormer or probiotic notice.
+// - Needs action: a task still open to tick off (signs, pickup, moves, resets,
+//   checklists).
+// - Informational: nothing to do was ever attached (arrivals, departures with
+//   no sign up, plain admin posts).
 function kindOf(notification: Notification): Kind {
+  if (notification.dismissed) return "done";
+  if (isInformational(notification)) return "info";
+  if (notification.resolved) return "done";
   if (MEDICAL_TYPES.includes(notification.type)) return "medical";
   return hasOpenAction(notification) ? "action" : "info";
-}
-
-function matchesStatus(notification: Notification, filter: StatusFilter): boolean {
-  switch (filter) {
-    case "open":
-      return !notification.resolved;
-    case "done":
-      return notification.resolved && !notification.dismissed;
-    case "noActionNeeded":
-      return notification.dismissed;
-    case "all":
-      return true;
-  }
 }
 
 // A cat that has left (picked up / returned to RCC) is off the Cats page; of its
@@ -625,7 +657,6 @@ export default function NotificationsPage() {
   const initialRange = defaultDateRange();
   const [dateFrom, setDateFrom] = useState(initialRange.from);
   const [dateTo, setDateTo] = useState(initialRange.to);
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("open");
   const [kindFilter, setKindFilter] = useState<KindFilter>("all");
   const [catFilter, setCatFilter] = useState<{ id: number; name: string } | null>(null);
   const [sort, setSort] = useState<{ column: SortColumn; direction: "asc" | "desc" }>({
@@ -660,17 +691,14 @@ export default function NotificationsPage() {
     },
   });
 
-  // Status and the departed-cat rule decide what's "in view"; the Cat dropdown
-  // lists the cats in that view, and Kind/Cat then narrow it further.
+  // The departed-cat rule decides what's "in view"; the Cat dropdown lists the
+  // cats in that view, and Kind/Cat then narrow it further.
   const inView = useMemo(
     () =>
       (notifications ?? []).filter(
-        (notification) =>
-          !isNotYetDue(notification) &&
-          !isAboutDepartedCat(notification) &&
-          matchesStatus(notification, statusFilter),
+        (notification) => !isNotYetDue(notification) && !isAboutDepartedCat(notification),
       ),
-    [notifications, statusFilter],
+    [notifications],
   );
 
   const catOptions = useMemo(() => {
@@ -684,9 +712,8 @@ export default function NotificationsPage() {
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [inView, catFilter]);
 
-  const filtersActive = statusFilter !== "open" || kindFilter !== "all" || catFilter !== null;
+  const filtersActive = kindFilter !== "all" || catFilter !== null;
   function clearFilters() {
-    setStatusFilter("open");
     setKindFilter("all");
     setCatFilter(null);
   }
@@ -710,7 +737,7 @@ export default function NotificationsPage() {
   const paging = useClientPagination(
     sorted,
     "notifications.pageSize",
-    JSON.stringify([dateFrom, dateTo, statusFilter, kindFilter, catFilter?.id, sort]),
+    JSON.stringify([dateFrom, dateTo, kindFilter, catFilter?.id, sort]),
   );
 
   function toggleCollapsed(id: number) {
@@ -792,6 +819,13 @@ export default function NotificationsPage() {
     mutationFn: (id: number) => api.patch(`/api/sign-tasks/${id}/uncomplete`),
     onSuccess: invalidateAll,
   });
+  const uncompleteChecklistAction = useMutation({
+    mutationFn: (id: number) => api.patch(`/api/kennel-prep-checklists/actions/${id}/uncomplete`),
+    onSuccess: () => {
+      invalidateAll();
+      queryClient.invalidateQueries({ queryKey: ["kennels"] });
+    },
+  });
   const uncompleteKennelReset = useMutation({
     mutationFn: (kennelId: number) => api.patch(`/api/kennels/${kennelId}/uncomplete-reset`),
     onSuccess: () => {
@@ -831,7 +865,12 @@ export default function NotificationsPage() {
       case "kennelMove":
         return completeKennelMove.isPending && completeKennelMove.variables === id;
       case "checklistAction":
-        return completeChecklistAction.isPending && completeChecklistAction.variables === id;
+        return (
+          (completeChecklistAction.isPending && completeChecklistAction.variables === id) ||
+          (uncompleteChecklistAction.isPending && uncompleteChecklistAction.variables === id)
+        );
+      case "pickupPending":
+        return false;
       case "kennelReset":
         return (
           (completeKennelReset.isPending && completeKennelReset.variables === id) ||
@@ -862,6 +901,8 @@ export default function NotificationsPage() {
       case "dewormerGiven":
         markDewormerGiven.mutate(action.id);
         break;
+      case "pickupPending":
+        break;
     }
   }
 
@@ -872,6 +913,9 @@ export default function NotificationsPage() {
         break;
       case "kennelReset":
         uncompleteKennelReset.mutate(action.id);
+        break;
+      case "checklistAction":
+        uncompleteChecklistAction.mutate(action.id);
         break;
       default:
         break;
@@ -890,7 +934,9 @@ export default function NotificationsPage() {
       case "kennelMove":
         return failed(completeKennelMove);
       case "checklistAction":
-        return failed(completeChecklistAction);
+        return failed(completeChecklistAction) ?? failed(uncompleteChecklistAction);
+      case "pickupPending":
+        return undefined;
       case "kennelReset":
         return failed(completeKennelReset) ?? failed(uncompleteKennelReset);
       case "dewormerGiven":
@@ -1006,6 +1052,11 @@ export default function NotificationsPage() {
         </div>
       );
     }
+    // A system card with nothing to do was closed the moment it was posted, so
+    // a "Resolved" line would just repeat (or, for older rows, misstate) that.
+    if (isInformational(notification) && notification.type !== NotificationType.Manual) {
+      return null;
+    }
     if (notification.resolvedAt) {
       return (
         <p className="text-xs text-muted-foreground">
@@ -1073,7 +1124,7 @@ export default function NotificationsPage() {
           <div>
             <div className="flex items-center justify-between gap-2">
               <p className="flex items-center gap-1 text-sm font-bold text-blue">
-                {kindOf(notification) === "medical" && (
+                {MEDICAL_TYPES.includes(notification.type) && (
                   <Pill className="size-4" aria-hidden="true" />
                 )}
                 {typeLabel}
@@ -1086,16 +1137,26 @@ export default function NotificationsPage() {
               <h2 className="mt-0.5 flex items-center gap-2 text-lg leading-snug font-semibold">
                 <CollarDot color={notification.cat?.collarColor} />
                 {notification.cat && notification.type !== NotificationType.Manual ? (
-                  <button
-                    type="button"
-                    className="min-w-0 cursor-pointer text-left break-words hover:underline"
-                    title={`Show only ${notification.cat.name}`}
-                    onClick={() =>
-                      setCatFilter({ id: notification.cat!.id, name: notification.cat!.name })
-                    }
-                  >
-                    {headline}
-                  </button>
+                  <>
+                    <Link
+                      to={`/cats/${notification.cat.id}`}
+                      className="min-w-0 break-words hover:underline"
+                    >
+                      {headline}
+                    </Link>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-8 shrink-0 text-muted-foreground md:size-7"
+                      aria-label={`Show only ${notification.cat.name}`}
+                      title={`Show only ${notification.cat.name}`}
+                      onClick={() =>
+                        setCatFilter({ id: notification.cat!.id, name: notification.cat!.name })
+                      }
+                    >
+                      <Filter className="size-4" />
+                    </Button>
+                  </>
                 ) : (
                   <span className="min-w-0 break-words">{headline}</span>
                 )}
@@ -1162,17 +1223,21 @@ export default function NotificationsPage() {
                 )}
               </p>
             )}
-            <Button
-              variant="ghost"
-              size="sm"
-              className="-ml-3"
-              onClick={() => {
-                setCommentEditingId(notification.id);
-                setCommentDraft(notification.comment ?? "");
-              }}
-            >
-              {notification.comment ? "Edit comment" : "Add comment"}
-            </Button>
+            {/* Nothing to do on an informational card, so nothing to note either;
+                any comment it already had stays visible, read-only. */}
+            {!isInformational(notification) && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="-ml-3"
+                onClick={() => {
+                  setCommentEditingId(notification.id);
+                  setCommentDraft(notification.comment ?? "");
+                }}
+              >
+                {notification.comment ? "Edit comment" : "Add comment"}
+              </Button>
+            )}
           </div>
         )}
       </>
@@ -1257,21 +1322,7 @@ export default function NotificationsPage() {
             />
           </div>
         </div>
-        <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto sm:gap-4">
-          <div className="min-w-0 space-y-1">
-            <Label htmlFor="statusFilter">Status</Label>
-            <NativeSelect
-              id="statusFilter"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-            >
-              {STATUS_FILTERS.map(([value, label]) => (
-                <NativeSelectOption key={value} value={value}>
-                  {label}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </div>
+        <div className="w-full sm:w-auto">
           <div className="min-w-0 space-y-1">
             <Label htmlFor="catFilter">Cat</Label>
             <NativeSelect
