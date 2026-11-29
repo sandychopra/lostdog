@@ -52,7 +52,7 @@ const taskFormSchema = z
       ctx.addIssue({ code: "custom", message: "Kennel is required", path: ["kennelId"] });
     }
     if (task.actionType === ChecklistActionType.MoveCat && !task.occupant) {
-      ctx.addIssue({ code: "custom", message: "Select a cat or group", path: ["occupant"] });
+      ctx.addIssue({ code: "custom", message: "Select a cat or kennel mates", path: ["occupant"] });
     }
   });
 
@@ -111,7 +111,7 @@ function TaskFields({ form, index, kennels, occupants, onRemove }: TaskFieldsPro
             Reset Kennel
           </NativeSelectOption>
           <NativeSelectOption value={ChecklistActionType.MoveCat}>
-            Move Cat/Group to Kennel
+            Move Cat or Kennel Mates to Kennel
           </NativeSelectOption>
         </NativeSelect>
       </div>
@@ -150,13 +150,13 @@ function TaskFields({ form, index, kennels, occupants, onRemove }: TaskFieldsPro
           </div>
           {actionType === ChecklistActionType.MoveCat && (
             <div className="space-y-2">
-              <Label htmlFor={`tasks.${index}.occupant`}>Cat or Group</Label>
+              <Label htmlFor={`tasks.${index}.occupant`}>Cat or kennel mates</Label>
               <NativeSelect
                 id={`tasks.${index}.occupant`}
                 aria-invalid={!!errors?.occupant}
                 {...form.register(`tasks.${index}.occupant`)}
               >
-                <NativeSelectOption value="">Select a cat or group</NativeSelectOption>
+                <NativeSelectOption value="">Select a cat or kennel mates</NativeSelectOption>
                 {occupants.map((occupant) => (
                   <NativeSelectOption key={occupant.value} value={occupant.value}>
                     {occupant.label}
@@ -211,7 +211,7 @@ export default function NotificationForm({ notification, onSuccess }: Notificati
     ...ungroupedCats.map((c) => ({ value: `cat:${c.id}`, label: c.name })),
     ...[...groups.values()].map((g) => ({
       value: `group:${g.id}`,
-      label: g.cats.map((c) => c.name).join("/"),
+      label: `${g.cats.map((c) => c.name).join(" / ")} (kennel mates)`,
     })),
   ];
 
