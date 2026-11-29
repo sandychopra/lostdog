@@ -38,28 +38,36 @@ export default function KennelDetailPage() {
               <Badge variant={kennelStateBadgeVariant(kennel.state)}>{kennel.state}</Badge>
             )}
           </div>
-          <p className="text-sm">
-            <span className="text-muted-foreground">Occupant: </span>
-            {kennel.cats.map((cat, i) => (
-              <span key={cat.id}>
-                {i > 0 && ", "}
-                <Link to={`/cats/${cat.id}`} className="text-blue hover:underline">
-                  {cat.name}
-                </Link>
-              </span>
-            ))}
-            {kennel.groups
-              .flatMap((g) => g.cats)
-              .map((cat, i) => (
+          {(kennel.cats.length > 0 || kennel.groups.length === 0) && (
+            <p className="text-sm">
+              <span className="text-muted-foreground">Occupant: </span>
+              {kennel.cats.map((cat, i) => (
                 <span key={cat.id}>
-                  {(i > 0 || kennel.cats.length > 0) && ", "}
+                  {i > 0 && ", "}
                   <Link to={`/cats/${cat.id}`} className="text-blue hover:underline">
                     {cat.name}
                   </Link>
                 </span>
               ))}
-            {occupantLabel(kennel) === "—" && "—"}
-          </p>
+              {occupantLabel(kennel) === "—" && "—"}
+            </p>
+          )}
+          {kennel.groups.map((group) => (
+            <p key={group.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+              <span className="text-muted-foreground">Kennel mates:</span>
+              <span>
+                {group.cats.map((cat, i) => (
+                  <span key={cat.id}>
+                    {i > 0 && ", "}
+                    <Link to={`/cats/${cat.id}`} className="text-blue hover:underline">
+                      {cat.name}
+                    </Link>
+                  </span>
+                ))}
+              </span>
+              {group.bonded && <Badge variant="secondary">Bonded pair</Badge>}
+            </p>
+          ))}
           <p className="text-sm">
             <Link to="/shift-reports" className="text-blue hover:underline">
               Search shift reports
