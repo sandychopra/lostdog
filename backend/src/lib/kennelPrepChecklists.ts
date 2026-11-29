@@ -1,7 +1,9 @@
 import { ChecklistActionType } from "shared/constants/checklistActionType.ts";
 import { NotificationType } from "shared/constants/notificationType.ts";
+import { KennelState } from "shared/constants/kennelState.ts";
+import { ActivityAction, ActivityEntityType } from "shared/constants/activityLog.ts";
 import type { Prisma } from "../generated/prisma/client.ts";
-import { logOccupantMoved } from "./activityLog.ts";
+import { logActivity, logOccupantMoved } from "./activityLog.ts";
 import { isKennelOccupied, markKennelOccupied, markKennelReady } from "./kennelResets.ts";
 
 export class InvalidChecklistActionError extends Error {}
@@ -138,4 +140,65 @@ export async function completeChecklistAction(
       data: { resolved: true, resolvedAt: new Date(), resolvedById: args.actorId },
     });
   }
+}
+
+/**
+ * Undoes the checklist's most recently completed step, for a mistaken checkoff.
+ * Only a free-text or reset-kennel step can be undone: a move really moved a
+ * cat, so a wrong one is fixed with a new move request instead. Reopens the
+ * checklist's notification if completing the step had closed it.
+ */
+export async function uncompleteChecklistAction(
+  tx: Tx,
+  args: { checklistActionId: number; actorId: string },
+) {
+  const action = await tx.checklistAction.findUniqueOrThrow({
+    where: { id: args.checklistActionId },
+  });
+  if (!action.completed) {
+    throw new InvalidChecklistActionError(`Checklist action ${action.id} is not completed`);
+  }
+  if (action.actionType === ChecklistActionType.MoveCat) {
+    throw new InvalidChecklistActionError(
+      "A move can't be undone — post a new move request to put the cat back",
+    );
+  }
+
+  const laterCompleted = await tx.checklistAction.count({
+    where: { checklistId: action.checklistId, order: { gt: action.order }, completed: true },
+  });
+  if (laterCompleted > 0) {
+    throw new InvalidChecklistActionError("Only the most recently completed step can be undone");
+  }
+
+  if (action.actionType === ChecklistActionType.ResetKennel) {
+    const kennel = await tx.kennel.findUniqueOrThrow({ where: { id: action.kennelId! } });
+    if (kennel.state !== KennelState.Ready) {
+      throw new InvalidChecklistActionError(
+        `Cannot undo — kennel ${kennel.number} is no longer Ready`,
+      );
+    }
+    // No separate KennelNeedsReset card: the reopened step is the kennel's
+    // completable reset.
+    await tx.kennel.update({
+      where: { id: kennel.id },
+      data: { state: KennelState.NeedsReset },
+    });
+    await logActivity(tx, {
+      entityType: ActivityEntityType.Kennel,
+      entityId: kennel.id,
+      action: ActivityAction.Update,
+      actorId: args.actorId,
+      description: `State changed from ${KennelState.Ready} to ${KennelState.NeedsReset} (checklist step undone)`,
+    });
+  }
+
+  await tx.checklistAction.update({
+    where: { id: action.id },
+    data: { completed: false, completedById: null, completedAt: null },
+  });
+  await tx.notification.updateMany({
+    where: { checklistId: action.checklistId, resolved: true, dismissed: false },
+    data: { resolved: false, resolvedAt: null, resolvedById: null },
+  });
 }

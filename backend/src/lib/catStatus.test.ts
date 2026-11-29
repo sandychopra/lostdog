@@ -134,7 +134,7 @@ describe("changeCatStatus — entering an adoption status", () => {
     expect(signTasks(cat.id)).toHaveLength(0);
   });
 
-  test("pending → adopted cancels the unposted Pending sign task and keeps the Pending notification open", async () => {
+  test("pending → adopted cancels the unposted Pending sign task and closes the Pending notification", async () => {
     const cat = seedCat();
     await changeCatStatus(db.tx, {
       catId: cat.id,
@@ -152,9 +152,31 @@ describe("changeCatStatus — entering an adoption status", () => {
       [SignAction.PostPending, TaskState.Cancelled],
       [SignAction.PostAdopted, TaskState.Open],
     ]);
-    expect(openNotifications(cat.id).map((n) => n.type)).toEqual([
-      NotificationType.PendingAdoption,
-      NotificationType.Adopted,
+    expect(openNotifications(cat.id).map((n) => n.type)).toEqual([NotificationType.Adopted]);
+  });
+
+  test("an Adopted notification stays open until pickup even after its sign is posted", async () => {
+    const cat = seedCat();
+    await changeAndPostSign(cat.id, CatStatus.Adopted);
+
+    expect(openNotifications(cat.id).map((n) => n.type)).toEqual([NotificationType.Adopted]);
+  });
+
+  test("pending adoption for a cat with no kennel has no sign to post, so it's created closed", async () => {
+    const cat = seedCat({ kennelId: null });
+
+    await changeCatStatus(db.tx, {
+      catId: cat.id,
+      targetStatus: CatStatus.PendingAdoption,
+      actorId: ADMIN,
+    });
+
+    expect(db.where("notification", { catId: cat.id })).toEqual([
+      expect.objectContaining({
+        type: NotificationType.PendingAdoption,
+        resolved: true,
+        resolvedById: ADMIN,
+      }),
     ]);
   });
 
@@ -299,7 +321,7 @@ describe("changeCatStatus — fallthrough to available", () => {
     ).toHaveLength(1);
   });
 
-  test("falling through from adopted resolves both the Pending and Adopted notifications", async () => {
+  test("falling through from adopted with no sign up closes every status notification, Back Available included", async () => {
     const cat = seedCat();
     await changeCatStatus(db.tx, {
       catId: cat.id,
@@ -320,7 +342,11 @@ describe("changeCatStatus — fallthrough to available", () => {
 
     const resolved = db.where("notification", { catId: cat.id, resolved: true });
     expect(resolved.map((n) => n.type).sort()).toEqual(
-      [NotificationType.Adopted, NotificationType.PendingAdoption].sort(),
+      [
+        NotificationType.Adopted,
+        NotificationType.BackAvailable,
+        NotificationType.PendingAdoption,
+      ].sort(),
     );
     expect(resolved.every((n) => n.resolvedById === ADMIN)).toBe(true);
   });
@@ -452,7 +478,12 @@ describe("confirmPickup", () => {
       pickedUpById: VOLUNTEER,
     });
     expect(cat.pickedUpAt).toBeInstanceOf(Date);
-    expect(openNotifications(cat.id).map((n) => n.type)).toEqual([NotificationType.PickedUp]);
+    // Nothing left to do on the PickedUp card (the kennel reset covers the
+    // sign), so it's created closed.
+    expect(openNotifications(cat.id)).toEqual([]);
+    expect(db.where("notification", { catId: cat.id, type: NotificationType.PickedUp })).toEqual([
+      expect.objectContaining({ resolved: true, resolvedById: VOLUNTEER }),
+    ]);
     expect(move.state).toBe(TaskState.Cancelled);
     expect(signTasks(cat.id).every((t) => t.state !== TaskState.Open)).toBe(true);
     expect(kennel.state).toBe(KennelState.NeedsReset);
@@ -561,7 +592,11 @@ describe("returnCatToRcc", () => {
     await returnCatToRcc(db.tx, { catId: cat.id, reason: "for observation", actorId: ADMIN });
 
     expect(cat).toMatchObject({ active: false, inactiveReason: "for observation", kennelId: null });
-    expect(openNotifications(cat.id).map((n) => n.type)).toEqual([NotificationType.ReturnedToRcc]);
+    // No sign was up, so the Returned to RCC card has nothing to do: created closed.
+    expect(openNotifications(cat.id)).toEqual([]);
+    expect(
+      db.where("notification", { catId: cat.id, type: NotificationType.ReturnedToRcc }),
+    ).toEqual([expect.objectContaining({ resolved: true })]);
     expect(kennel.state).toBe(KennelState.NeedsReset);
     expect(activity("Cat", cat.id).at(-1)?.description).toBe("Returned to RCC: for observation");
   });
@@ -573,6 +608,7 @@ describe("returnCatToRcc", () => {
     await returnCatToRcc(db.tx, { catId: cat.id, actorId: ADMIN });
 
     const returned = db.where("notification", { type: NotificationType.ReturnedToRcc })[0]!;
+    expect(returned.resolved).toBe(false);
     expect(
       db.where("signTask", {
         catId: cat.id,
@@ -621,9 +657,11 @@ describe("createCatWithArrivalNotification", () => {
     const cat = await createCatWithArrivalNotification(db.tx, input, { actorId: ADMIN });
 
     expect(openNotifications(cat.id).map((n) => n.type)).toEqual([
-      NotificationType.NewArrival,
       NotificationType.DewormerDue,
       NotificationType.ProbioticNeeded,
+    ]);
+    expect(db.where("notification", { catId: cat.id, type: NotificationType.NewArrival })).toEqual([
+      expect.objectContaining({ resolved: true, resolvedById: ADMIN }),
     ]);
   });
 
@@ -635,19 +673,46 @@ describe("createCatWithArrivalNotification", () => {
       needsProbiotic: false,
     });
 
-    expect(openNotifications(cat.id).map((n) => n.type)).toEqual([NotificationType.NewArrival]);
+    // New Arrival has nothing to do, so it's created closed.
+    expect(openNotifications(cat.id)).toEqual([]);
+    expect(db.where("notification", { catId: cat.id }).map((n) => n.type)).toEqual([
+      NotificationType.NewArrival,
+    ]);
   });
 });
 
 describe("completeSignTask / uncompleteSignTask", () => {
-  test("completing a post-sign task records who and when but leaves its notification open", async () => {
+  test("posting the pending sign records who and when and closes the Pending notification", async () => {
     const cat = seedCat();
     const task = await changeAndPostSign(cat.id, CatStatus.PendingAdoption);
 
     const done = db.get("signTask", task.id);
     expect(done).toMatchObject({ state: TaskState.Done, completedById: VOLUNTEER });
     expect(done.completedAt).toBeInstanceOf(Date);
-    expect(db.get("notification", done.notificationId as number).resolved).toBe(false);
+    expect(db.get("notification", done.notificationId as number)).toMatchObject({
+      resolved: true,
+      resolvedById: VOLUNTEER,
+    });
+  });
+
+  test("posting the adopted sign leaves the Adopted notification open for the pickup", async () => {
+    const cat = seedCat();
+    const task = await changeAndPostSign(cat.id, CatStatus.Adopted);
+
+    expect(
+      db.get("notification", db.get("signTask", task.id).notificationId as number).resolved,
+    ).toBe(false);
+  });
+
+  test("undoing the pending sign reopens the Pending notification", async () => {
+    const cat = seedCat();
+    const task = await changeAndPostSign(cat.id, CatStatus.PendingAdoption);
+
+    await uncompleteSignTask(db.tx, { signTaskId: task.id, actorId: VOLUNTEER });
+
+    expect(
+      db.get("notification", db.get("signTask", task.id).notificationId as number),
+    ).toMatchObject({ resolved: false, resolvedAt: null, resolvedById: null });
   });
 
   test("completing a remove-sign task resolves its Back Available notification", async () => {

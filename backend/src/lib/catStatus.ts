@@ -106,16 +106,26 @@ function removeActionFor(
     : SignAction.RemoveAdopted;
 }
 
+// A notification with nothing left to do (no task, or its last task just got
+// done) is closed straight away rather than sitting in the Open list.
+function resolveNotification(tx: Tx, notificationId: number, actorId: string | null) {
+  return tx.notification.update({
+    where: { id: notificationId },
+    data: { resolved: true, resolvedAt: new Date(), resolvedById: actorId },
+  });
+}
+
 // Creates a remove-sign SignTask attached to `notificationId` for whichever sign
 // is actually up (see currentlyPostedSign), if any — shared by the Available
-// fallthrough and Returned to RCC, which use identical logic.
+// fallthrough and Returned to RCC, which use identical logic. Returns whether
+// a task was created.
 async function maybeCreateRemoveSignTask(
   tx: Tx,
   args: { catId: number; kennelId: number | null; notificationId: number },
-): Promise<void> {
-  if (args.kennelId === null) return;
+): Promise<boolean> {
+  if (args.kennelId === null) return false;
   const posted = await currentlyPostedSign(tx, args.catId);
-  if (!posted) return;
+  if (!posted) return false;
 
   await tx.signTask.create({
     data: {
@@ -126,6 +136,7 @@ async function maybeCreateRemoveSignTask(
       state: TaskState.Open,
     },
   });
+  return true;
 }
 
 /**
@@ -163,16 +174,10 @@ export async function changeCatStatus(
   await cancelOpenSignTasks(tx, args.catId);
   const kennelId = await effectiveKennelId(tx, cat);
 
-  // PendingAdoption -> Adopted is forward progress within the same adoption
-  // attempt, not a new one — per FR-85, both notifications stay open together
-  // until pickup resolves them jointly (see confirmPickup). Every other
-  // transition here (entering Pending/Adopted fresh from Available, or falling
-  // through to Available) closes out whatever was still open for this cat.
-  const isPendingToAdoptedForwardStep =
-    cat.status === CatStatus.PendingAdoption && args.targetStatus === CatStatus.Adopted;
-  if (!isPendingToAdoptedForwardStep) {
-    await resolveDrivingNotification(tx, args.catId, args.actorId);
-  }
+  // Every transition here supersedes whatever status notification was still
+  // open for this cat — including PendingAdoption -> Adopted, whose pending
+  // sign task (if still open) was just cancelled, leaving that card nothing to do.
+  await resolveDrivingNotification(tx, args.catId, args.actorId);
 
   if (args.targetStatus === CatStatus.PendingAdoption || args.targetStatus === CatStatus.Adopted) {
     const notificationType =
@@ -197,6 +202,10 @@ export async function changeCatStatus(
           state: TaskState.Open,
         },
       });
+    } else if (args.targetStatus === CatStatus.PendingAdoption) {
+      // No kennel, no sign to post: nothing to do. (Adopted keeps pickup as its
+      // remaining task, so it stays open.)
+      await resolveNotification(tx, notification.id, args.actorId);
     }
 
     await logCatActivity(
@@ -215,11 +224,12 @@ export async function changeCatStatus(
   const notification = await tx.notification.create({
     data: { type: NotificationType.BackAvailable, catId: args.catId },
   });
-  await maybeCreateRemoveSignTask(tx, {
+  const hasSignTask = await maybeCreateRemoveSignTask(tx, {
     catId: args.catId,
     kennelId,
     notificationId: notification.id,
   });
+  if (!hasSignTask) await resolveNotification(tx, notification.id, args.actorId);
 
   await logCatActivity(
     tx,
@@ -251,10 +261,8 @@ export async function confirmPickup(tx: Tx, args: { catId: number; actorId: stri
 
   await cancelOpenSignTasks(tx, args.catId);
 
-  // Closes the PendingAdoption/Adopted notification(s) — FR-85's 3-condition
-  // rule (picked up + kennel reset/sign removal + no open sign task) is
-  // satisfied right here — along with every other open item about this cat
-  // (New Arrival, dewormer, probiotic, move requests).
+  // Closes the Adopted notification (pickup was its last task) along with
+  // every other open item about this cat (dewormer, probiotic, move requests).
   await closeOpenCatNotifications(tx, args.catId, args.actorId);
 
   const pickedUp = await tx.notification.create({
@@ -284,6 +292,7 @@ export async function confirmPickup(tx: Tx, args: { catId: number; actorId: stri
     kennelNowEmpty = result.catsLeftInKennel === 0;
   }
 
+  let hasSignTask = false;
   if (kennelId !== null) {
     if (kennelNowEmpty) {
       await markKennelNeedsReset(tx, kennelId, args.actorId);
@@ -297,8 +306,11 @@ export async function confirmPickup(tx: Tx, args: { catId: number; actorId: stri
           state: TaskState.Open,
         },
       });
+      hasSignTask = true;
     }
   }
+  // No sign to take down: the PickedUp card is informational only.
+  if (!hasSignTask) await resolveNotification(tx, pickedUp.id, args.actorId);
 
   return tx.cat.update({
     where: { id: args.catId },
@@ -329,11 +341,12 @@ export async function returnCatToRcc(
   const notification = await tx.notification.create({
     data: { type: NotificationType.ReturnedToRcc, catId: args.catId },
   });
-  await maybeCreateRemoveSignTask(tx, {
+  const hasSignTask = await maybeCreateRemoveSignTask(tx, {
     catId: args.catId,
     kennelId: cat.kennelId,
     notificationId: notification.id,
   });
+  if (!hasSignTask) await resolveNotification(tx, notification.id, args.actorId);
 
   if (cat.kennelId !== null) {
     await markKennelNeedsReset(tx, cat.kennelId, args.actorId);
@@ -360,10 +373,27 @@ export async function createCatWithArrivalNotification(
   args?: { actorId?: string },
 ) {
   const cat = await tx.cat.create({ data });
-  await tx.notification.create({ data: { type: NotificationType.NewArrival, catId: cat.id } });
+  // Nothing to do on a New Arrival, so it's created already closed.
+  await tx.notification.create({
+    data: {
+      type: NotificationType.NewArrival,
+      catId: cat.id,
+      resolved: true,
+      resolvedAt: new Date(),
+      resolvedById: args?.actorId ?? null,
+    },
+  });
   await syncDewormerNotification(tx, { catId: cat.id, actorId: args?.actorId });
   await syncProbioticNotification(tx, { catId: cat.id, actorId: args?.actorId });
   return cat;
+}
+
+function resolvesItsNotification(action: SignAction): boolean {
+  return (
+    action === SignAction.RemovePending ||
+    action === SignAction.RemoveAdopted ||
+    action === SignAction.PostPending
+  );
 }
 
 /** Completes an open SignTask, from the Notifications page. */
@@ -382,11 +412,11 @@ export async function completeSignTask(tx: Tx, args: { signTaskId: number; actor
     },
   });
 
-  // A RemovePending/RemoveAdopted task completing is exactly what "the sign has
-  // come down" means for a BackAvailable (or ReturnedToRcc) notification (FR-88's
-  // one remaining resolution condition) — flip it here since this is the only
-  // place that happens, rather than re-deriving it at read time.
-  if (updated.action === SignAction.RemovePending || updated.action === SignAction.RemoveAdopted) {
+  // The task was the card's last thing to do: a remove-sign task closes its
+  // BackAvailable/ReturnedToRcc/PickedUp card, and posting the pending sign
+  // closes the PendingAdoption card. (PostAdopted doesn't — the Adopted card
+  // still has the pickup to do.)
+  if (resolvesItsNotification(updated.action)) {
     await tx.notification.update({
       where: { id: updated.notificationId },
       data: { resolved: true, resolvedAt: new Date(), resolvedById: args.actorId },
@@ -438,7 +468,7 @@ export async function uncompleteSignTask(tx: Tx, args: { signTaskId: number; act
   });
 
   // Mirror image of completeSignTask's resolution side effect.
-  if (updated.action === SignAction.RemovePending || updated.action === SignAction.RemoveAdopted) {
+  if (resolvesItsNotification(updated.action)) {
     await tx.notification.update({
       where: { id: updated.notificationId },
       data: { resolved: false, resolvedAt: null, resolvedById: null },

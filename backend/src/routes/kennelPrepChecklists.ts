@@ -4,6 +4,7 @@ import { prisma } from "../lib/prisma.ts";
 import {
   completeChecklistAction,
   InvalidChecklistActionError,
+  uncompleteChecklistAction,
 } from "../lib/kennelPrepChecklists.ts";
 
 const checklistActionInclude = {
@@ -15,34 +16,38 @@ const checklistActionInclude = {
 const router = Router();
 
 // Checklist creation happens via POST /api/notifications (an ad-hoc Manual
-// notification can carry a task list) — this router only completes tasks.
-router.patch("/actions/:id/complete", requireAuth, async (req, res: Response) => {
-  const id = Number(req.params.id);
-  const actorId = (req as AuthedRequest).session.user.id;
+// notification can carry a task list) — this router only completes (and
+// undoes) tasks.
+for (const [path, run] of [
+  ["complete", completeChecklistAction],
+  ["uncomplete", uncompleteChecklistAction],
+] as const) {
+  router.patch(`/actions/:id/${path}`, requireAuth, async (req, res: Response) => {
+    const id = Number(req.params.id);
+    const actorId = (req as AuthedRequest).session.user.id;
 
-  const existing = await prisma.checklistAction.findUnique({ where: { id } });
-  if (!existing) {
-    res.status(404).json({ error: "Checklist action not found" });
-    return;
-  }
-
-  try {
-    await prisma.$transaction((tx) =>
-      completeChecklistAction(tx, { checklistActionId: id, actorId }),
-    );
-  } catch (err) {
-    if (err instanceof InvalidChecklistActionError) {
-      res.status(409).json({ error: err.message });
+    const existing = await prisma.checklistAction.findUnique({ where: { id } });
+    if (!existing) {
+      res.status(404).json({ error: "Checklist action not found" });
       return;
     }
-    throw err;
-  }
 
-  const action = await prisma.checklistAction.findUniqueOrThrow({
-    where: { id },
-    include: checklistActionInclude,
+    try {
+      await prisma.$transaction((tx) => run(tx, { checklistActionId: id, actorId }));
+    } catch (err) {
+      if (err instanceof InvalidChecklistActionError) {
+        res.status(409).json({ error: err.message });
+        return;
+      }
+      throw err;
+    }
+
+    const action = await prisma.checklistAction.findUniqueOrThrow({
+      where: { id },
+      include: checklistActionInclude,
+    });
+    res.json({ action });
   });
-  res.json({ action });
-});
+}
 
 export default router;

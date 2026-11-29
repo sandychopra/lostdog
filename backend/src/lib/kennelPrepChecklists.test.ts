@@ -7,6 +7,7 @@ import {
   completeChecklistAction,
   createChecklistTasks,
   InvalidChecklistActionError,
+  uncompleteChecklistAction,
 } from "./kennelPrepChecklists.ts";
 import { markKennelNeedsReset } from "./kennelResets.ts";
 
@@ -216,5 +217,68 @@ describe("completeChecklistAction side effects", () => {
     await expect(complete(actions[1]!)).rejects.toBeInstanceOf(InvalidChecklistActionError);
     expect(pepsi.kennelId).toBeNull();
     expect(kennel5.state).toBe(KennelState.Ready);
+  });
+});
+
+const undo = (action: Row) =>
+  uncompleteChecklistAction(db.tx, { checklistActionId: action.id, actorId: VOLUNTEER });
+
+describe("uncompleteChecklistAction", () => {
+  test("undoing the last step reopens it and the checklist's notification", async () => {
+    const { notification, actions } = await postScopeExample();
+    for (const action of actions) await complete(action);
+    expect(notification.resolved).toBe(true);
+
+    await undo(actions[2]!);
+
+    expect(db.get("checklistAction", actions[2]!.id)).toMatchObject({
+      completed: false,
+      completedById: null,
+      completedAt: null,
+    });
+    expect(notification).toMatchObject({ resolved: false, resolvedAt: null, resolvedById: null });
+    expect(kennel6.state).toBe(KennelState.NeedsReset);
+  });
+
+  test("rejects undoing a step when a later step is already done", async () => {
+    const checklist = await createChecklistTasks(db.tx, {
+      createdById: ADMIN,
+      actions: [
+        { actionType: ChecklistActionType.FreeText, description: "Sweep" },
+        { actionType: ChecklistActionType.FreeText, description: "Mop" },
+      ],
+    });
+    const [sweep, mop] = checklist.actions as Row[];
+    await complete(sweep!);
+    await complete(mop!);
+
+    await expect(undo(sweep!)).rejects.toThrow(InvalidChecklistActionError);
+    await undo(mop!);
+    await undo(sweep!);
+    expect(db.get("checklistAction", sweep!.id).completed).toBe(false);
+  });
+
+  test("rejects undoing a move step", async () => {
+    const { actions } = await postScopeExample();
+    await complete(actions[0]!);
+    await complete(actions[1]!);
+
+    await expect(undo(actions[1]!)).rejects.toThrow("move can't be undone");
+    expect(pepsi.kennelId).toBe(kennel5.id);
+  });
+
+  test("rejects undoing a reset step once the kennel is no longer Ready", async () => {
+    const { actions } = await postScopeExample();
+    await complete(actions[0]!);
+    kennel5.state = KennelState.Occupied;
+
+    await expect(undo(actions[0]!)).rejects.toThrow("no longer Ready");
+    expect(db.get("checklistAction", actions[0]!.id).completed).toBe(true);
+  });
+
+  test("rejects undoing a step that isn't done", async () => {
+    const { actions } = await postScopeExample();
+
+    await expect(undo(actions[0]!)).rejects.toThrow("is not completed");
   });
 });

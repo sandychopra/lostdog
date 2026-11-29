@@ -96,6 +96,7 @@ const DEFAULTS: Record<string, Record<string, unknown>> = {
 
 const RELATIONS: Record<string, Record<string, Relation>> = {
   kennelPrepChecklist: { actions: { table: "checklistAction", foreignKey: "checklistId" } },
+  notification: { signTasks: { table: "signTask", foreignKey: "notificationId" } },
 };
 
 export function createFakeDb(options: FakeDbOptions = {}) {
