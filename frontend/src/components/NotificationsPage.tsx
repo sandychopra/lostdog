@@ -64,6 +64,12 @@ interface NotificationCat {
   collarColor: string | null;
   active: boolean;
   kennel: { id: number; number: number } | null;
+  group: {
+    id: number;
+    bonded: boolean;
+    kennel: { id: number; number: number } | null;
+    cats: { id: number; name: string }[];
+  } | null;
 }
 
 interface ProbioticDose {
@@ -175,7 +181,7 @@ function groupOrCatLabel(entry: {
   cat: { name: string } | null;
   group: { cats: { name: string }[] } | null;
 }): string {
-  return entry.cat?.name ?? entry.group!.cats.map((c) => c.name).join("/");
+  return entry.cat?.name ?? `${entry.group!.cats.map((c) => c.name).join(" / ")} (kennel mates)`;
 }
 
 // Today as YYYY-MM-DD in the viewer's time zone. dewormerDueDate is a date-only
@@ -561,7 +567,12 @@ function needsAttention(notification: Notification): boolean {
 }
 
 function kennelNumberOf(notification: Notification): number | null {
-  return notification.cat?.kennel?.number ?? notification.kennel?.number ?? null;
+  return (
+    notification.cat?.kennel?.number ??
+    notification.cat?.group?.kennel?.number ??
+    notification.kennel?.number ??
+    null
+  );
 }
 
 type Kind = "action" | "medical" | "info" | "done";
@@ -622,7 +633,7 @@ function sortValue(notification: Notification, column: SortColumn): string | num
     case "cat":
       return notification.cat?.name ?? "";
     case "kennel":
-      return notification.cat?.kennel?.number ?? notification.kennel?.number ?? -1;
+      return kennelNumberOf(notification) ?? -1;
     case "created":
       return new Date(notification.createdAt).getTime();
     case "status":
@@ -1161,6 +1172,18 @@ export default function NotificationsPage() {
                   <span className="min-w-0 break-words">{headline}</span>
                 )}
               </h2>
+            )}
+            {notification.cat?.group && notification.type !== NotificationType.Manual && (
+              <p className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                {notification.cat.group.bonded && <Badge variant="secondary">Bonded pair</Badge>}
+                <span>
+                  Kennel mates:{" "}
+                  {notification.cat.group.cats
+                    .filter((c) => c.id !== notification.cat!.id)
+                    .map((c) => c.name)
+                    .join(", ") || "—"}
+                </span>
+              </p>
             )}
             <p className="text-xs text-muted-foreground">
               Posted {new Date(notification.createdAt).toLocaleString()}
