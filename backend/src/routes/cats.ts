@@ -18,7 +18,8 @@ import {
   InvalidPickupError,
   returnCatToRcc,
 } from "../lib/catStatus.ts";
-import { isKennelOccupied, markKennelNeedsReset, markKennelOccupied } from "../lib/kennelResets.ts";
+import { markKennelNeedsReset, markKennelOccupied } from "../lib/kennelResets.ts";
+import { KennelOccupiedError, placeCatInKennel } from "../lib/groups.ts";
 import { describeChanges, logActivity } from "../lib/activityLog.ts";
 import {
   syncDewormerNotification,
@@ -157,43 +158,52 @@ router.get("/:id/history", requireAuth, async (req, res: Response) => {
   res.json({ history: reports });
 });
 
+const kennelOccupied = {
+  error: "That kennel is already occupied",
+  code: "KENNEL_OCCUPIED",
+} as const;
+
 router.post("/", requireAuth, requireAdmin, async (req, res: Response) => {
   const data = validate(createCatSchema, req.body, res);
   if (!data) return;
+  const { kennelId, shareKennel, bonded, ...fields } = data;
 
-  if (data.kennelId !== undefined) {
+  if (kennelId !== undefined) {
     const kennel = await prisma.kennel.findUnique({
-      where: { id: data.kennelId, deletedAt: null },
+      where: { id: kennelId, deletedAt: null },
     });
     if (!kennel) {
       res.status(404).json({ error: "Kennel not found" });
-      return;
-    }
-
-    if (await isKennelOccupied(prisma, data.kennelId)) {
-      res.status(409).json({ error: "That kennel is already occupied" });
       return;
     }
   }
 
   const actorId = (req as AuthedRequest).session.user.id;
 
-  const cat = await prisma.$transaction(async (tx) => {
-    const created = await createCatWithArrivalNotification(tx, data, { actorId });
-    await logActivity(tx, {
-      entityType: ActivityEntityType.Cat,
-      entityId: created.id,
-      action: ActivityAction.Create,
-      actorId,
-      description: `Cat "${created.name}" created`,
+  try {
+    const cat = await prisma.$transaction(async (tx) => {
+      const created = await createCatWithArrivalNotification(tx, fields, { actorId });
+      await logActivity(tx, {
+        entityType: ActivityEntityType.Cat,
+        entityId: created.id,
+        action: ActivityAction.Create,
+        actorId,
+        description: `Cat "${created.name}" created`,
+      });
+      if (kennelId !== undefined) {
+        await placeCatInKennel(tx, { catId: created.id, kennelId, actorId, shareKennel, bonded });
+        await markKennelOccupied(tx, kennelId, actorId);
+      }
+      return tx.cat.findUniqueOrThrow({ where: { id: created.id }, include: catInclude });
     });
-    if (data.kennelId !== undefined) {
-      await markKennelOccupied(tx, data.kennelId, actorId);
+    res.status(201).json({ cat });
+  } catch (err) {
+    if (err instanceof KennelOccupiedError) {
+      res.status(409).json(kennelOccupied);
+      return;
     }
-    return tx.cat.findUniqueOrThrow({ where: { id: created.id }, include: catInclude });
-  });
-
-  res.status(201).json({ cat });
+    throw err;
+  }
 });
 
 router.put("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
@@ -224,37 +234,51 @@ router.put("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
 
   const data = validate(updateCatSchema, req.body, res);
   if (!data) return;
+  const { kennelId, shareKennel, bonded, ...fields } = data;
 
-  const kennelChanged = data.kennelId !== existing.kennelId;
+  const kennelChanged = kennelId !== existing.kennelId;
 
   if (kennelChanged) {
     const kennel = await prisma.kennel.findUnique({
-      where: { id: data.kennelId, deletedAt: null },
+      where: { id: kennelId, deletedAt: null },
     });
     if (!kennel) {
       res.status(404).json({ error: "Kennel not found" });
       return;
     }
-
-    if (await isKennelOccupied(prisma, data.kennelId)) {
-      res.status(409).json({ error: "That kennel is already occupied" });
-      return;
-    }
   }
 
-  const cat = await prisma.$transaction(async (tx) => {
-    const updated = await tx.cat.update({ where: { id }, data, include: catInclude });
-    await logCatEdit(tx, existing, updated, actorId);
-    await markKennelOccupied(tx, data.kennelId, actorId);
-    if (kennelChanged && existing.kennelId !== null) {
-      await markKennelNeedsReset(tx, existing.kennelId, actorId);
+  try {
+    const cat = await prisma.$transaction(async (tx) => {
+      await tx.cat.update({ where: { id }, data: fields });
+      if (kennelChanged) {
+        await placeCatInKennel(tx, { catId: id, kennelId, actorId, shareKennel, bonded });
+      }
+      const updated = await tx.cat.findUniqueOrThrow({ where: { id }, include: catInclude });
+      // Joining kennel mates leaves kennelId null (the group holds the kennel);
+      // placeCatInKennel logs that join itself.
+      await logCatEdit(
+        tx,
+        existing,
+        updated.groupId === null ? updated : { ...updated, kennelId },
+        actorId,
+      );
+      await markKennelOccupied(tx, kennelId, actorId);
+      if (kennelChanged && existing.kennelId !== null) {
+        await markKennelNeedsReset(tx, existing.kennelId, actorId);
+      }
+      await syncDewormerNotification(tx, { catId: id, actorId, previous: existing });
+      await syncProbioticNotification(tx, { catId: id, actorId, previous: existing });
+      return updated;
+    });
+    res.json({ cat });
+  } catch (err) {
+    if (err instanceof KennelOccupiedError) {
+      res.status(409).json(kennelOccupied);
+      return;
     }
-    await syncDewormerNotification(tx, { catId: id, actorId, previous: existing });
-    await syncProbioticNotification(tx, { catId: id, actorId, previous: existing });
-    return updated;
-  });
-
-  res.json({ cat });
+    throw err;
+  }
 });
 
 router.delete("/:id", requireAuth, requireAdmin, async (req, res: Response) => {

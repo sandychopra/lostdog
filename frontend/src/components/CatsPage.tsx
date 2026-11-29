@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plus, Search, Users2 } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { api } from "../lib/api";
 import { authClient } from "../lib/auth-client";
 import { Role } from "shared/constants/role.ts";
@@ -23,7 +23,6 @@ import {
 } from "./ui/alert-dialog";
 import ErrorAlert from "./ErrorAlert";
 import CatForm from "./CatForm";
-import CreateGroupForm from "./CreateGroupForm";
 import EditGroupForm from "./EditGroupForm";
 import SiblingsForm from "./SiblingsForm";
 import CatStatusForm from "./CatStatusForm";
@@ -43,7 +42,6 @@ import AppLayout from "./AppLayout";
 type DialogState =
   | { mode: "create" }
   | { mode: "edit"; cat: Cat }
-  | { mode: "group"; cat?: Cat }
   | { mode: "edit-group"; cat: Cat }
   | { mode: "siblings"; cat: Cat }
   | { mode: "status"; cat: Cat }
@@ -102,10 +100,6 @@ export default function CatsPage() {
         <h1 className="text-3xl font-bold">Cats</h1>
         {isAdmin && (
           <div className="flex gap-2">
-            <Button variant="secondary" onClick={() => setDialog({ mode: "group" })}>
-              <Users2 className="mr-1 h-4 w-4" />
-              New Kennel Mates
-            </Button>
             <Button onClick={() => setDialog({ mode: "create" })}>
               <Plus className="mr-1 h-4 w-4" />
               New Cat
@@ -191,7 +185,6 @@ export default function CatsPage() {
         onDelete={(cat) => setDeletingCat(cat)}
         onRemoveFromGroup={(cat) => setRemovingFromGroup(cat)}
         onEditGroup={(cat) => setDialog({ mode: "edit-group", cat })}
-        onAddKennelMates={(cat) => setDialog({ mode: "group", cat })}
         onManageSiblings={(cat) => setDialog({ mode: "siblings", cat })}
         onChangeStatus={(cat) => setDialog({ mode: "status", cat })}
         onReturnToRcc={(cat) => setDialog({ mode: "returned-to-rcc", cat })}
@@ -209,25 +202,18 @@ export default function CatsPage() {
                 <DialogTitle>
                   {dialog?.mode === "edit"
                     ? "Edit Cat"
-                    : dialog?.mode === "group"
-                      ? "Add Kennel Mates"
-                      : dialog?.mode === "edit-group"
-                        ? `Edit Kennel Mates${dialog.cat.group?.kennel ? ` · Kennel ${dialog.cat.group.kennel.number}` : ""}`
-                        : dialog?.mode === "siblings"
-                          ? `Siblings — ${dialog.cat.name}`
-                          : dialog?.mode === "status"
-                            ? `Change Status — ${dialog.cat.name}`
-                            : dialog?.mode === "returned-to-rcc"
-                              ? `Return to RCC — ${dialog.cat.name}`
-                              : "Create Cat"}
+                    : dialog?.mode === "edit-group"
+                      ? `Edit Kennel Mates${dialog.cat.group?.kennel ? ` · Kennel ${dialog.cat.group.kennel.number}` : ""}`
+                      : dialog?.mode === "siblings"
+                        ? `Siblings — ${dialog.cat.name}`
+                        : dialog?.mode === "status"
+                          ? `Change Status — ${dialog.cat.name}`
+                          : dialog?.mode === "returned-to-rcc"
+                            ? `Return to RCC — ${dialog.cat.name}`
+                            : "Create Cat"}
                 </DialogTitle>
               </DialogHeader>
-              {dialog?.mode === "group" ? (
-                <CreateGroupForm
-                  initialCatIds={dialog.cat ? [dialog.cat.id] : undefined}
-                  onSuccess={close}
-                />
-              ) : dialog?.mode === "edit-group" ? (
+              {dialog?.mode === "edit-group" ? (
                 <EditGroupForm groupId={dialog.cat.groupId!} />
               ) : dialog?.mode === "siblings" ? (
                 <SiblingsForm catId={dialog.cat.id} />

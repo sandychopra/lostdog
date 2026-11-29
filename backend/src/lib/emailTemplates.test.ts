@@ -30,7 +30,7 @@ function notification(overrides: Partial<NotificationForEmail>): NotificationFor
     emailAttempts: 0,
     emailLastError: null,
     createdAt: new Date(),
-    cat: { id: 1, name: "Pepsi", pickupAt: null, kennel: { id: 3, number: 3 } },
+    cat: { id: 1, name: "Pepsi", pickupAt: null, kennel: { id: 3, number: 3 }, group: null },
     kennel: null,
     createdBy: null,
     checklist: null,
@@ -44,7 +44,7 @@ describe("renderNotificationEmail", () => {
     const { subject, text } = renderNotificationEmail(
       notification({
         type: "PickedUp",
-        cat: { id: 1, name: "Pepsi", pickupAt: null, kennel: null },
+        cat: { id: 1, name: "Pepsi", pickupAt: null, kennel: null, group: null },
       }),
     );
     expect(subject).toBe("Pepsi has been picked up");
@@ -57,12 +57,27 @@ describe("renderNotificationEmail", () => {
     expect(text).toContain("Kennel: 3");
   });
 
+  test("new arrival into kennel mates names the group's kennel", () => {
+    const { text } = renderNotificationEmail(
+      notification({
+        cat: {
+          id: 1,
+          name: "Pepsi",
+          pickupAt: null,
+          kennel: null,
+          group: { kennel: { id: 5, number: 5 } },
+        },
+      }),
+    );
+    expect(text).toContain("Kennel: 5");
+  });
+
   test("pending adoption includes the scheduled pickup when set", () => {
     const pickupAt = new Date("2026-10-20T15:00:00Z");
     const { subject, text } = renderNotificationEmail(
       notification({
         type: "PendingAdoption",
-        cat: { id: 1, name: "Pepsi", pickupAt, kennel: { id: 3, number: 3 } },
+        cat: { id: 1, name: "Pepsi", pickupAt, kennel: { id: 3, number: 3 }, group: null },
       }),
     );
     expect(subject).toBe("Pepsi is pending adoption");
@@ -78,6 +93,7 @@ describe("renderNotificationEmail", () => {
           name: "Pepsi",
           pickupAt: new Date("2026-11-28T20:00:00Z"),
           kennel: { id: 3, number: 3 },
+          group: null,
         },
       }),
     );

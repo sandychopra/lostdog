@@ -49,7 +49,15 @@ const optionalKennelIdField = {
   ),
 };
 
-const catFields = { ...catFieldsBase, ...kennelIdField };
+// Sent with a kennel that already has a cat or kennel mates in it, after the
+// Admin confirmed: the cat joins them as a kennel mate instead of a 409.
+// `bonded` marks the result a bonded pair, only meaningful when it's 2 cats.
+const shareKennelFields = {
+  shareKennel: z.boolean().optional(),
+  bonded: z.boolean().optional(),
+};
+
+const catFields = { ...catFieldsBase, ...kennelIdField, ...shareKennelFields };
 
 // A Due dewormer only means something with a date: the DewormerDue notification
 // appears on that date, so without one there would be nothing to schedule.
@@ -65,7 +73,7 @@ const dewormerDueDateRequired = {
 };
 
 export const createCatSchema = z
-  .object({ ...catFieldsBase, ...optionalKennelIdField })
+  .object({ ...catFieldsBase, ...optionalKennelIdField, ...shareKennelFields })
   .refine(requireDewormerDueDate, dewormerDueDateRequired);
 export type CreateCatInput = z.infer<typeof createCatSchema>;
 

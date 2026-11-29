@@ -4,7 +4,6 @@ import Pagination from "./Pagination";
 import { useClientPagination } from "../lib/usePagination";
 import { Link } from "react-router";
 import {
-  UserPlus,
   Pencil,
   Trash2,
   Users2,
@@ -71,7 +70,6 @@ interface CatActionHandlers {
   onDelete: (cat: Cat) => void;
   onRemoveFromGroup: (cat: Cat) => void;
   onEditGroup: (cat: Cat) => void;
-  onAddKennelMates: (cat: Cat) => void;
   onManageSiblings: (cat: Cat) => void;
   onChangeStatus: (cat: Cat) => void;
   onReturnToRcc: (cat: Cat) => void;
@@ -427,7 +425,6 @@ function CatActions({
   onDelete,
   onRemoveFromGroup,
   onEditGroup,
-  onAddKennelMates,
   onManageSiblings,
   onChangeStatus,
   onReturnToRcc,
@@ -445,15 +442,10 @@ function CatActions({
             <Pencil className="h-4 w-4" />
             Edit
           </DropdownMenuItem>
-          {cat.groupId !== null ? (
+          {cat.groupId !== null && (
             <DropdownMenuItem onClick={() => onEditGroup(cat)}>
               <Users2 className="h-4 w-4" />
               Edit Kennel Mates
-            </DropdownMenuItem>
-          ) : (
-            <DropdownMenuItem onClick={() => onAddKennelMates(cat)}>
-              <UserPlus className="h-4 w-4" />
-              Add Kennel Mates…
             </DropdownMenuItem>
           )}
           <DropdownMenuItem onClick={() => onManageSiblings(cat)}>

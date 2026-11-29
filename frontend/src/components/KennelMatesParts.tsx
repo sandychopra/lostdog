@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import CollarDot from "./CollarDot";
 import { kennelNumberOf, type Cat } from "./CatsTable";
 
-/** One-line explainer shown at the top of the Add/Edit Kennel Mates dialogs. */
+/** One-line explainer shown at the top of the Edit Kennel Mates dialog. */
 export function KennelMatesHelp() {
   return (
     <p className="text-sm text-muted-foreground">
@@ -13,7 +13,7 @@ export function KennelMatesHelp() {
   );
 }
 
-/** A cat as listed in the kennel-mates dialogs: collar ring, name and where it is now. */
+/** A cat as listed in the Edit Kennel Mates dialog: collar ring, name and where it is now. */
 export function KennelMateLabel({ cat, children }: { cat: Cat; children?: ReactNode }) {
   const kennel = kennelNumberOf(cat);
   return (

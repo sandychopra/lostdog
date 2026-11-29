@@ -13,9 +13,10 @@ import { CatSex } from "shared/constants/catSex.ts";
 import { DEWORMER_STATUS_LABELS, DewormerStatus } from "shared/constants/dewormerStatus.ts";
 import { CAT_COLOR_PATTERNS } from "shared/constants/catColorPattern.ts";
 import { COLLAR_COLORS, matchCollarColor } from "shared/constants/collarColor.ts";
+import { KennelState } from "shared/constants/kennelState.ts";
 import { api } from "../lib/api";
 import { toDateTimeInputValue } from "../lib/utils";
-import { Button } from "./ui/button";
+import { Button, buttonVariants } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { NativeSelect, NativeSelectOption } from "./ui/native-select";
@@ -23,6 +24,16 @@ import { Checkbox } from "./ui/checkbox";
 import ErrorAlert from "./ErrorAlert";
 import ErrorMessage from "./ErrorMessage";
 import CollarDot from "./CollarDot";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "./ui/alert-dialog";
 import type { Cat } from "./CatsTable";
 import type { Kennel } from "./KennelsTable";
 
@@ -33,6 +44,33 @@ const NO_COLLAR = "__none__";
 
 function toDateInputValue(value: string | null | undefined): string {
   return value ? value.slice(0, 10) : "";
+}
+
+const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
+const joinNames = (cats: readonly { name: string }[]) => listFormat.format(cats.map((c) => c.name));
+
+/** Who is in a kennel now, leaving out the cat being edited. */
+export function kennelOccupants(kennel: Kennel, excludeCatId?: number) {
+  const group = kennel.groups[0] ?? null;
+  const cats = [
+    ...kennel.cats.filter((c) => c.id !== excludeCatId),
+    ...kennel.groups.flatMap((g) => g.cats),
+  ];
+  return { cats, group };
+}
+
+/** A kennel dropdown option: number, who's there, and any state worth flagging. */
+export function kennelOptionLabel(kennel: Kennel, currentKennelId?: number | null): string {
+  const { cats, group } = kennelOccupants(kennel);
+  const who = cats.length === 0 ? "empty" : `${joinNames(cats)}${group ? " (kennel mates)" : ""}`;
+  const state =
+    kennel.state === KennelState.NeedsReset
+      ? " · needs reset"
+      : kennel.state === KennelState.Planned
+        ? " · planned"
+        : "";
+  const current = kennel.id === currentKennelId ? " (current)" : "";
+  return `${kennel.number} — ${who}${state}${current}`;
 }
 
 interface CatFormProps {
@@ -68,10 +106,6 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
     },
   });
 
-  const availableKennels = (kennels ?? []).filter(
-    (k) => (k.cats.length === 0 && k.groups.length === 0) || k.id === cat?.kennelId,
-  );
-
   // Typed against createCatSchema, whose fields are a superset of the update
   // schemas' (kennelId is optional there), so one form type covers all three.
   const form = useForm({
@@ -101,6 +135,23 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
   const colorPattern = useWatch({ control: form.control, name: "colorPattern" });
   const dewormerStatus = useWatch({ control: form.control, name: "dewormerStatus" });
   const collarColor = useWatch({ control: form.control, name: "collarColor" });
+  const selectedKennelId = Number(useWatch({ control: form.control, name: "kennelId" }) ?? 0);
+  const catName = useWatch({ control: form.control, name: "name" });
+
+  // The picked kennel's current occupants, if it isn't this cat's own kennel:
+  // saving there makes this cat their kennel mate, after a confirmation.
+  const selectedKennel = (kennels ?? []).find((k) => k.id === selectedKennelId);
+  const sharing =
+    selectedKennel && selectedKennel.id !== cat?.kennelId
+      ? kennelOccupants(selectedKennel, cat?.id)
+      : null;
+  const sharedWith = sharing && sharing.cats.length > 0 ? sharing : null;
+
+  type SubmitData = Parameters<Parameters<typeof form.handleSubmit>[0]>[0];
+  const [pendingShare, setPendingShare] = useState<SubmitData | null>(null);
+  const [bonded, setBonded] = useState(false);
+  // Bonded is pairwise: only offered when this cat joins one individual cat.
+  const canBond = !!sharedWith && !sharedWith.group && sharedWith.cats.length === 1;
 
   const collarPicked = isOtherCollar || noCollarChosen || !!collarColor;
 
@@ -136,7 +187,10 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
         (data) => {
           const message = collarError();
           if (message) form.setError("collarColor", { message });
-          else mutation.mutate(data);
+          else if (sharedWith) {
+            setBonded(false);
+            setPendingShare(data);
+          } else mutation.mutate(data);
         },
         () => {
           const message = collarError();
@@ -283,12 +337,23 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
               {...form.register("kennelId")}
             >
               <NativeSelectOption value="">Select a kennel</NativeSelectOption>
-              {availableKennels.map((k) => (
+              {(kennels ?? []).map((k) => (
                 <NativeSelectOption key={k.id} value={k.id}>
-                  {k.number}
+                  {kennelOptionLabel(k, cat?.kennelId)}
                 </NativeSelectOption>
               ))}
             </NativeSelect>
+            {sharedWith && selectedKennel && (
+              <p className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
+                {sharedWith.cats.map((c) => (
+                  <CollarDot key={c.id} color={c.collarColor ?? null} />
+                ))}
+                <span>
+                  {joinNames(sharedWith.cats)} {sharedWith.cats.length === 1 ? "is" : "are"} already
+                  in kennel {selectedKennel.number}. Saving makes this cat their kennel mate.
+                </span>
+              </p>
+            )}
             <ErrorMessage message={form.formState.errors.kennelId?.message} />
           </div>
         )}
@@ -364,6 +429,70 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
           </Button>
         </div>
       </div>
+      <AlertDialog
+        open={pendingShare !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingShare(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Share kennel {selectedKennel?.number}?</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-3">
+                <p>Kennel {selectedKennel?.number} already has:</p>
+                <ul className="space-y-1">
+                  {sharedWith?.cats.map((c) => (
+                    <li key={c.id} className="flex items-center gap-2 font-medium text-foreground">
+                      <CollarDot color={c.collarColor ?? null} />
+                      {c.name}
+                    </li>
+                  ))}
+                </ul>
+                <p>
+                  {catName?.trim() || "This cat"} will become{" "}
+                  {sharedWith ? joinNames(sharedWith.cats) : ""}&rsquo;s kennel mate. Kennel mates
+                  are logged together on shift reports.
+                </p>
+                {sharedWith?.group?.bonded && (
+                  <p className="font-medium text-foreground">
+                    {joinNames(sharedWith.cats)} are a bonded pair. Adding a third cat removes the
+                    bonded label.
+                  </p>
+                )}
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {canBond && (
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id="shareBonded"
+                checked={bonded}
+                onCheckedChange={(checked) => setBonded(checked === true)}
+              />
+              <Label htmlFor="shareBonded">Bonded pair (must always stay together)</Label>
+            </div>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className={buttonVariants()}
+              onClick={() => {
+                if (pendingShare) {
+                  mutation.mutate({
+                    ...pendingShare,
+                    shareKennel: true,
+                    bonded: canBond && bonded,
+                  });
+                }
+                setPendingShare(null);
+              }}
+            >
+              Share kennel
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </form>
   );
 }
