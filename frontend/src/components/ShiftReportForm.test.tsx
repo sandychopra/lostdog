@@ -578,6 +578,8 @@ describe("ShiftReportForm", () => {
     const cards = screen.getAllByTestId("cat-entry-card");
     expect(cards[0]).toHaveTextContent("Pepsi");
     expect(cards[1]).toHaveTextContent("Sprite / Nehi");
+    expect(within(cards[1]!).getByText("Kennel mates")).toBeInTheDocument();
+    expect(within(cards[0]!).queryByText("Kennel mates")).toBeNull();
     expect(within(cards[0]!).getByText("Needs info")).toBeInTheDocument();
   });
 

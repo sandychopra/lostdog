@@ -20,9 +20,14 @@ function CatEntrySummary({ entry }: { entry: CatEntry }) {
 
   return (
     <Card size="sm" className="gap-2 p-4 text-base">
-      <div className="flex items-center gap-2">
+      <div className="space-y-1">
         <span className="font-medium">{title}</span>
-        <Badge variant="secondary">{entry.entryType}</Badge>
+        {entry.entryType === CatEntryType.Group && (
+          <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            Kennel mates
+            {entry.group?.bonded && <Badge variant="secondary">Bonded pair</Badge>}
+          </p>
+        )}
       </div>
       <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
         <dt className="text-muted-foreground">Fecal score</dt>
