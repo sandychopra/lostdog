@@ -35,6 +35,15 @@ const notificationInclude = {
       collarColor: true,
       active: true,
       kennel: { select: { id: true, number: true } },
+      // A cat with kennel mates has no kennel of its own; the group holds it.
+      group: {
+        select: {
+          id: true,
+          bonded: true,
+          kennel: { select: { id: true, number: true } },
+          cats: { select: { id: true, name: true } },
+        },
+      },
     },
   },
   kennel: { select: { id: true, number: true } },

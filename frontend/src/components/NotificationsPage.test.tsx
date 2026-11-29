@@ -382,6 +382,35 @@ describe("NotificationsPage checklist undo", () => {
   });
 });
 
+describe("NotificationsPage kennel mates", () => {
+  beforeEach(() => get.mockClear());
+
+  test("a card about a cat with kennel mates names them and shows the shared kennel", async () => {
+    current = [
+      notification(1, "PendingAdoption", {
+        cat: {
+          ...cat(1, "Pepsi"),
+          kennel: null,
+          group: {
+            id: 9,
+            bonded: true,
+            kennel: { id: 6, number: 6 },
+            cats: [
+              { id: 1, name: "Pepsi" },
+              { id: 2, name: "Sprite" },
+            ],
+          },
+        },
+      }),
+    ];
+    await renderPage();
+    const card = cards()[0]!;
+    expect(within(card).getByText("Kennel mates: Sprite")).toBeInTheDocument();
+    expect(within(card).getByText("Bonded pair")).toBeInTheDocument();
+    expect(within(card).getByText("6")).toBeInTheDocument();
+  });
+});
+
 describe("NotificationsPage pagination", () => {
   const many = Array.from({ length: 12 }, (_, i) =>
     notification(100 + i, "NewArrival", { cat: cat(100 + i, `Cat ${i + 1}`) }),
