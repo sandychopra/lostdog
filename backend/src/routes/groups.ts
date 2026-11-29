@@ -6,7 +6,7 @@ import { validate } from "../lib/validate.ts";
 import { prisma } from "../lib/prisma.ts";
 import { isKennelOccupied, markKennelNeedsReset, markKennelOccupied } from "../lib/kennelResets.ts";
 import { logActivity } from "../lib/activityLog.ts";
-import { removeCatFromGroup } from "../lib/groups.ts";
+import { addCatToGroup, removeCatFromGroup } from "../lib/groups.ts";
 
 const router = Router();
 
@@ -129,23 +129,10 @@ router.post("/:id/cats", requireAuth, requireAdmin, async (req, res: Response) =
     cat.kennelId !== null && cat.kennelId !== group.kennelId ? cat.kennelId : null;
 
   await prisma.$transaction(async (tx) => {
-    await tx.cat.update({ where: { id: data.catId }, data: { groupId: id, kennelId: null } });
+    await addCatToGroup(tx, { catId: data.catId, groupId: id, actorId });
 
     if (kennelToVacate !== null) {
       await markKennelNeedsReset(tx, kennelToVacate, actorId);
-    }
-
-    await logActivity(tx, {
-      entityType: "Cat",
-      entityId: data.catId,
-      action: "Update",
-      actorId,
-      description: `Joined group ${id}`,
-    });
-
-    // Bonded is pairwise-only; adding a third+ cat invalidates it.
-    if (group.bonded) {
-      await tx.group.update({ where: { id }, data: { bonded: false } });
     }
   });
 

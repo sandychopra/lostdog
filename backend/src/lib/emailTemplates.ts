@@ -9,7 +9,16 @@ const catSelect = { select: { id: true, name: true } } as const;
 const kennelSelect = { select: { id: true, number: true } } as const;
 
 export const notificationEmailInclude = {
-  cat: { select: { id: true, name: true, pickupAt: true, kennel: kennelSelect } },
+  cat: {
+    select: {
+      id: true,
+      name: true,
+      pickupAt: true,
+      kennel: kennelSelect,
+      // A cat with kennel mates has no kennel of its own; the group holds it.
+      group: { select: { kennel: kennelSelect } },
+    },
+  },
   kennel: kennelSelect,
   createdBy: { select: { name: true } },
   checklist: {
@@ -124,7 +133,10 @@ function checklistLine(
 
 export function renderNotificationEmail(notification: NotificationForEmail): EmailMessage {
   const catName = notification.cat?.name ?? "A cat";
-  const kennelNumber = notification.cat?.kennel?.number ?? notification.kennel?.number;
+  const kennelNumber =
+    notification.cat?.kennel?.number ??
+    notification.cat?.group?.kennel?.number ??
+    notification.kennel?.number;
   const lines: string[] = [];
   let subject: string;
 

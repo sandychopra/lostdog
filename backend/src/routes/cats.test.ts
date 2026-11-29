@@ -79,3 +79,64 @@ describe("DELETE /api/cats/:id", () => {
     expect(res.body.error).toContain("announcement checklists");
   });
 });
+
+describe("assigning a cat to a kennel that's already occupied", () => {
+  const newCat = {
+    name: "Whiskers",
+    sex: "Female",
+    colorPattern: "Calico",
+    dewormerStatus: "NotNeeded",
+    needsProbiotic: false,
+  };
+
+  test("creating into an occupied kennel without confirming is a 409", async () => {
+    const { kennel, cat: pepsi } = seedCat();
+
+    const res = await server.call("POST", "/", admin, { ...newCat, kennelId: kennel.id });
+
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("KENNEL_OCCUPIED");
+    // (The fake db doesn't roll back the transaction's cat insert; Postgres does.)
+    expect(pepsi.groupId).toBeNull();
+    expect(db.rows("group")).toHaveLength(0);
+  });
+
+  test("creating with shareKennel makes the new cat a kennel mate", async () => {
+    const { kennel, cat: pepsi } = seedCat();
+
+    const res = await server.call("POST", "/", admin, {
+      ...newCat,
+      kennelId: kennel.id,
+      shareKennel: true,
+    });
+
+    expect(res.status).toBe(201);
+    const [group] = db.rows("group");
+    expect(group).toMatchObject({ kennelId: kennel.id, bonded: false });
+    expect(pepsi.groupId).toBe(group!.id);
+    expect(db.get("cat", res.body.cat.id)).toMatchObject({ groupId: group!.id, kennelId: null });
+  });
+
+  test("moving a cat into an occupied kennel with shareKennel resets its old kennel", async () => {
+    const { kennel } = seedCat();
+    const oldKennel = db.insert("kennel", { number: 6, state: "Occupied" });
+    const mover = db.insert("cat", {
+      ...newCat,
+      kennelId: oldKennel.id,
+      groupId: null,
+      active: true,
+      status: "Available",
+    });
+
+    const res = await server.call("PUT", `/${mover.id}`, admin, {
+      ...newCat,
+      kennelId: kennel.id,
+      shareKennel: true,
+    });
+
+    expect(res.status).toBe(200);
+    expect(mover.groupId).not.toBeNull();
+    expect(oldKennel.state).toBe("NeedsReset");
+    expect(db.where("notification", { type: "KennelNeedsReset" })).toHaveLength(1);
+  });
+});
