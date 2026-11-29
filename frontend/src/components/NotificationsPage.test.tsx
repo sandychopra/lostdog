@@ -243,3 +243,38 @@ describe("NotificationsPage adoption notices", () => {
     expect(typeLabels()).toEqual(["Adopted"]);
   });
 });
+
+describe("NotificationsPage pagination", () => {
+  const many = Array.from({ length: 12 }, (_, i) =>
+    notification(100 + i, "NewArrival", { cat: cat(100 + i, `Cat ${i + 1}`) }),
+  );
+
+  beforeEach(() => {
+    localStorage.clear();
+    current = many;
+  });
+
+  test("shows 10 per page, pages with Next, and goes back to page 1 on a filter change", async () => {
+    const user = userEvent.setup();
+    renderWithQuery(<NotificationsPage />);
+    expect(await screen.findByText("Page 1 of 2")).toBeTruthy();
+    expect(cards()).toHaveLength(10);
+
+    await user.click(screen.getByRole("button", { name: /Next/ }));
+    expect(screen.getByText("Page 2 of 2")).toBeTruthy();
+    expect(cards()).toHaveLength(2);
+
+    await user.click(screen.getByRole("radio", { name: "Informational" }));
+    expect(screen.getByText("Page 1 of 2")).toBeTruthy();
+  });
+
+  test("a bigger page size shows everything on one page and is remembered", async () => {
+    const user = userEvent.setup();
+    renderWithQuery(<NotificationsPage />);
+    await screen.findByText("Page 1 of 2");
+    await user.selectOptions(screen.getByLabelText("Notifications per page"), "25");
+    expect(cards()).toHaveLength(12);
+    expect(screen.queryByText(/Page \d of/)).toBeNull();
+    expect(localStorage.getItem("notifications.pageSize")).toBe("25");
+  });
+});
