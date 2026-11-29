@@ -121,6 +121,16 @@ describe("NotificationsPage filters", () => {
     expect(typeLabels()).not.toContain("Back Available");
   });
 
+  test("Informational cards get no 'No action needed' button", async () => {
+    await renderPage();
+    const cardFor = (name: string) =>
+      cards().find((item) => item.querySelector("h2")!.textContent === name)!;
+    expect(within(cardFor("Pepsi")).queryByRole("button", { name: "No action needed" })).toBeNull();
+    expect(
+      within(cardFor("Biscuit")).getByRole("button", { name: "No action needed" }),
+    ).toBeTruthy();
+  });
+
   test("Status: No action needed shows only dismissed cards", async () => {
     const user = userEvent.setup();
     await renderPage();

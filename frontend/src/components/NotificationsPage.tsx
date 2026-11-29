@@ -482,9 +482,17 @@ function statusBadge(notification: Notification): {
   if (notification.type === NotificationType.ProbioticNeeded)
     return { label: "Open", variant: "warning" };
   if (hasOpenAction(notification)) return { label: "Needs action", variant: "warning" };
-  if (getSubActions(notification).length === 0)
-    return { label: "Informational", variant: "secondary" };
+  if (isInformational(notification)) return { label: "Informational", variant: "secondary" };
   return { label: "Open", variant: "warning" };
+}
+
+// Nothing to do at all (an arrival, a plain post): no tasks and not the
+// probiotic notice. These don't get a "No action needed" button.
+function isInformational(notification: Notification): boolean {
+  return (
+    notification.type !== NotificationType.ProbioticNeeded &&
+    getSubActions(notification).length === 0
+  );
 }
 
 // Still has a task someone can tick off (sign, pickup, move, reset, checklist
@@ -997,9 +1005,12 @@ export default function NotificationsPage() {
         </p>
       );
     }
+    const canMarkResolved = notification.type === NotificationType.Manual && isAdmin;
+    const canDismiss = !isInformational(notification);
+    if (!canMarkResolved && !canDismiss) return null;
     return (
       <div className="flex flex-wrap items-center gap-2">
-        {notification.type === NotificationType.Manual && isAdmin && (
+        {canMarkResolved && (
           <Button
             variant="outline"
             size="sm"
@@ -1009,18 +1020,20 @@ export default function NotificationsPage() {
             Mark resolved
           </Button>
         )}
-        <Button
-          variant="ghost"
-          size="sm"
-          className="-ml-3 text-muted-foreground"
-          onClick={() => {
-            dismiss.reset();
-            setDismissNote("");
-            setDismissing({ id: notification.id, headline: notificationHeadline(notification) });
-          }}
-        >
-          No action needed
-        </Button>
+        {canDismiss && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="-ml-3 text-muted-foreground"
+            onClick={() => {
+              dismiss.reset();
+              setDismissNote("");
+              setDismissing({ id: notification.id, headline: notificationHeadline(notification) });
+            }}
+          >
+            No action needed
+          </Button>
+        )}
       </div>
     );
   }
