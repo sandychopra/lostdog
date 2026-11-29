@@ -487,7 +487,7 @@ function statusBadge(notification: Notification): {
 }
 
 // Nothing to do at all (an arrival, a plain post): no tasks and not the
-// probiotic notice. These don't get a "No action needed" button.
+// probiotic notice.
 function isInformational(notification: Notification): boolean {
   return (
     notification.type !== NotificationType.ProbioticNeeded &&
@@ -1006,7 +1006,9 @@ export default function NotificationsPage() {
       );
     }
     const canMarkResolved = notification.type === NotificationType.Manual && isAdmin;
-    const canDismiss = !isInformational(notification);
+    // "No action needed" only where something is still open: informational
+    // cards and ones whose tasks are all done have nothing to dismiss.
+    const canDismiss = needsAttention(notification);
     if (!canMarkResolved && !canDismiss) return null;
     return (
       <div className="flex flex-wrap items-center gap-2">

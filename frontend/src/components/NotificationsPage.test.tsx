@@ -213,6 +213,16 @@ describe("NotificationsPage adoption notices", () => {
     return cards().find((item) => item.querySelector("p")!.textContent === type)!;
   }
 
+  test("'No action needed' shows only while a task is still open", async () => {
+    await renderAdoptionPage();
+    expect(
+      within(cardOf("Adopted")).getByRole("button", { name: "No action needed" }),
+    ).toBeTruthy();
+    expect(
+      within(cardOf("Pending Adoption")).queryByRole("button", { name: "No action needed" }),
+    ).toBeNull();
+  });
+
   test("Confirm pickup appears only on the Adopted notice", async () => {
     await renderAdoptionPage();
     expect(within(cardOf("Adopted")).getByText(/Confirm pickup/)).toBeTruthy();
