@@ -135,3 +135,80 @@ describe("PUT /api/users/:id", () => {
     expect(db.where("session", { userId: "vol" })).toHaveLength(1);
   });
 });
+
+describe("PUT /api/users/:id on a deleted user", () => {
+  test("is refused until the user is restored", async () => {
+    db.where("user", { id: "vol" })[0]!.deletedAt = new Date();
+
+    const res = await server.call("PUT", "/vol", admin, {
+      name: "Renamed",
+      email: "vol@example.org",
+      role: "Volunteer",
+      password: "",
+    });
+
+    expect(res.status).toBe(409);
+    expect(db.where("user", { id: "vol" })[0]?.name).toBe("Volunteer");
+  });
+});
+
+describe("GET /api/users", () => {
+  beforeEach(() => {
+    db.insert("user", {
+      id: "gone",
+      name: "Gone",
+      email: "gone@example.org",
+      role: "Volunteer",
+      deletedAt: new Date(),
+    });
+  });
+
+  test("leaves deleted users out by default", async () => {
+    const res = await server.call("GET", "/", admin);
+
+    expect(res.status).toBe(200);
+    const ids = (res.body.users as { id: string }[]).map((u) => u.id);
+    expect(ids).toEqual(expect.arrayContaining(["admin", "vol"]));
+    expect(ids).not.toContain("gone");
+  });
+
+  test("includes them with ?includeDeleted=true", async () => {
+    const res = await server.call("GET", "/?includeDeleted=true", admin);
+
+    expect(res.status).toBe(200);
+    const ids = (res.body.users as { id: string }[]).map((u) => u.id);
+    expect(ids).toContain("gone");
+  });
+
+  test("is Admin-only", async () => {
+    const res = await server.call("GET", "/", { id: "vol", role: "Volunteer" });
+    expect(res.status).toBe(403);
+  });
+});
+
+describe("POST /api/users/:id/restore", () => {
+  test("clears deletedAt so the user can sign in again", async () => {
+    db.where("user", { id: "vol" })[0]!.deletedAt = new Date();
+
+    const res = await server.call("POST", "/vol/restore", admin);
+
+    expect(res.status).toBe(200);
+    expect(db.where("user", { id: "vol" })[0]?.deletedAt).toBeNull();
+  });
+
+  test("returns 409 for a user who isn't deleted", async () => {
+    const res = await server.call("POST", "/vol/restore", admin);
+    expect(res.status).toBe(409);
+  });
+
+  test("returns 404 for an unknown user", async () => {
+    const res = await server.call("POST", "/nobody/restore", admin);
+    expect(res.status).toBe(404);
+  });
+
+  test("is Admin-only", async () => {
+    db.where("user", { id: "vol" })[0]!.deletedAt = new Date();
+    const res = await server.call("POST", "/vol/restore", { id: "vol", role: "Volunteer" });
+    expect(res.status).toBe(403);
+  });
+});

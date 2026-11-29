@@ -1,8 +1,12 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { api } from "../lib/api";
 import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Label } from "./ui/label";
+import { NativeSelect, NativeSelectOption } from "./ui/native-select";
+import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./ui/dialog";
 import {
   AlertDialog,
@@ -16,7 +20,15 @@ import {
 } from "./ui/alert-dialog";
 import ErrorAlert from "./ErrorAlert";
 import UserForm from "./UserForm";
-import UsersTable from "./UsersTable";
+import UsersTable, {
+  DEFAULT_USER_SORT,
+  USER_SORT_COLUMNS,
+  type User,
+  type UserRoleFilter,
+  type UserSort,
+  type UserSortColumn,
+  type UserStatusFilter,
+} from "./UsersTable";
 import { Role } from "shared/constants/role.ts";
 import AppLayout from "./AppLayout";
 
@@ -27,19 +39,40 @@ interface EditingUser {
   role: Role;
 }
 
-interface DeletingUser {
-  id: string;
-  name: string;
-}
-
 type DialogState = { mode: "create" } | { mode: "edit"; user: EditingUser } | null;
+
+const ROLE_FILTERS: [UserRoleFilter, string][] = [
+  ["all", "All roles"],
+  [Role.Admin, "Admin"],
+  [Role.Volunteer, "Volunteer"],
+];
+
+const STATUS_FILTERS: [UserStatusFilter, string][] = [
+  ["active", "Active"],
+  ["deleted", "Deleted"],
+  ["all", "All"],
+];
+
+const CHIP_CLASS =
+  "h-9 rounded-full bg-white px-3 text-foreground data-[state=on]:border-navy data-[state=on]:bg-navy data-[state=on]:text-white data-[state=on]:hover:bg-navy data-[state=on]:hover:text-white";
 
 export default function UsersPage() {
   const [dialog, setDialog] = useState<DialogState>(null);
-  const [deletingUser, setDeletingUser] = useState<DeletingUser | null>(null);
+  const [deletingUser, setDeletingUser] = useState<User | null>(null);
+  const [restoringUser, setRestoringUser] = useState<User | null>(null);
+  const [search, setSearch] = useState("");
+  const [role, setRole] = useState<UserRoleFilter>("all");
+  const [status, setStatus] = useState<UserStatusFilter>("active");
+  const [sort, setSort] = useState<UserSort>(DEFAULT_USER_SORT);
   const queryClient = useQueryClient();
 
   const close = () => setDialog(null);
+  const filtersActive = status !== "active" || role !== "all" || search.trim() !== "";
+  function clearFilters() {
+    setSearch("");
+    setRole("all");
+    setStatus("active");
+  }
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/api/users/${id}`),
@@ -49,8 +82,16 @@ export default function UsersPage() {
     },
   });
 
+  const restoreMutation = useMutation({
+    mutationFn: (id: string) => api.post(`/api/users/${id}/restore`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["users"] });
+      setRestoringUser(null);
+    },
+  });
+
   return (
-    <AppLayout width="4xl">
+    <AppLayout width="6xl">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-bold">Users</h1>
         <Button onClick={() => setDialog({ mode: "create" })}>
@@ -58,9 +99,96 @@ export default function UsersPage() {
           New User
         </Button>
       </div>
+      <div className="mb-6 flex flex-wrap items-end gap-3">
+        <div className="relative w-full sm:w-64">
+          <Search
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <Input
+            type="search"
+            aria-label="Search users"
+            placeholder="Search by name or email"
+            className="pl-9"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        <div className="flex w-full items-end gap-2 sm:ml-auto sm:w-auto">
+          <div className="flex-1 space-y-1">
+            <Label htmlFor="userSortBy">Sort by</Label>
+            <NativeSelect
+              id="userSortBy"
+              value={sort.column}
+              onChange={(e) =>
+                setSort((prev) => ({ ...prev, column: e.target.value as UserSortColumn }))
+              }
+            >
+              {USER_SORT_COLUMNS.map(([column, label]) => (
+                <NativeSelectOption key={column} value={column}>
+                  {label}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </div>
+          <Button
+            variant="outline"
+            onClick={() =>
+              setSort((prev) => ({
+                ...prev,
+                direction: prev.direction === "asc" ? "desc" : "asc",
+              }))
+            }
+          >
+            {sort.direction === "asc" ? "Ascending" : "Descending"}
+          </Button>
+        </div>
+        <div className="flex w-full flex-wrap items-center gap-3">
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            aria-label="Role"
+            className="flex-wrap"
+            value={role}
+            // Re-clicking the selected chip yields "": go back to the default.
+            onValueChange={(next) => setRole(next === "" ? "all" : (next as UserRoleFilter))}
+          >
+            {ROLE_FILTERS.map(([value, label]) => (
+              <ToggleGroupItem key={value} value={value} className={CHIP_CLASS}>
+                {label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            aria-label="Status"
+            className="flex-wrap"
+            value={status}
+            onValueChange={(next) => setStatus(next === "" ? "active" : (next as UserStatusFilter))}
+          >
+            {STATUS_FILTERS.map(([value, label]) => (
+              <ToggleGroupItem key={value} value={value} className={CHIP_CLASS}>
+                {label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          {filtersActive && (
+            <Button variant="ghost" size="sm" onClick={clearFilters}>
+              Clear filters
+            </Button>
+          )}
+        </div>
+      </div>
       <UsersTable
+        status={status}
+        role={role}
+        search={search}
+        sort={sort}
+        onClearFilters={clearFilters}
         onEdit={(user) => setDialog({ mode: "edit", user })}
         onDelete={(user) => setDeletingUser(user)}
+        onRestore={(user) => setRestoringUser(user)}
       />
       <Dialog
         open={dialog !== null}
@@ -103,6 +231,39 @@ export default function UsersPage() {
               onClick={() => deletingUser && deleteMutation.mutate(deletingUser.id)}
             >
               Confirm
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog
+        open={restoringUser !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setRestoringUser(null);
+            restoreMutation.reset();
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Restore User</AlertDialogTitle>
+            <AlertDialogDescription>
+              Restore {restoringUser?.name}? They will be able to sign in again with their previous
+              password.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {restoreMutation.isError && <ErrorAlert message="Failed to restore user" />}
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                // Stay open until the request succeeds, so a failure can be shown.
+                e.preventDefault();
+                if (restoringUser) restoreMutation.mutate(restoringUser.id);
+              }}
+              disabled={restoreMutation.isPending}
+            >
+              Restore
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
