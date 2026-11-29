@@ -50,11 +50,12 @@ type DialogState =
   | null;
 
 const STATUS_FILTERS: [CatStatusFilter, string][] = [
-  ["all", "All"],
+  ["current", "At PetSmart"],
   [CatStatus.Available, CAT_STATUS_LABELS[CatStatus.Available]],
   [CatStatus.PendingAdoption, CAT_STATUS_LABELS[CatStatus.PendingAdoption]],
   [CatStatus.Adopted, CAT_STATUS_LABELS[CatStatus.Adopted]],
   ["left", "Left PetSmart"],
+  ["all", "All"],
 ];
 
 export default function CatsPage() {
@@ -62,7 +63,7 @@ export default function CatsPage() {
   const isAdmin = session?.user.role === Role.Admin;
 
   const [dialog, setDialog] = useState<DialogState>(null);
-  const [status, setStatus] = useState<CatStatusFilter>("all");
+  const [status, setStatus] = useState<CatStatusFilter>("current");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<CatSort>(DEFAULT_CAT_SORT);
   const [deletingCat, setDeletingCat] = useState<Cat | null>(null);
@@ -70,9 +71,9 @@ export default function CatsPage() {
   const queryClient = useQueryClient();
 
   const close = () => setDialog(null);
-  const filtersActive = status !== "all" || search.trim() !== "";
+  const filtersActive = status !== "current" || search.trim() !== "";
   function clearFilters() {
-    setStatus("all");
+    setStatus("current");
     setSearch("");
   }
 
@@ -162,7 +163,7 @@ export default function CatsPage() {
           className="w-full flex-wrap"
           value={status}
           // Re-clicking the selected chip yields "": go back to All.
-          onValueChange={(next) => setStatus(next === "" ? "all" : (next as CatStatusFilter))}
+          onValueChange={(next) => setStatus(next === "" ? "current" : (next as CatStatusFilter))}
         >
           {STATUS_FILTERS.map(([value, label]) => (
             <ToggleGroupItem

@@ -70,13 +70,17 @@ interface CatActionHandlers {
   onReturnToRcc: (cat: Cat) => void;
 }
 
-/** Everyone on the roster, one roster status, or the cats that have left. */
+/**
+ * The cats at PetSmart now (the default), one roster status, the cats that
+ * have left, or every cat ever.
+ */
 export type CatStatusFilter =
-  | "all"
+  | "current"
   | typeof CatStatus.Available
   | typeof CatStatus.PendingAdoption
   | typeof CatStatus.Adopted
-  | "left";
+  | "left"
+  | "all";
 
 export type CatSortColumn = "kennel" | "name" | "age" | "status" | "pickup";
 
@@ -153,8 +157,9 @@ function siblingsLabel(cat: Cat): string {
 }
 
 function matchesStatus(cat: Cat, filter: CatStatusFilter): boolean {
+  if (filter === "all") return true;
   if (filter === "left") return !cat.active;
-  return cat.active && (filter === "all" || cat.status === filter);
+  return cat.active && (filter === "current" || cat.status === filter);
 }
 
 // Lifecycle order for the Status sort; a cat returned to RCC comes last.
@@ -185,6 +190,8 @@ function sortValue(cat: Cat, column: CatSortColumn): string | number | null {
 }
 
 function compareCats(a: Cat, b: Cat, sort: CatSort): number {
+  // Under "All", cats still at PetSmart come first whatever the sort.
+  if (a.active !== b.active) return a.active ? -1 : 1;
   const av = sortValue(a, sort.column);
   const bv = sortValue(b, sort.column);
   if (av !== bv) {
@@ -208,7 +215,7 @@ function statusBadge(cat: Cat): {
 }
 
 export default function CatsTable({
-  status = "all",
+  status = "current",
   search = "",
   sort = DEFAULT_CAT_SORT,
   onClearFilters,
@@ -217,7 +224,7 @@ export default function CatsTable({
   const { data: session } = authClient.useSession();
   const isAdmin = session?.user.role === Role.Admin;
   // Cats that left PetSmart only come back when asked for.
-  const includeInactive = status === "left";
+  const includeInactive = status === "left" || status === "all";
 
   const {
     data: cats,
@@ -249,7 +256,7 @@ export default function CatsTable({
     "cats.pageSize",
     JSON.stringify([status, search, sort]),
   );
-  const filtersActive = status !== "all" || search.trim() !== "";
+  const filtersActive = status !== "current" || search.trim() !== "";
 
   if (error) {
     return <ErrorAlert message="Failed to fetch cats" />;
