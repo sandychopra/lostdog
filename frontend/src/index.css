@@ -99,4 +99,16 @@
     letter-spacing: -0.015em;
     text-wrap: balance;
   }
+  /* iOS Safari gives native date inputs an intrinsic minimum width that
+     ignores w-full, so two side by side overflow each other on a phone.
+     Dropping the native appearance lets them shrink; iOS then centers the
+     value, so put it back on the left. */
+  input[type="date"] {
+    min-width: 0;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  input[type="date"]::-webkit-date-and-time-value {
+    text-align: left;
+  }
 }

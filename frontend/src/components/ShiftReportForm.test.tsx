@@ -135,7 +135,10 @@ const get = mock(async (url: string) => {
 // Lets a test hold the report save open to line up a race.
 let reportSaveGate: Promise<void> | null = null;
 const post = mock(async (url: string, _payload: unknown) => {
-  if (url === "/api/photos") return { data: { photo: { id: 99, tags: [] } } };
+  if (url === "/api/photos")
+    return {
+      data: { photo: { id: 99, tags: [], uploadedBy: { id: "u1", name: "Volunteer" } } },
+    };
   if (reportSaveGate) await reportSaveGate;
   return { data: { shiftReport: { id: 1, catEntries: [] } } };
 });
@@ -164,6 +167,11 @@ async function waitForInitialDraft() {
     "/api/shift-reports",
     expect.objectContaining({ status: "Draft" }),
   ]);
+}
+
+// The form body stays hidden until a shift type is picked.
+async function pickShift(user: ReturnType<typeof userEvent.setup>, shift = "Morning") {
+  await user.selectOptions(screen.getByLabelText("Shift Type"), shift);
 }
 
 function submittedPayloads() {
@@ -216,15 +224,25 @@ describe("ShiftReportForm", () => {
     await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(1));
   });
 
-  test("shift type has no default and is required to submit", async () => {
+  test("shift type has no default; the rest of the form waits for it", async () => {
+    catsInCare = true;
     const user = userEvent.setup();
     renderWithQuery(<ShiftReportForm onSuccess={() => {}} />);
+    // Pre-fill and the opening draft still happen behind the gate.
+    await waitForInitialDraft();
 
     expect(screen.getByLabelText("Shift Type")).toHaveValue("");
-    await user.click(screen.getByRole("button", { name: "Submit Report" }));
+    expect(screen.getByText(/Choose the shift type to start the report/)).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: /add a cat/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Submit Report" })).toBeNull();
 
-    expect(await screen.findByText("Select a shift type")).toBeInTheDocument();
-    expect(submittedPayloads()).toHaveLength(0);
+    await pickShift(user, "MidDay");
+
+    expect(screen.queryByText(/Choose the shift type to start the report/)).toBeNull();
+    expect(screen.getByRole("combobox", { name: /add a cat/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Submit Report" })).toBeInTheDocument();
+    const dialog = await openEditor(user, "Pepsi");
+    expect(within(dialog).queryByRole("radiogroup", { name: "Wet food amount" })).toBeNull();
   });
 
   test("split shift is disabled and cleared for a Mid-day shift", async () => {
@@ -269,6 +287,7 @@ describe("ShiftReportForm", () => {
   test("individual entry has no Free-fed field, has a Most food-amount option", async () => {
     const user = userEvent.setup();
     renderWithQuery(<ShiftReportForm onSuccess={() => {}} />);
+    await pickShift(user);
 
     await user.selectOptions(await screen.findByRole("combobox", { name: /add a cat/i }), [
       "cat:1",
@@ -346,6 +365,7 @@ describe("ShiftReportForm", () => {
   test("group entry has no Water noted field", async () => {
     const user = userEvent.setup();
     renderWithQuery(<ShiftReportForm onSuccess={() => {}} />);
+    await pickShift(user);
 
     await user.selectOptions(await screen.findByRole("combobox", { name: /add a cat/i }), [
       "group:10",
@@ -363,6 +383,7 @@ describe("ShiftReportForm", () => {
   test("picking a cat or group removes it from the add-entry picker", async () => {
     const user = userEvent.setup();
     renderWithQuery(<ShiftReportForm onSuccess={() => {}} />);
+    await pickShift(user);
 
     const picker = await screen.findByRole("combobox", { name: /add a cat/i });
     expect(within(picker).getByRole("option", { name: "Pepsi" })).toBeInTheDocument();
@@ -375,6 +396,7 @@ describe("ShiftReportForm", () => {
   test("Add Play Group opens an editor; closing it with no cats leaves no card", async () => {
     const user = userEvent.setup();
     renderWithQuery(<ShiftReportForm onSuccess={() => {}} />);
+    await pickShift(user);
 
     await user.click(await screen.findByRole("button", { name: "Add Play Group" }));
     expect(await screen.findByRole("dialog", { name: "New play group" })).toBeInTheDocument();
@@ -387,6 +409,7 @@ describe("ShiftReportForm", () => {
   test("Done with no cats tagged says why and keeps the editor open", async () => {
     const user = userEvent.setup();
     renderWithQuery(<ShiftReportForm onSuccess={() => {}} />);
+    await pickShift(user);
 
     await user.click(await screen.findByRole("button", { name: "Add Meet & Greet" }));
     const dialog = await screen.findByRole("dialog", { name: "New meet & greet" });
@@ -400,6 +423,7 @@ describe("ShiftReportForm", () => {
     catsInCare = true;
     const user = userEvent.setup();
     renderWithQuery(<ShiftReportForm onSuccess={() => {}} />);
+    await pickShift(user);
 
     await user.click(await screen.findByRole("button", { name: "Add Play Group" }));
     const dialog = await screen.findByRole("dialog", { name: "New play group" });
@@ -425,6 +449,7 @@ describe("ShiftReportForm", () => {
     catsInCare = true;
     const user = userEvent.setup();
     renderWithQuery(<ShiftReportForm onSuccess={() => {}} />);
+    await pickShift(user);
     await waitFor(() => expect(screen.getAllByTestId("cat-entry-card")).toHaveLength(2));
 
     await user.click(screen.getByRole("button", { name: "Add Play Group" }));
@@ -441,6 +466,7 @@ describe("ShiftReportForm", () => {
     withAdoptedAndPickedUp = true;
     const user = userEvent.setup();
     renderWithQuery(<ShiftReportForm onSuccess={() => {}} />);
+    await pickShift(user);
 
     await waitFor(() => expect(screen.getAllByTestId("cat-entry-card")).toHaveLength(3));
     const cardText = screen.getAllByTestId("cat-entry-card").map((c) => c.textContent);
@@ -471,6 +497,7 @@ describe("ShiftReportForm", () => {
     catsInCare = true;
     const user = userEvent.setup();
     renderWithQuery(<ShiftReportForm onSuccess={() => {}} />);
+    await pickShift(user);
     await waitFor(() => expect(screen.getAllByTestId("cat-entry-card")).toHaveLength(2));
     expect(screen.queryByTestId("medical-note-card")).toBeNull();
 
@@ -508,6 +535,7 @@ describe("ShiftReportForm", () => {
     catsInCare = true;
     const user = userEvent.setup();
     renderWithQuery(<ShiftReportForm onSuccess={() => {}} />);
+    await pickShift(user);
     await waitFor(() => expect(screen.getAllByTestId("cat-entry-card")).toHaveLength(2));
 
     await openEditor(user, "Pepsi");
@@ -530,8 +558,10 @@ describe("ShiftReportForm", () => {
     expect(payload.catEntries.every((e) => !("medicalNotes" in e))).toBe(true);
   });
 
-  test("there's no Kennel Notes field; Other Notes covers it", () => {
+  test("there's no Kennel Notes field; Other Notes covers it", async () => {
+    const user = userEvent.setup();
     renderWithQuery(<ShiftReportForm onSuccess={() => {}} />);
+    await pickShift(user);
 
     expect(screen.queryByLabelText("Kennel Notes")).toBeNull();
     expect(screen.getByLabelText("Other Notes")).toBeInTheDocument();
@@ -547,8 +577,8 @@ describe("ShiftReportForm", () => {
     const user = userEvent.setup();
     renderWithQuery(<ShiftReportForm onSuccess={() => {}} />);
 
+    await pickShift(user);
     await user.selectOptions(await screen.findByLabelText("Kennel 5"), "Occupied");
-    await user.selectOptions(screen.getByLabelText("Shift Type"), "Morning");
     await user.click(screen.getByRole("button", { name: "Submit Report" }));
 
     await waitFor(() => expect(submittedPayloads()).toHaveLength(1));
@@ -673,12 +703,15 @@ describe("ShiftReportForm", () => {
     expect(put).not.toHaveBeenCalled();
   });
 
-  test("there's no Save Draft button; drafts autosave", () => {
+  test("there's no Save Draft button; drafts autosave", async () => {
+    const user = userEvent.setup();
     renderWithQuery(<ShiftReportForm onSuccess={() => {}} />);
+    await pickShift(user);
     expect(screen.queryByRole("button", { name: "Save Draft" })).toBeNull();
-    // Shown in the sticky summary bar and again next to Submit.
-    expect(screen.getAllByText("Autosaves as you go")).toHaveLength(2);
-    expect(screen.getByTestId("autosave-status-bottom")).toHaveTextContent("Autosaves as you go");
+    // Shown in the sticky summary bar and again next to Submit. The report
+    // saved itself as a draft when it opened.
+    await waitFor(() => expect(screen.getAllByText(/^Draft saved ·/)).toHaveLength(2));
+    expect(screen.getByTestId("autosave-status-bottom")).toHaveTextContent(/^Draft saved ·/);
   });
 
   test("submitting while an autosave is running uploads a queued photo only once", async () => {
