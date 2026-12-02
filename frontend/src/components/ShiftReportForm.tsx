@@ -226,6 +226,9 @@ export default function ShiftReportForm({
   }
 
   const shiftType = useWatch({ control, name: "shiftType" });
+  // The rest of the form waits for a shift type: it decides what the cat
+  // cards ask for (Mid-day records no wet food).
+  const shiftChosen = !!shiftType;
   const isSplitShift = useWatch({ control, name: "isSplitShift" });
   const cleaningNotes = useWatch({ control, name: "cleaningNotes" });
   const suppliesNotes = useWatch({ control, name: "suppliesNotes" });
@@ -594,53 +597,55 @@ export default function ShiftReportForm({
 
   return (
     <form onSubmit={(e) => e.preventDefault()} className="space-y-6">
-      <ShiftReportFormOutline
-        items={[
-          {
-            key: "kennelStatus",
-            label: "Kennel Status",
-            count: kennelsStatusValues.length,
-            anchorId: "section-kennel-status",
-          },
-          {
-            key: "catEntries",
-            label: "Food & Fecal Score",
-            count: catEntries.fields.length,
-            anchorId: "section-cat-entries",
-          },
-          {
-            key: "medicalNotes",
-            label: "Medical Notes",
-            count: medicalNoteValues.length,
-            anchorId: "section-medical-notes",
-          },
-          {
-            key: "playGroups",
-            label: "Play Groups",
-            count: playGroupValues.length,
-            anchorId: "section-playGroups",
-          },
-          {
-            key: "meetAndGreets",
-            label: "Meet & Greets",
-            count: meetAndGreetValues.length,
-            anchorId: "section-meetAndGreets",
-          },
-          {
-            key: "notes",
-            label: "Overall Notes",
-            count: notesCount,
-            anchorId: "section-notes",
-          },
-          {
-            key: "photos",
-            label: "Photos",
-            count: uploadedPhotos.length + photoQueue.length,
-            anchorId: "section-photos",
-          },
-        ]}
-        status={autosaveStatusText}
-      />
+      {shiftChosen && (
+        <ShiftReportFormOutline
+          items={[
+            {
+              key: "kennelStatus",
+              label: "Kennel Status",
+              count: kennelsStatusValues.length,
+              anchorId: "section-kennel-status",
+            },
+            {
+              key: "catEntries",
+              label: "Food & Fecal Score",
+              count: catEntries.fields.length,
+              anchorId: "section-cat-entries",
+            },
+            {
+              key: "medicalNotes",
+              label: "Medical Notes",
+              count: medicalNoteValues.length,
+              anchorId: "section-medical-notes",
+            },
+            {
+              key: "playGroups",
+              label: "Play Groups",
+              count: playGroupValues.length,
+              anchorId: "section-playGroups",
+            },
+            {
+              key: "meetAndGreets",
+              label: "Meet & Greets",
+              count: meetAndGreetValues.length,
+              anchorId: "section-meetAndGreets",
+            },
+            {
+              key: "notes",
+              label: "Overall Notes",
+              count: notesCount,
+              anchorId: "section-notes",
+            },
+            {
+              key: "photos",
+              label: "Photos",
+              count: uploadedPhotos.length + photoQueue.length,
+              anchorId: "section-photos",
+            },
+          ]}
+          status={autosaveStatusText}
+        />
+      )}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="shiftType">Shift Type</Label>
@@ -668,158 +673,170 @@ export default function ShiftReportForm({
         </div>
       </div>
 
-      <div className="flex items-center gap-2">
-        <Controller
-          control={control}
-          name="isSplitShift"
-          render={({ field }) => (
-            <Checkbox
-              id="isSplitShift"
-              ref={field.ref}
-              checked={field.value === true}
-              onCheckedChange={(checked) => field.onChange(checked === true)}
-              onBlur={field.onBlur}
-              disabled={shiftType === ShiftType.MidDay}
-            />
-          )}
-        />
-        <Label htmlFor="isSplitShift">Split shift (Morning/Evening only)</Label>
-      </div>
-
-      {isSplitShift && (
-        <div className="space-y-2">
-          <Label htmlFor="splitShiftPosition">Which half of the shift?</Label>
-          <NativeSelect id="splitShiftPosition" {...register("splitShiftPosition")}>
-            <NativeSelectOption value="">Select</NativeSelectOption>
-            <NativeSelectOption value={SplitShiftPosition.First}>First shift</NativeSelectOption>
-            <NativeSelectOption value={SplitShiftPosition.Second}>Second shift</NativeSelectOption>
-          </NativeSelect>
-          <ErrorMessage message={formState.errors.splitShiftPosition?.message} />
-        </div>
+      {!shiftChosen && (
+        <p className="rounded-md border border-dashed border-input bg-white p-4 text-sm text-muted-foreground">
+          Choose the shift type to start the report — it decides what each cat card asks for
+          (Mid-day reports don&apos;t record wet food).
+        </p>
       )}
-
-      <KennelStatusList form={form} kennelOptions={kennels ?? []} />
-
-      <FormSection
-        title="Food & Fecal Score"
-        count={catEntries.fields.length}
-        anchorId="section-cat-entries"
-        headerExtra={
-          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-            <NativeSelect
-              aria-label="Add a cat"
-              className="w-full sm:w-56"
-              value={pickerValue}
-              onChange={(e) => handlePickerChange(e.target.value)}
-            >
-              <NativeSelectOption value="">Add a cat…</NativeSelectOption>
-              {pickerOptions.map((option) => (
-                <NativeSelectOption key={option.value} value={option.value}>
-                  {option.label}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </div>
-        }
-      >
-        {catEntries.fields.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            No cats on this report yet — add one from &ldquo;Add a cat…&rdquo;.
-          </p>
-        )}
-        {catEntries.fields.map((field, index) => (
-          <CatEntryCard
-            key={field.id}
-            form={form}
-            index={index}
-            cats={cats ?? []}
-            kennels={kennels ?? []}
-            onRemove={() => catEntries.remove(index)}
-            onEditDone={() => void autosaveRef.current()}
+      {/* Hidden rather than unmounted: the kennel status list seeds itself on
+          mount and the pre-filled cards are saved with the opening draft. */}
+      <div hidden={!shiftChosen} className="space-y-6">
+        <div className="flex items-center gap-2">
+          <Controller
+            control={control}
+            name="isSplitShift"
+            render={({ field }) => (
+              <Checkbox
+                id="isSplitShift"
+                ref={field.ref}
+                checked={field.value === true}
+                onCheckedChange={(checked) => field.onChange(checked === true)}
+                onBlur={field.onBlur}
+                disabled={shiftType === ShiftType.MidDay}
+              />
+            )}
           />
-        ))}
-      </FormSection>
-
-      <MedicalNotesList
-        form={form}
-        cats={cats ?? []}
-        pickableCats={inCareCats}
-        onEditDone={() => void autosaveRef.current()}
-      />
-
-      <CatNoteGroupList
-        form={form}
-        name="playGroups"
-        title="Play Groups"
-        itemLabel="Play Group"
-        addLabel="Add Play Group"
-        cats={cats ?? []}
-        pickableCats={inCareCats}
-        selectAllCatIds={inCareCatIds}
-        noteLabel="General note (optional)"
-        onEditDone={() => void autosaveRef.current()}
-      />
-
-      <CatNoteGroupList
-        form={form}
-        name="meetAndGreets"
-        title="Meet & Greets"
-        itemLabel="Meet & Greet"
-        addLabel="Add Meet & Greet"
-        cats={cats ?? []}
-        pickableCats={inCareCats}
-        onEditDone={() => void autosaveRef.current()}
-      />
-
-      <FormSection title="Overall Notes" count={notesCount} anchorId="section-notes">
-        <div className="space-y-2">
-          <Label htmlFor="cleaningNotes">Cleaning Notes</Label>
-          <Textarea id="cleaningNotes" className="min-h-16" {...register("cleaningNotes")} />
+          <Label htmlFor="isSplitShift">Split shift (Morning/Evening only)</Label>
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="suppliesNotes">Supplies Notes</Label>
-          <Textarea id="suppliesNotes" className="min-h-16" {...register("suppliesNotes")} />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="otherNotes">Other Notes</Label>
-          <Textarea id="otherNotes" className="min-h-16" {...register("otherNotes")} />
-        </div>
-      </FormSection>
 
-      <FormSection
-        title="Photos"
-        count={uploadedPhotos.length + photoQueue.length}
-        anchorId="section-photos"
-      >
-        <PhotoUploadSection
-          queued={photoQueue}
-          onQueuedChange={setPhotoQueue}
-          uploaded={uploadedPhotos}
-          onUploadedDeleted={(photoId) =>
-            setUploadedPhotos((prev) => prev.filter((p) => p.id !== photoId))
-          }
-          onUploadedTagsSaved={(photo) =>
-            setUploadedPhotos((prev) => prev.map((p) => (p.id === photo.id ? photo : p)))
-          }
-          catOptions={catOptions}
-          showTagPicker
-        />
-      </FormSection>
-
-      {submitAttemptError && <ErrorAlert message={submitAttemptError} />}
-      {submitError !== null && (
-        <ErrorAlert error={submitError} fallback="Failed to save shift report" />
-      )}
-
-      <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
-        {autosaveStatusText && (
-          <span data-testid="autosave-status-bottom" className="text-sm">
-            {autosaveStatusText}
-          </span>
+        {isSplitShift && (
+          <div className="space-y-2">
+            <Label htmlFor="splitShiftPosition">Which half of the shift?</Label>
+            <NativeSelect id="splitShiftPosition" {...register("splitShiftPosition")}>
+              <NativeSelectOption value="">Select</NativeSelectOption>
+              <NativeSelectOption value={SplitShiftPosition.First}>First shift</NativeSelectOption>
+              <NativeSelectOption value={SplitShiftPosition.Second}>
+                Second shift
+              </NativeSelectOption>
+            </NativeSelect>
+            <ErrorMessage message={formState.errors.splitShiftPosition?.message} />
+          </div>
         )}
-        <Button type="button" disabled={submitting} onClick={handleSubmitClick}>
-          {submitting ? "Saving..." : isAlreadySubmitted ? "Save Changes" : "Submit Report"}
-        </Button>
+
+        <KennelStatusList form={form} kennelOptions={kennels ?? []} />
+
+        <FormSection
+          title="Food & Fecal Score"
+          count={catEntries.fields.length}
+          anchorId="section-cat-entries"
+          headerExtra={
+            <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+              <NativeSelect
+                aria-label="Add a cat"
+                className="w-full sm:w-56"
+                value={pickerValue}
+                onChange={(e) => handlePickerChange(e.target.value)}
+              >
+                <NativeSelectOption value="">Add a cat…</NativeSelectOption>
+                {pickerOptions.map((option) => (
+                  <NativeSelectOption key={option.value} value={option.value}>
+                    {option.label}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </div>
+          }
+        >
+          {catEntries.fields.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              No cats on this report yet — add one from &ldquo;Add a cat…&rdquo;.
+            </p>
+          )}
+          {catEntries.fields.map((field, index) => (
+            <CatEntryCard
+              key={field.id}
+              form={form}
+              index={index}
+              cats={cats ?? []}
+              kennels={kennels ?? []}
+              onRemove={() => catEntries.remove(index)}
+              onEditDone={() => void autosaveRef.current()}
+            />
+          ))}
+        </FormSection>
+
+        <MedicalNotesList
+          form={form}
+          cats={cats ?? []}
+          pickableCats={inCareCats}
+          onEditDone={() => void autosaveRef.current()}
+        />
+
+        <CatNoteGroupList
+          form={form}
+          name="playGroups"
+          title="Play Groups"
+          itemLabel="Play Group"
+          addLabel="Add Play Group"
+          cats={cats ?? []}
+          pickableCats={inCareCats}
+          selectAllCatIds={inCareCatIds}
+          noteLabel="General note (optional)"
+          onEditDone={() => void autosaveRef.current()}
+        />
+
+        <CatNoteGroupList
+          form={form}
+          name="meetAndGreets"
+          title="Meet & Greets"
+          itemLabel="Meet & Greet"
+          addLabel="Add Meet & Greet"
+          cats={cats ?? []}
+          pickableCats={inCareCats}
+          onEditDone={() => void autosaveRef.current()}
+        />
+
+        <FormSection title="Overall Notes" count={notesCount} anchorId="section-notes">
+          <div className="space-y-2">
+            <Label htmlFor="cleaningNotes">Cleaning Notes</Label>
+            <Textarea id="cleaningNotes" className="min-h-16" {...register("cleaningNotes")} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="suppliesNotes">Supplies Notes</Label>
+            <Textarea id="suppliesNotes" className="min-h-16" {...register("suppliesNotes")} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="otherNotes">Other Notes</Label>
+            <Textarea id="otherNotes" className="min-h-16" {...register("otherNotes")} />
+          </div>
+        </FormSection>
+
+        <FormSection
+          title="Photos"
+          count={uploadedPhotos.length + photoQueue.length}
+          anchorId="section-photos"
+        >
+          <PhotoUploadSection
+            queued={photoQueue}
+            onQueuedChange={setPhotoQueue}
+            uploaded={uploadedPhotos}
+            onUploadedDeleted={(photoId) =>
+              setUploadedPhotos((prev) => prev.filter((p) => p.id !== photoId))
+            }
+            onUploadedTagsSaved={(photo) =>
+              setUploadedPhotos((prev) => prev.map((p) => (p.id === photo.id ? photo : p)))
+            }
+            catOptions={catOptions}
+            showTagPicker
+          />
+        </FormSection>
+
+        {submitAttemptError && <ErrorAlert message={submitAttemptError} />}
+        {submitError !== null && (
+          <ErrorAlert error={submitError} fallback="Failed to save shift report" />
+        )}
+
+        <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+          {autosaveStatusText && (
+            <span data-testid="autosave-status-bottom" className="text-sm">
+              {autosaveStatusText}
+            </span>
+          )}
+          <Button type="button" disabled={submitting} onClick={handleSubmitClick}>
+            {submitting ? "Saving..." : isAlreadySubmitted ? "Save Changes" : "Submit Report"}
+          </Button>
+        </div>
       </div>
     </form>
   );

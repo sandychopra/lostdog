@@ -1329,7 +1329,7 @@ export default function NotificationsPage() {
             <Input
               id="dateFrom"
               type="date"
-              className="w-full sm:w-auto"
+              className="min-w-0 w-full sm:w-auto"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
             />
@@ -1339,7 +1339,7 @@ export default function NotificationsPage() {
             <Input
               id="dateTo"
               type="date"
-              className="w-full sm:w-auto"
+              className="min-w-0 w-full sm:w-auto"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
             />
