@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { CatSex } from "../constants/catSex.ts";
 import { DewormerStatus } from "../constants/dewormerStatus.ts";
+import { CAT_COLOR_PATTERNS } from "../constants/catColorPattern.ts";
+import { COLLAR_COLORS } from "../constants/collarColor.ts";
+import { normalizeColorName } from "../constants/colorNames.ts";
 import { emptyToUndefined } from "./helpers.ts";
 
 const catFieldsBase = {
@@ -23,8 +26,18 @@ const catFieldsBase = {
       .optional(),
   ),
   sex: z.enum(CatSex, { error: "Select a sex" }),
-  colorPattern: z.string().trim().min(1, "Color/pattern is required"),
-  collarColor: z.string().trim().optional().transform(emptyToUndefined),
+  // Snapped to the picklist's spelling when it matches one ignoring case and
+  // spacing, so "black&White" is stored as "Black & white".
+  colorPattern: z
+    .string()
+    .trim()
+    .min(1, "Color/pattern is required")
+    .transform((value) => normalizeColorName(value, CAT_COLOR_PATTERNS)),
+  collarColor: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => emptyToUndefined(value && normalizeColorName(value, COLLAR_COLORS))),
   microchipNumber: z.string().trim().optional().transform(emptyToUndefined),
   dewormerStatus: z.enum(DewormerStatus),
   dewormerDueDate: z.preprocess(emptyToUndefined, z.coerce.date("Invalid date").optional()),

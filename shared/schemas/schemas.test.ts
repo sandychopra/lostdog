@@ -48,6 +48,25 @@ describe("cat schemas", () => {
     });
   });
 
+  test("color names are stored in the picklists' spelling", () => {
+    const parsed = createCatSchema.parse({
+      ...cat,
+      colorPattern: " black&White ",
+      collarColor: "light  BLUE",
+    });
+    expect(parsed).toMatchObject({ colorPattern: "Black & white", collarColor: "Light blue" });
+
+    // Off-list names keep their casing; only the spacing is tidied.
+    expect(
+      updateCatSchema.parse({
+        ...cat,
+        kennelId: 1,
+        colorPattern: "Cream  Point",
+        collarColor: "Teal / Gold",
+      }),
+    ).toMatchObject({ colorPattern: "Cream Point", collarColor: "Teal/Gold" });
+  });
+
   test.each(["12", "-1", "1.5"])("rejects %p months", (ageMonths) => {
     expect(createCatSchema.safeParse({ ...cat, ageMonths }).success).toBe(false);
   });

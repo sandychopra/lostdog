@@ -1,26 +1,28 @@
 // Not an enum — colorPattern stays free text in the schema/validation so a
-// value outside this list ("Other") still passes through unchanged. This is
-// only the suggested picklist shown in the UI.
+// value typed outside this list still passes through (tidied by
+// normalizeColorName). This is only the suggested picklist shown in the UI.
+// Sentence case, alphabetical; the cat-color migration
+// (20261201000000_standardize_color_names) rewrote stored values to match.
 export const CAT_COLOR_PATTERNS = [
   "Black",
-  "Black & White",
-  "White",
-  "Gray",
-  "Gray & White",
-  "Gray Tuxedo",
-  "Gray Tabby",
-  "Gray Tabby & White",
-  "Orange / Orange Tabby",
-  "Orange Tabby & White",
-  "Brown Tabby",
-  "Brown Tabby & White",
+  "Black & white",
+  "Brown tabby",
+  "Brown tabby & white",
   "Calico",
-  "Dilute Calico",
-  "Tortoiseshell",
-  "Dilute Tortie",
-  "Tuxedo",
+  "Dilute calico",
+  "Dilute tortie",
+  "Gray",
+  "Gray & white",
+  "Gray tabby",
+  "Gray tabby & white",
+  "Gray tuxedo",
+  "Orange tabby & white",
+  "Orange/buff tabby",
+  "Seal point",
   "Siamese",
-  "Silver Tabby",
-  "Tortie & White",
-  "Seal Point",
+  "Silver tabby",
+  "Tortie & white",
+  "Tortoiseshell",
+  "Tuxedo",
+  "White",
 ] as const;

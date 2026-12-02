@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithQuery } from "../test/render";
 import type { Cat } from "./CatsTable";
@@ -38,9 +38,17 @@ function makeCat(overrides: Partial<Cat> = {}): Cat {
   };
 }
 
-async function fillRequiredExceptChoices(user: ReturnType<typeof userEvent.setup>) {
+type User = ReturnType<typeof userEvent.setup>;
+
+// Opens a searchable picker by its label and picks the option named `option`.
+async function choose(user: User, label: string, option: string | RegExp) {
+  await user.click(screen.getByLabelText(label));
+  await user.click(await screen.findByRole("option", { name: option }));
+}
+
+async function fillRequiredExceptChoices(user: User) {
   await user.type(screen.getByLabelText("Name"), "Biscuit");
-  await user.selectOptions(screen.getByLabelText("Color/Pattern"), "Black");
+  await choose(user, "Color/Pattern", "Black");
 }
 
 describe("CatForm sex and collar choices", () => {
@@ -56,7 +64,7 @@ describe("CatForm sex and collar choices", () => {
     await fillRequiredExceptChoices(user);
 
     expect(screen.getByLabelText("Sex")).toHaveValue("");
-    expect(screen.getByLabelText("Collar Color")).toHaveValue("");
+    expect(screen.getByLabelText("Collar Color")).toHaveTextContent("Select collar color");
 
     await user.click(screen.getByRole("button", { name: "Create Cat" }));
 
@@ -70,9 +78,9 @@ describe("CatForm sex and collar choices", () => {
     renderWithQuery(<CatForm onSuccess={() => {}} />);
     await fillRequiredExceptChoices(user);
     await user.selectOptions(screen.getByLabelText("Sex"), "Male");
-    await user.selectOptions(screen.getByLabelText("Collar Color"), "No collar");
+    await choose(user, "Collar Color", "No collar");
 
-    expect(screen.getByRole("img", { name: "No collar" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Collar Color")).toHaveTextContent("No collar");
     await user.click(screen.getByRole("button", { name: "Create Cat" }));
 
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
@@ -81,21 +89,73 @@ describe("CatForm sex and collar choices", () => {
     expect(payload.collarColor).toBeUndefined();
   });
 
-  test("Other with no description asks for one", async () => {
+  test("a listed collar color saves under its picklist name", async () => {
     const user = userEvent.setup();
     renderWithQuery(<CatForm onSuccess={() => {}} />);
     await fillRequiredExceptChoices(user);
     await user.selectOptions(screen.getByLabelText("Sex"), "Female");
-    await user.selectOptions(screen.getByLabelText("Collar Color"), "Other");
+    await user.click(screen.getByLabelText("Collar Color"));
+    await user.type(screen.getByPlaceholderText("Search or type a collar color…"), "light");
+    await user.click(await screen.findByRole("option", { name: "Light blue" }));
     await user.click(screen.getByRole("button", { name: "Create Cat" }));
 
-    expect(await screen.findByText("Describe the collar")).toBeInTheDocument();
-    expect(post).not.toHaveBeenCalled();
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    const [, payload] = post.mock.calls[0] as unknown as [string, Record<string, unknown>];
+    expect(payload).toMatchObject({ colorPattern: "Black", collarColor: "Light blue" });
+  });
+
+  test("a color that isn't listed can be typed and used", async () => {
+    const user = userEvent.setup();
+    renderWithQuery(<CatForm onSuccess={() => {}} />);
+    await user.type(screen.getByLabelText("Name"), "Biscuit");
+    await user.click(screen.getByLabelText("Color/Pattern"));
+    await user.type(screen.getByPlaceholderText("Search or type a color/pattern…"), "Cream point");
+    await user.click(await screen.findByRole("option", { name: /Use “Cream point”/ }));
+    expect(screen.getByLabelText("Color/Pattern")).toHaveTextContent("Cream point");
+
+    await user.selectOptions(screen.getByLabelText("Sex"), "Female");
+    await choose(user, "Collar Color", "No collar");
+    await user.click(screen.getByRole("button", { name: "Create Cat" }));
+
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    const [, payload] = post.mock.calls[0] as unknown as [string, Record<string, unknown>];
+    expect(payload.colorPattern).toBe("Cream point");
+  });
+
+  test("typing a listed color doesn't offer to add it again", async () => {
+    const user = userEvent.setup();
+    renderWithQuery(<CatForm onSuccess={() => {}} />);
+    await user.click(screen.getByLabelText("Color/Pattern"));
+    await user.type(screen.getByPlaceholderText("Search or type a color/pattern…"), "calico");
+
+    const list = screen.getByRole("listbox");
+    expect(
+      within(list)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Calico", "Dilute calico"]);
+  });
+
+  test("color choices are alphabetical and include Orange/buff tabby", async () => {
+    const user = userEvent.setup();
+    renderWithQuery(<CatForm onSuccess={() => {}} />);
+    await user.click(screen.getByLabelText("Color/Pattern"));
+
+    const names = within(screen.getByRole("listbox"))
+      .getAllByRole("option")
+      .map((o) => o.textContent ?? "");
+    expect(names).toContain("Orange/buff tabby");
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+  });
+
+  test("editing a cat shows a stored color that isn't on the list", () => {
+    renderWithQuery(<CatForm cat={makeCat({ colorPattern: "Ginger" })} onSuccess={() => {}} />);
+    expect(screen.getByLabelText("Color/Pattern")).toHaveTextContent("Ginger");
   });
 
   test("editing a cat with no collar preselects No collar", () => {
     renderWithQuery(<CatForm cat={makeCat()} onSuccess={() => {}} />);
-    expect(screen.getByLabelText("Collar Color")).toHaveDisplayValue("No collar");
+    expect(screen.getByLabelText("Collar Color")).toHaveTextContent("No collar");
     expect(screen.getByLabelText("Sex")).toHaveValue("Female");
   });
 });
@@ -140,7 +200,7 @@ describe("CatForm shared kennels", () => {
   async function fillAll(user: ReturnType<typeof userEvent.setup>) {
     await fillRequiredExceptChoices(user);
     await user.selectOptions(screen.getByLabelText("Sex"), "Male");
-    await user.selectOptions(screen.getByLabelText("Collar Color"), "No collar");
+    await choose(user, "Collar Color", "No collar");
   }
 
   test("lists every kennel with who's in it", async () => {
