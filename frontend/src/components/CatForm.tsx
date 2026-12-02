@@ -24,6 +24,7 @@ import { Checkbox } from "./ui/checkbox";
 import ErrorAlert from "./ErrorAlert";
 import ErrorMessage from "./ErrorMessage";
 import CollarDot from "./CollarDot";
+import SearchableSelect from "./SearchableSelect";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -37,8 +38,7 @@ import {
 import type { Cat } from "./CatsTable";
 import type { Kennel } from "./KennelsTable";
 
-const OTHER_COLOR = "__other__";
-// "No collar" is stored as null, like an unset collar; this select-only value
+// "No collar" is stored as null, like an unset collar; this picker-only value
 // lets the form tell an explicit "No collar" apart from "not picked yet".
 const NO_COLLAR = "__none__";
 
@@ -83,17 +83,6 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
   const isGrouped = !!cat && cat.groupId !== null;
   const queryClient = useQueryClient();
 
-  const [isOtherColor, setIsOtherColor] = useState(
-    () =>
-      !!cat &&
-      !CAT_COLOR_PATTERNS.includes(cat.colorPattern as (typeof CAT_COLOR_PATTERNS)[number]),
-  );
-
-  // A stored collar that isn't on the picklist (typed before the picklist
-  // existed, or entered under "Other") opens in Other mode with its text kept.
-  const [isOtherCollar, setIsOtherCollar] = useState(
-    () => !!cat?.collarColor && !matchCollarColor(cat.collarColor),
-  );
   // Collar is a required choice in the form (the API keeps it optional): a new
   // cat starts at "Select collar color"; editing a cat with none shows "No collar".
   const [noCollarChosen, setNoCollarChosen] = useState(() => !!cat && !cat.collarColor);
@@ -153,12 +142,11 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
   // Bonded is pairwise: only offered when this cat joins one individual cat.
   const canBond = !!sharedWith && !sharedWith.group && sharedWith.cats.length === 1;
 
-  const collarPicked = isOtherCollar || noCollarChosen || !!collarColor;
+  const collarPicked = noCollarChosen || !!collarColor?.trim();
 
   // Returns the collar error to show, if any. Checked outside the zod resolver
   // because "No collar" and "not picked yet" are both an empty value there.
   const collarError = (): string | undefined => {
-    if (isOtherCollar && !form.getValues("collarColor")?.trim()) return "Describe the collar";
     if (!collarPicked) return "Select a collar color";
     return undefined;
   };
@@ -250,73 +238,41 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
         </div>
         <div className="space-y-2">
           <Label htmlFor="colorPatternSelect">Color/Pattern</Label>
-          <NativeSelect
+          <SearchableSelect
             id="colorPatternSelect"
-            value={isOtherColor ? OTHER_COLOR : colorPattern}
-            onChange={(e) => {
-              if (e.target.value === OTHER_COLOR) {
-                setIsOtherColor(true);
-                form.setValue("colorPattern", "", { shouldValidate: true });
-              } else {
-                setIsOtherColor(false);
-                form.setValue("colorPattern", e.target.value, { shouldValidate: true });
-              }
-            }}
-          >
-            <NativeSelectOption value="">Select a color/pattern</NativeSelectOption>
-            {CAT_COLOR_PATTERNS.map((pattern) => (
-              <NativeSelectOption key={pattern} value={pattern}>
-                {pattern}
-              </NativeSelectOption>
-            ))}
-            <NativeSelectOption value={OTHER_COLOR}>Other</NativeSelectOption>
-          </NativeSelect>
-          {isOtherColor && (
-            <Input
-              placeholder="Describe the color/pattern"
-              aria-invalid={!!form.formState.errors.colorPattern}
-              {...form.register("colorPattern")}
-            />
-          )}
+            options={CAT_COLOR_PATTERNS}
+            value={colorPattern}
+            onChange={(value) => form.setValue("colorPattern", value, { shouldValidate: true })}
+            placeholder="Select a color/pattern"
+            searchPlaceholder="Search or type a color/pattern…"
+            invalid={!!form.formState.errors.colorPattern}
+          />
           <ErrorMessage message={form.formState.errors.colorPattern?.message} />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="collarColorSelect" className="flex items-center gap-2">
-            Collar Color
-            {collarColor ? (
-              <CollarDot color={collarColor} />
-            ) : (
-              noCollarChosen && <CollarDot color={null} />
-            )}
-          </Label>
-          <NativeSelect
+          {/* The chosen collar's dot shows inside the picker. */}
+          <Label htmlFor="collarColorSelect">Collar Color</Label>
+          <SearchableSelect
             id="collarColorSelect"
-            aria-invalid={!!form.formState.errors.collarColor}
-            value={isOtherCollar ? OTHER_COLOR : collarColor || (noCollarChosen ? NO_COLLAR : "")}
-            onChange={(e) => {
-              const value = e.target.value;
-              setIsOtherCollar(value === OTHER_COLOR);
-              setNoCollarChosen(value === NO_COLLAR);
-              const stored = value === OTHER_COLOR || value === NO_COLLAR ? "" : value;
-              form.setValue("collarColor", stored, { shouldValidate: true });
+            options={COLLAR_COLORS}
+            value={collarColor ?? ""}
+            onChange={(value) => {
+              setNoCollarChosen(false);
+              form.setValue("collarColor", value, { shouldValidate: true });
             }}
-          >
-            <NativeSelectOption value="">Select collar color</NativeSelectOption>
-            <NativeSelectOption value={NO_COLLAR}>No collar</NativeSelectOption>
-            {COLLAR_COLORS.map((color) => (
-              <NativeSelectOption key={color} value={color}>
-                {color}
-              </NativeSelectOption>
-            ))}
-            <NativeSelectOption value={OTHER_COLOR}>Other</NativeSelectOption>
-          </NativeSelect>
-          {isOtherCollar && (
-            <Input
-              id="collarColor"
-              placeholder="Describe the collar"
-              {...form.register("collarColor")}
-            />
-          )}
+            leadingOptions={[
+              { value: NO_COLLAR, label: "No collar", icon: <CollarDot color={null} /> },
+            ]}
+            selectedLeading={noCollarChosen ? NO_COLLAR : undefined}
+            onLeadingSelect={() => {
+              setNoCollarChosen(true);
+              form.setValue("collarColor", "", { shouldValidate: true });
+            }}
+            renderIcon={(value) => <CollarDot color={value} />}
+            placeholder="Select collar color"
+            searchPlaceholder="Search or type a collar color…"
+            invalid={!!form.formState.errors.collarColor}
+          />
           <ErrorMessage message={form.formState.errors.collarColor?.message} />
         </div>
         <div className="space-y-2">
