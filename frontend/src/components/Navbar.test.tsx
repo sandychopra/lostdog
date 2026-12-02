@@ -1,5 +1,6 @@
 import { describe, expect, mock, test } from "bun:test";
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { renderWithQuery } from "../test/render";
 
 let role = "Volunteer";
@@ -49,5 +50,21 @@ describe("Navbar", () => {
       "/shift-reports/42/edit",
     );
     myDraft = null;
+  });
+
+  // A single trigger for every screen size: phones used to get a decorative
+  // circle that didn't open anything.
+  test("the account circle is one button that opens the account menu", async () => {
+    role = "Volunteer";
+    renderWithQuery(<Navbar />);
+
+    const triggers = screen.getAllByRole("button", { name: "Account menu for Vera Volunteer" });
+    expect(triggers).toHaveLength(1);
+    expect(triggers[0]).not.toHaveClass("hidden");
+
+    await userEvent.click(triggers[0]!);
+    expect(await screen.findByRole("menuitem", { name: "Feedback" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Change password" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeInTheDocument();
   });
 });
