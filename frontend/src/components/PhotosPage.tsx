@@ -1,14 +1,17 @@
 import { useState } from "react";
 import { shiftTypeLabel } from "shared/constants/shiftType.ts";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { Download, Pencil } from "lucide-react";
 import { Role } from "shared/constants/role.ts";
 import { api } from "../lib/api";
 import { authClient } from "../lib/auth-client";
 import { downloadFromApi } from "../lib/download";
-import { catOptionLabel, useCatOptions } from "../lib/useCatOptions";
-import type { CatOption } from "./CatMultiSelect";
+import { useCatOptions, type CatOption } from "../lib/useCatOptions";
+import { usePageSize } from "../lib/usePagination";
+import { cn } from "../lib/utils";
+import CatCombobox from "./CatCombobox";
+import Pagination from "./Pagination";
 import AuthenticatedImage from "./AuthenticatedImage";
 import DeletePhotoButton from "./DeletePhotoButton";
 import ErrorAlert from "./ErrorAlert";
@@ -19,10 +22,12 @@ import { Button } from "./ui/button";
 import { Label } from "./ui/label";
 import { Skeleton } from "./ui/skeleton";
 import { NativeSelect, NativeSelectOption } from "./ui/native-select";
-import { Checkbox } from "./ui/checkbox";
+import { Input } from "./ui/input";
+import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
 import { Card } from "./ui/card";
 
-const PAGE_SIZE = 48;
+const PHOTO_PAGE_SIZE_OPTIONS = [24, 48, 96] as const;
+const DEFAULT_PHOTO_PAGE_SIZE = 48;
 
 interface BrowsePhoto extends ShiftReportPhoto {
   shiftReport: { id: number; date: string; shiftType: string | null };
@@ -103,77 +108,190 @@ function PhotoTile({
   );
 }
 
+type PhotoScope = "current" | "left" | "unassigned" | "all";
+
+const SCOPES: [PhotoScope, string][] = [
+  ["current", "At PetSmart"],
+  ["left", "Left PetSmart"],
+  ["unassigned", "Unassigned"],
+  ["all", "All"],
+];
+
+const CHIP_CLASS =
+  "h-9 rounded-full bg-white px-3 text-foreground data-[state=on]:border-navy data-[state=on]:bg-navy data-[state=on]:text-white data-[state=on]:hover:bg-navy data-[state=on]:hover:text-white";
+
+/** The cats the picker offers under each chip. */
+function catFitsScope(cat: CatOption, scope: PhotoScope): boolean {
+  if (scope === "current") return cat.active;
+  if (scope === "left") return !cat.active;
+  return scope === "all";
+}
+
 export default function PhotosPage() {
   const { data: session } = authClient.useSession();
   const isAdmin = session?.user.role === Role.Admin;
+  const myId = session?.user.id;
 
-  const [catId, setCatId] = useState("");
-  const [unassigned, setUnassigned] = useState(false);
-  const [limit, setLimit] = useState(PAGE_SIZE);
+  const [scope, setScope] = useState<PhotoScope>("current");
+  const [catId, setCatId] = useState<number | null>(null);
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [uploadedById, setUploadedById] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = usePageSize(
+    "photos.pageSize",
+    PHOTO_PAGE_SIZE_OPTIONS,
+    DEFAULT_PHOTO_PAGE_SIZE,
+  );
   const [zipError, setZipError] = useState(false);
 
   const { data: cats } = useCatOptions();
+  const pickerCats = (cats ?? []).filter((cat) => catFitsScope(cat, scope));
 
-  const filterParams = unassigned ? { unassigned: true } : catId ? { catId: Number(catId) } : {};
-
-  const {
-    data: photos,
-    isLoading,
-    error,
-  } = useQuery({
-    queryKey: ["photos", filterParams, limit],
+  const { data: uploaders } = useQuery({
+    queryKey: ["photos", "uploaders"],
     queryFn: async () => {
-      const { data } = await api.get<{ photos: BrowsePhoto[] }>("/api/photos", {
-        params: { ...filterParams, limit },
-      });
-      return data.photos;
+      const { data } = await api.get<{ uploaders: { id: string; name: string }[] }>(
+        "/api/photos/uploaders",
+      );
+      return data.uploaders;
     },
   });
+  const otherUploaders = (uploaders ?? []).filter((u) => u.id !== myId);
+
+  const filters: Record<string, string> = {
+    scope,
+    ...(catId !== null && { catId: String(catId) }),
+    ...(from && { from }),
+    ...(to && { to }),
+    ...(uploadedById && { uploadedById }),
+  };
+  const filtersActive = scope !== "current" || catId !== null || !!from || !!to || !!uploadedById;
+
+  const { data, isLoading, isPlaceholderData, error } = useQuery({
+    queryKey: ["photos", filters, page, pageSize],
+    queryFn: async () => {
+      const { data } = await api.get<{ photos: BrowsePhoto[]; total: number }>("/api/photos", {
+        params: { ...filters, limit: pageSize, offset: (page - 1) * pageSize },
+      });
+      return data;
+    },
+    placeholderData: keepPreviousData,
+  });
+  const photos = data?.photos;
+  const total = data?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
+  function resetPaging<T>(setter: (v: T) => void) {
+    return (v: T) => {
+      setter(v);
+      setPage(1);
+    };
+  }
+
+  function changeScope(next: PhotoScope) {
+    setScope(next);
+    setPage(1);
+    // Keep the picked cat only if it still belongs under the new chip.
+    const picked = cats?.find((cat) => cat.id === catId);
+    if (picked && !catFitsScope(picked, next)) setCatId(null);
+  }
+
+  function clearFilters() {
+    setScope("current");
+    setCatId(null);
+    setFrom("");
+    setTo("");
+    setUploadedById("");
+    setPage(1);
+  }
 
   return (
     <AppLayout width="5xl">
       <h1 className="mb-6 text-3xl font-bold">Photos</h1>
 
       <div className="mb-6 flex flex-wrap items-end gap-3">
-        <div className="space-y-1">
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          aria-label="Which cats"
+          className="w-full flex-wrap"
+          value={scope}
+          // Re-clicking the selected chip yields "": go back to the default.
+          onValueChange={(next) => changeScope(next === "" ? "current" : (next as PhotoScope))}
+        >
+          {SCOPES.map(([value, label]) => (
+            <ToggleGroupItem key={value} value={value} className={CHIP_CLASS}>
+              {label}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        <div className="w-full space-y-1 sm:w-auto">
           <Label htmlFor="photoCat">Cat</Label>
-          <NativeSelect
+          <CatCombobox
             id="photoCat"
-            className="w-fit"
+            cats={pickerCats}
             value={catId}
-            disabled={unassigned}
-            onChange={(e) => {
-              setCatId(e.target.value);
-              setLimit(PAGE_SIZE);
-            }}
+            disabled={scope === "unassigned"}
+            onChange={resetPaging(setCatId)}
+          />
+        </div>
+        <div className="w-full space-y-1 sm:w-auto">
+          <Label htmlFor="photoFrom">From</Label>
+          <Input
+            id="photoFrom"
+            type="date"
+            className="w-full sm:w-auto"
+            value={from}
+            onChange={(e) => resetPaging(setFrom)(e.target.value)}
+          />
+        </div>
+        <div className="w-full space-y-1 sm:w-auto">
+          <Label htmlFor="photoTo">To</Label>
+          <Input
+            id="photoTo"
+            type="date"
+            className="w-full sm:w-auto"
+            value={to}
+            onChange={(e) => resetPaging(setTo)(e.target.value)}
+          />
+        </div>
+        <div className="w-full space-y-1 sm:w-auto">
+          <Label htmlFor="photoUploader">Uploaded by</Label>
+          <NativeSelect
+            id="photoUploader"
+            className="w-full sm:w-fit"
+            value={uploadedById}
+            onChange={(e) => resetPaging(setUploadedById)(e.target.value)}
           >
-            <NativeSelectOption value="">All cats</NativeSelectOption>
-            {cats?.map((cat) => (
-              <NativeSelectOption key={cat.id} value={cat.id}>
-                {catOptionLabel(cat)}
+            <NativeSelectOption value="">Anyone</NativeSelectOption>
+            {myId && <NativeSelectOption value={myId}>Me</NativeSelectOption>}
+            {otherUploaders.map((u) => (
+              <NativeSelectOption key={u.id} value={u.id}>
+                {u.name}
               </NativeSelectOption>
             ))}
           </NativeSelect>
         </div>
-        <label className="flex h-10 items-center gap-2 text-sm">
-          <Checkbox
-            checked={unassigned}
-            onCheckedChange={(checked) => {
-              setUnassigned(checked === true);
-              setLimit(PAGE_SIZE);
-            }}
-          />
-          Unassigned only
-        </label>
+        {filtersActive && (
+          <Button variant="ghost" onClick={clearFilters}>
+            Clear filters
+          </Button>
+        )}
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground" aria-live="polite">
+          {data ? `${total} ${total === 1 ? "photo" : "photos"}` : "\u00a0"}
+        </p>
         {isAdmin && (
           <Button
             variant="secondary"
-            disabled={!photos || photos.length === 0}
+            disabled={total === 0}
             onClick={() => {
               setZipError(false);
               downloadFromApi(
-                "/api/photos/download-zip" +
-                  (unassigned ? "?unassigned=true" : catId ? `?catId=${catId}` : ""),
+                `/api/photos/download-zip?${new URLSearchParams(filters).toString()}`,
                 "photos.zip",
               ).catch(() => setZipError(true));
             }}
@@ -191,28 +309,46 @@ export default function PhotosPage() {
         <Skeleton className="h-48 w-full" />
       ) : photos && photos.length > 0 ? (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          <div
+            className={cn(
+              "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4",
+              isPlaceholderData && "opacity-60",
+            )}
+          >
             {photos.map((photo) => (
               <PhotoTile
                 key={photo.id}
                 photo={photo}
                 canDownload={isAdmin}
-                canEditTags={isAdmin || photo.uploadedBy.id === session?.user.id}
-                canDelete={isAdmin || photo.uploadedBy.id === session?.user.id}
+                canEditTags={isAdmin || photo.uploadedBy.id === myId}
+                canDelete={isAdmin || photo.uploadedBy.id === myId}
                 catOptions={cats ?? []}
               />
             ))}
           </div>
-          {photos.length >= limit && (
-            <div className="mt-4 flex justify-center">
-              <Button variant="secondary" onClick={() => setLimit((l) => l + PAGE_SIZE)}>
-                Load more
-              </Button>
-            </div>
-          )}
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            onPageChange={(next) => {
+              setPage(next);
+              window.scrollTo({ top: 0 });
+            }}
+            pageSize={pageSize}
+            onPageSizeChange={resetPaging(setPageSize)}
+            pageSizeLabel="Photos per page"
+            pageSizeOptions={PHOTO_PAGE_SIZE_OPTIONS}
+            pending={isPlaceholderData}
+          />
         </>
       ) : (
-        <p className="text-sm text-muted-foreground">No photos match.</p>
+        <div className="space-y-2 text-sm text-muted-foreground">
+          <p>No photos match.</p>
+          {filtersActive && (
+            <Button variant="secondary" size="sm" onClick={clearFilters}>
+              Clear filters
+            </Button>
+          )}
+        </div>
       )}
     </AppLayout>
   );

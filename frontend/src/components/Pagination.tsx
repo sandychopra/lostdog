@@ -15,10 +15,12 @@ interface PaginationProps {
   pageSizeLabel: string;
   /** The next page is still loading: dim the bar and hold the buttons. */
   pending?: boolean;
+  /** Choices for the per-page picker; defaults to the shared list sizes. */
+  pageSizeOptions?: readonly number[];
 }
 
 // Prev / "Page X of Y" / Next, plus a "Per page" picker. Shared by the shift
-// reports, notifications and cats lists.
+// reports, notifications, cats and photos lists.
 export default function Pagination({
   page,
   totalPages,
@@ -27,6 +29,7 @@ export default function Pagination({
   onPageSizeChange,
   pageSizeLabel,
   pending = false,
+  pageSizeOptions = PAGE_SIZE_OPTIONS,
 }: PaginationProps) {
   return (
     <nav
@@ -68,7 +71,7 @@ export default function Pagination({
             value={String(pageSize)}
             onChange={(e) => onPageSizeChange(Number(e.target.value))}
           >
-            {PAGE_SIZE_OPTIONS.map((size) => (
+            {pageSizeOptions.map((size) => (
               <NativeSelectOption key={size} value={String(size)}>
                 {size}
               </NativeSelectOption>

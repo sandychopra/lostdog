@@ -14,7 +14,8 @@ import { photoStorageKeys, queueStorageDeletes } from "../lib/storageDeletes.ts"
 import { ZipArchive } from "archiver";
 import { requireAdmin } from "../middleware/requireAdmin.ts";
 import { buildPhotoFilename, uniqueFilename } from "../lib/photoFilename.ts";
-import { parseIdParam, parsePaging, submittedOnly } from "../lib/reportQueries.ts";
+import { parsePaging, submittedOnly } from "../lib/reportQueries.ts";
+import { photoBrowseWhere } from "../lib/photoBrowse.ts";
 import { detectImageType, isAllowedImageType } from "../lib/imageType.ts";
 import { Prisma } from "../generated/prisma/client.ts";
 
@@ -234,43 +235,44 @@ const browseInclude = {
   shiftReport: { select: { id: true, date: true, shiftType: true } },
 } as const;
 
-// `?catId=` → photos tagged with that cat; `?unassigned=true` → photos with no
-// tags; neither → all. Submitted reports only, newest first.
-function browseWhere(query: Record<string, unknown>): Prisma.PhotoWhereInput | null {
-  const catId = parseIdParam(query.catId);
-  if (catId === null) return null;
-  const tagFilter: Prisma.PhotoWhereInput =
-    query.unassigned === "true"
-      ? { tags: { none: {} } }
-      : catId !== undefined
-        ? { tags: { some: { catId } } }
-        : {};
-  return { AND: [{ shiftReport: submittedOnly }, tagFilter] };
-}
-
 router.get("/", requireAuth, async (req, res: Response) => {
-  const where = browseWhere(req.query);
+  const where = photoBrowseWhere(req.query);
   if (!where) {
-    res.status(400).json({ error: "Invalid catId" });
+    res.status(400).json({ error: "Invalid filter value" });
     return;
   }
 
-  const photos = await prisma.photo.findMany({
-    where,
-    include: browseInclude,
-    orderBy: [{ uploadedAt: "desc" }, { id: "desc" }],
-    ...parsePaging(req.query),
-  });
+  // total lets the grid show "Page X of Y" without fetching every photo.
+  const [photos, total] = await prisma.$transaction([
+    prisma.photo.findMany({
+      where,
+      include: browseInclude,
+      orderBy: [{ uploadedAt: "desc" }, { id: "desc" }],
+      ...parsePaging(req.query),
+    }),
+    prisma.photo.count({ where }),
+  ]);
 
-  res.json({ photos });
+  res.json({ photos, total });
+});
+
+// Everyone who has a photo on a submitted report, for the browse view's
+// uploader filter. Includes deactivated users so their photos stay findable.
+router.get("/uploaders", requireAuth, async (_req, res: Response) => {
+  const uploaders = await prisma.user.findMany({
+    where: { uploadedPhotos: { some: { shiftReport: submittedOnly } } },
+    select: { id: true, name: true },
+    orderBy: [{ name: "asc" }, { id: "asc" }],
+  });
+  res.json({ uploaders });
 });
 
 // Admin-only bulk download of the original files matching the same filter as
 // the browse view. Declared before "/:id/..." routes for clarity.
 router.get("/download-zip", requireAuth, requireAdmin, async (req, res: Response) => {
-  const where = browseWhere(req.query);
+  const where = photoBrowseWhere(req.query);
   if (!where) {
-    res.status(400).json({ error: "Invalid catId" });
+    res.status(400).json({ error: "Invalid filter value" });
     return;
   }
 
