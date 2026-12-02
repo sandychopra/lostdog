@@ -3,18 +3,29 @@ import { useState } from "react";
 export const PAGE_SIZE_OPTIONS = [5, 10, 25] as const;
 export const DEFAULT_PAGE_SIZE = 10;
 
-function readSavedPageSize(storageKey: string): number {
+function readSavedPageSize(
+  storageKey: string,
+  options: readonly number[],
+  fallback: number,
+): number {
   try {
     const saved = Number(localStorage.getItem(storageKey));
-    return (PAGE_SIZE_OPTIONS as readonly number[]).includes(saved) ? saved : DEFAULT_PAGE_SIZE;
+    return options.includes(saved) ? saved : fallback;
   } catch {
-    return DEFAULT_PAGE_SIZE;
+    return fallback;
   }
 }
 
-/** Each person's last "per page" choice for a list, kept on their device. */
-export function usePageSize(storageKey: string): [number, (size: number) => void] {
-  const [pageSize, setPageSize] = useState(() => readSavedPageSize(storageKey));
+/**
+ * Each person's last "per page" choice for a list, kept on their device. Lists
+ * with their own sizes (e.g. the photo grid) pass `options` and `fallback`.
+ */
+export function usePageSize(
+  storageKey: string,
+  options: readonly number[] = PAGE_SIZE_OPTIONS,
+  fallback: number = DEFAULT_PAGE_SIZE,
+): [number, (size: number) => void] {
+  const [pageSize, setPageSize] = useState(() => readSavedPageSize(storageKey, options, fallback));
   function update(size: number) {
     setPageSize(size);
     try {

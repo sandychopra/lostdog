@@ -83,3 +83,28 @@ describe("Admin-only downloads", () => {
     expect(res.status).toBe(403);
   });
 });
+
+describe("GET /api/photos — browse filters", () => {
+  test("returns the page and the total", async () => {
+    const res = await server.call("GET", "/?scope=all", uploader);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ photos: expect.any(Array), total: expect.any(Number) });
+  });
+
+  test("rejects an unknown scope or a bad date", async () => {
+    expect((await server.call("GET", "/?scope=bogus", uploader)).status).toBe(400);
+    expect((await server.call("GET", "/?from=nope", uploader)).status).toBe(400);
+  });
+
+  test("the zip rejects the same bad filters", async () => {
+    expect((await server.call("GET", "/download-zip?scope=bogus", admin)).status).toBe(400);
+  });
+
+  test("lists uploaders for the uploader filter", async () => {
+    const res = await server.call("GET", "/uploaders", uploader);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ uploaders: expect.any(Array) });
+  });
+});
