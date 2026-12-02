@@ -106,18 +106,15 @@ export default function Navbar() {
           )}
           {session && (
             <>
-              <span
-                aria-hidden="true"
-                className="grid size-9 place-content-center rounded-full bg-white/15 text-sm font-bold md:hidden"
-              >
-                {initialsOf(session.user.name)}
-              </span>
+              {/* Same menu on every screen size; on phones the 44px trigger is a comfortable tap target around the 36px circle. */}
               <DropdownMenu>
                 <DropdownMenuTrigger
                   aria-label={`Account menu for ${session.user.name}`}
-                  className="hidden size-9 cursor-pointer place-content-center rounded-full bg-white/15 text-sm font-bold hover:bg-white/25 focus-visible:ring-2 focus-visible:ring-gold focus-visible:outline-none md:grid"
+                  className="group grid size-11 cursor-pointer place-content-center rounded-full focus-visible:outline-none md:size-9"
                 >
-                  {initialsOf(session.user.name)}
+                  <span className="grid size-9 place-content-center rounded-full bg-white/15 text-sm font-bold group-hover:bg-white/25 group-focus-visible:ring-2 group-focus-visible:ring-gold">
+                    {initialsOf(session.user.name)}
+                  </span>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <div className="px-2 py-1.5 text-sm font-bold text-navy">{session.user.name}</div>
