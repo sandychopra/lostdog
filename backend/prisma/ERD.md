@@ -316,6 +316,42 @@ erDiagram
     DateTime created_at 
     }
   
+
+  "feedback" {
+    Int id "🗝️"
+    FeedbackType type 
+    String title 
+    String description 
+    FeedbackStatus status 
+    FeedbackPriority priority "❓"
+    String internal_notes "❓"
+    String page_url "❓"
+    String user_agent "❓"
+    String submitted_by_id 
+    DateTime status_changed_at "❓"
+    DateTime created_at 
+    DateTime updated_at 
+    }
+  
+
+  "feedback_comment" {
+    Int id "🗝️"
+    Int feedback_id 
+    String author_id 
+    String body 
+    DateTime created_at 
+    }
+  
+
+  "feedback_attachment" {
+    Int id "🗝️"
+    Int feedback_id 
+    String uploaded_by_id 
+    String storage_key 
+    String thumbnail_key "❓"
+    DateTime created_at 
+    }
+  
     "session" }o--|| "user" : "user"
     "account" }o--|| "user" : "user"
     "cat" }o--|o "kennel" : "kennel"
@@ -370,4 +406,9 @@ erDiagram
     "activity_log" }o--|o "user" : "actor"
     "medical_note" }o--|| "shift_report" : "shiftReport"
     "medical_note" }o--|| "cat" : "cat"
+    "feedback" }o--|| "user" : "submittedBy"
+    "feedback_comment" }o--|| "feedback" : "feedback"
+    "feedback_comment" }o--|| "user" : "author"
+    "feedback_attachment" }o--|| "feedback" : "feedback"
+    "feedback_attachment" }o--|| "user" : "uploadedBy"
 ```

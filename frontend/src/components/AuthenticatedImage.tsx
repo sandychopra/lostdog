@@ -4,6 +4,10 @@ import { api } from "../lib/api";
 
 interface AuthenticatedImageProps {
   photoId: number;
+  /** Where the image's `/url` and `/file` endpoints live; defaults to the shift report photo. */
+  apiPath?: string;
+  /** "thumb" (default) for grid tiles; "full" for an enlarged view. */
+  size?: "thumb" | "full";
   alt: string;
   className?: string;
   onClick?: () => void;
@@ -12,7 +16,7 @@ interface AuthenticatedImageProps {
 // The backend signs URLs for 15 minutes; refresh well before that.
 const SIGNED_URL_STALE_MS = 10 * 60 * 1000;
 
-// Every call site is a grid tile, so this always shows the thumbnail. With
+// Shows the thumbnail unless `size="full"`. With
 // bucket storage the backend returns a short-lived signed URL the <img> loads
 // directly from the bucket. With local disk (dev) it returns `url: null` and
 // the image is fetched as a blob through the shared axios instance (rather
@@ -20,6 +24,8 @@ const SIGNED_URL_STALE_MS = 10 * 60 * 1000;
 // frontend/backend ending up same-site for cookies — see implementation plan.
 export default function AuthenticatedImage({
   photoId,
+  apiPath = `/api/photos/${photoId}`,
+  size = "thumb",
   alt,
   className,
   onClick,
@@ -28,10 +34,10 @@ export default function AuthenticatedImage({
   const resigned = useRef(false);
 
   const { data: signedUrl } = useQuery({
-    queryKey: ["photoUrl", photoId],
+    queryKey: ["photoUrl", apiPath, size],
     queryFn: async () => {
-      const { data } = await api.get<{ url: string | null }>(`/api/photos/${photoId}/url`, {
-        params: { size: "thumb" },
+      const { data } = await api.get<{ url: string | null }>(`${apiPath}/url`, {
+        params: size === "thumb" ? { size: "thumb" } : undefined,
       });
       return data.url;
     },
@@ -39,10 +45,10 @@ export default function AuthenticatedImage({
   });
 
   const { data: blob } = useQuery({
-    queryKey: ["photoFile", photoId],
+    queryKey: ["photoFile", apiPath, size],
     queryFn: async () => {
-      const { data } = await api.get<Blob>(`/api/photos/${photoId}/file`, {
-        params: { size: "thumb" },
+      const { data } = await api.get<Blob>(`${apiPath}/file`, {
+        params: size === "thumb" ? { size: "thumb" } : undefined,
         responseType: "blob",
       });
       return data;
@@ -68,7 +74,7 @@ export default function AuthenticatedImage({
   const handleError = () => {
     if (!signedUrl || resigned.current) return;
     resigned.current = true;
-    void queryClient.invalidateQueries({ queryKey: ["photoUrl", photoId] });
+    void queryClient.invalidateQueries({ queryKey: ["photoUrl", apiPath, size] });
   };
 
   return (

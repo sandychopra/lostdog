@@ -14,6 +14,9 @@ import CatDetailPage from "./components/CatDetailPage";
 import KennelDetailPage from "./components/KennelDetailPage";
 import PhotosPage from "./components/PhotosPage";
 import NotificationsPage from "./components/NotificationsPage";
+import FeedbackPage from "./components/FeedbackPage";
+import FeedbackFormPage from "./components/FeedbackFormPage";
+import FeedbackDetailPage from "./components/FeedbackDetailPage";
 import RequireAuth from "./components/RequireAuth";
 import RequireAdmin from "./components/RequireAdmin";
 import ReloadPrompt from "./components/ReloadPrompt";
@@ -122,6 +125,38 @@ export default function App() {
           element={
             <RequireAuth>
               <NotificationsPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/feedback"
+          element={
+            <RequireAuth>
+              <FeedbackPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/feedback/new"
+          element={
+            <RequireAuth>
+              <FeedbackFormPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/feedback/:id"
+          element={
+            <RequireAuth>
+              <FeedbackDetailPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/feedback/:id/edit"
+          element={
+            <RequireAuth>
+              <FeedbackFormPage />
             </RequireAuth>
           }
         />

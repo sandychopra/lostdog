@@ -17,6 +17,7 @@ import groupsRouter from "./routes/groups.ts";
 import littersRouter from "./routes/litters.ts";
 import shiftReportsRouter from "./routes/shiftReports.ts";
 import photosRouter from "./routes/photos.ts";
+import feedbackRouter from "./routes/feedback.ts";
 import notificationsRouter from "./routes/notifications.ts";
 import signTasksRouter from "./routes/signTasks.ts";
 import kennelMoveRequestsRouter from "./routes/kennelMoveRequests.ts";
@@ -113,6 +114,7 @@ app.use("/api/notifications", notificationsRouter);
 app.use("/api/sign-tasks", signTasksRouter);
 app.use("/api/kennel-move-requests", kennelMoveRequestsRouter);
 app.use("/api/kennel-prep-checklists", kennelPrepChecklistsRouter);
+app.use("/api/feedback", feedbackRouter);
 
 app.get("/api/health", async (_req, res) => {
   try {
