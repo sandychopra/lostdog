@@ -195,6 +195,15 @@ Nice to have, not blocking launch:
 - [ ] Slim the production image: the release stage installs frontend runtime deps too (~660 MB of `node_modules`) that the server never uses
 - [x] Redirect `www.7cornerscats.com` → `https://7cornerscats.com` (done Nov 28, 2026; a proxied `www` CNAME plus the Cloudflare redirect rule `www to apex`, 301; see `docs/external-services.md#the-apps-address`)
 
+## Addition — In-app feedback
+Goal: let volunteers report bugs and suggest improvements without leaving the app, ahead of the Phase 10 pilot.
+Status: Done (Dec 1, 2026)
+
+- `Feedback` (Bug/Enhancement; New → Under review → Planned → Done / Won't do; admin-set priority; admin-only internal notes; auto-captured page and, for bugs, user agent), `FeedbackComment` thread, `FeedbackAttachment` screenshots (max 3, under `feedback/<id>/`, deleted via the storage outbox and covered by `storage:reconcile`)
+- A Volunteer sees only their own items (others' return 404); Admins see all and triage. The submitter can edit/delete/change screenshots only while New; both sides can reply at any status. No email notifications
+- `/feedback` list with server-side paging and filters (type, status incl. "open", text search, date range; priority and submitter for Admins), `/feedback/new`, `/feedback/:id`, `/feedback/:id/edit`; reached from the account menu (desktop) and the More sheet (phones)
+- Image-upload plumbing shared with photos now lives in `backend/src/lib/imageUpload.ts`
+
 ## Phase 10 — QA & launch
 Goal: confident handoff to real volunteers.
 Status: Not started

@@ -38,8 +38,8 @@ export default function DeletePhotoButton({
       queryClient.invalidateQueries({ queryKey: ["shiftReports"] });
       queryClient.invalidateQueries({ queryKey: ["photos"] });
       queryClient.invalidateQueries({ queryKey: ["catHistory"] });
-      queryClient.removeQueries({ queryKey: ["photoUrl", photoId] });
-      queryClient.removeQueries({ queryKey: ["photoFile", photoId] });
+      queryClient.removeQueries({ queryKey: ["photoUrl", `/api/photos/${photoId}`] });
+      queryClient.removeQueries({ queryKey: ["photoFile", `/api/photos/${photoId}`] });
       onDeleted?.();
     },
   });

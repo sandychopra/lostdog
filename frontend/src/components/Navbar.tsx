@@ -1,5 +1,5 @@
-import { Link, NavLink, useNavigate } from "react-router";
-import { KeyRound, LogOut } from "lucide-react";
+import { Link, NavLink, useLocation, useNavigate } from "react-router";
+import { KeyRound, LogOut, MessageSquareText } from "lucide-react";
 import { Role } from "shared/constants/role.ts";
 import { authClient } from "../lib/auth-client";
 import { useReportShortcut } from "../lib/useMyDraft";
@@ -51,6 +51,7 @@ export default function Navbar() {
   const signOut = useSignOut();
   const reportShortcut = useReportShortcut();
   const ReportIcon = reportShortcut.icon;
+  const { pathname } = useLocation();
 
   const items = session
     ? NAV_ITEMS.filter((item) => !item.adminOnly || session.user.role === Role.Admin)
@@ -120,6 +121,12 @@ export default function Navbar() {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <div className="px-2 py-1.5 text-sm font-bold text-navy">{session.user.name}</div>
+                  <DropdownMenuItem asChild>
+                    <Link to="/feedback" state={{ from: pathname }}>
+                      <MessageSquareText className="size-4" />
+                      Feedback
+                    </Link>
+                  </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <Link to="/account/password">
                       <KeyRound className="size-4" />

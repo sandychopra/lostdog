@@ -9,6 +9,11 @@ import {
   dismissNotificationSchema,
   notificationCommentSchema,
 } from "./notifications.ts";
+import {
+  adminFeedbackUpdateSchema,
+  createFeedbackSchema,
+  feedbackCommentSchema,
+} from "./feedback.ts";
 import { updatePhotoTagsSchema } from "./photos.ts";
 import { createUserSchema, updateUserSchema } from "./users.ts";
 
@@ -273,5 +278,45 @@ describe("user schemas", () => {
     expect(createUserSchema.parse({ ...user, password: " secret123 " }).password).toBe(
       " secret123 ",
     );
+  });
+});
+
+describe("feedback schemas", () => {
+  test("create trims fields and drops blank optional context", () => {
+    const result = createFeedbackSchema.safeParse({
+      type: "Bug",
+      title: "  Save button  ",
+      description: " It spins forever ",
+      pageUrl: "  ",
+    });
+    expect(result.success).toBe(true);
+    expect(result.data).toEqual({
+      type: "Bug",
+      title: "Save button",
+      description: "It spins forever",
+      pageUrl: undefined,
+      userAgent: undefined,
+    });
+  });
+
+  test("create requires a valid type, title and description", () => {
+    const result = createFeedbackSchema.safeParse({ type: "Praise", title: " ", description: "" });
+    expect(messages(result)).toEqual([
+      "Choose bug or enhancement",
+      "Title is required",
+      "Description is required",
+    ]);
+  });
+
+  test("admin update accepts a partial change and null priority", () => {
+    expect(adminFeedbackUpdateSchema.safeParse({ priority: null }).success).toBe(true);
+    expect(adminFeedbackUpdateSchema.safeParse({ status: "Planned" }).success).toBe(true);
+    expect(adminFeedbackUpdateSchema.safeParse({ status: "Closed" }).success).toBe(false);
+  });
+
+  test("comment rejects an empty reply", () => {
+    expect(messages(feedbackCommentSchema.safeParse({ body: "   " }))).toEqual([
+      "Reply can't be empty",
+    ]);
   });
 });

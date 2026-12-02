@@ -9,6 +9,7 @@ import {
   LogOut,
   Megaphone,
   Menu,
+  MessageSquareText,
   UserCog,
 } from "lucide-react";
 import { Role } from "shared/constants/role.ts";
@@ -27,6 +28,7 @@ const MORE_ITEMS: {
   { to: "/kennels", label: "Kennels", icon: LayoutGrid },
   { to: "/photos", label: "Photos", icon: Camera },
   { to: "/users", label: "Users", icon: UserCog, adminOnly: true },
+  { to: "/feedback", label: "Feedback", icon: MessageSquareText },
 ];
 
 const tabClass =
@@ -117,6 +119,8 @@ export default function BottomNav() {
               <NavLink
                 key={to}
                 to={to}
+                // Feedback pre-fills the page the user was on.
+                state={{ from: pathname }}
                 onClick={() => setMoreOpen(false)}
                 className={({ isActive }) =>
                   cn(
