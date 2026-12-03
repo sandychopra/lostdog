@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { parseArgs } from "node:util";
 import { z } from "zod";
-import { createUserSchema } from "shared/schemas/users.ts";
+import { createUserSchema, passwordSchema } from "shared/schemas/users.ts";
 import { Role } from "../generated/prisma/enums.ts";
 import { prisma } from "../lib/prisma.ts";
 import { createUserWithPassword } from "../lib/users.ts";
@@ -30,7 +30,7 @@ const { values } = parseArgs({
 
 const generatedPassword = process.env.ADMIN_PASSWORD ? null : randomBytes(18).toString("base64url");
 
-const parsed = createUserSchema.safeParse({
+const parsed = createUserSchema.extend({ password: passwordSchema }).safeParse({
   name: values.name ?? "",
   email: values.email ?? "",
   password: process.env.ADMIN_PASSWORD ?? generatedPassword,

@@ -8,10 +8,19 @@ const base = {
   deletedAt: null,
   lastLoginAt: null,
   lastActiveAt: null,
+  invitePending: false,
 };
 const users = [
   { ...base, id: "1", name: "Vera Volunteer", email: "vera@example.com", role: "Volunteer" },
   { ...base, id: "2", name: "Ann Admin", email: "ann@example.com", role: "Admin" },
+  {
+    ...base,
+    id: "4",
+    name: "Nina New",
+    email: "nina@example.com",
+    role: "Volunteer",
+    invitePending: true,
+  },
 ];
 const deleted = {
   ...base,
@@ -94,5 +103,39 @@ describe("UsersPage", () => {
     await user.click(screen.getByRole("button", { name: "Restore" }));
 
     await waitFor(() => expect(post).toHaveBeenCalledWith("/api/users/3/restore"));
+  });
+
+  test("resends an invite to a user who hasn't set a password yet", async () => {
+    post.mockClear();
+    const user = userEvent.setup();
+    renderWithQuery(<UsersPage />);
+
+    const table = within(await screen.findByRole("table"));
+    expect(await table.findByText("Invite pending")).toBeInTheDocument();
+    await user.click(table.getByLabelText("Resend invite to Nina New"));
+    expect(screen.getByText(/valid for 7 days/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/users/4/password-link"));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Invite resent to nina@example.com.",
+    );
+  });
+
+  test("sends a password reset link to a user who has a password", async () => {
+    post.mockClear();
+    const user = userEvent.setup();
+    renderWithQuery(<UsersPage />);
+
+    const table = within(await screen.findByRole("table"));
+    await user.click(await table.findByLabelText("Send password reset link to Vera Volunteer"));
+    expect(screen.getByText(/valid for 24 hours/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/users/1/password-link"));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Password reset link sent to vera@example.com.",
+    );
   });
 });

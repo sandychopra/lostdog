@@ -3,7 +3,8 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithQuery } from "../test/render";
 
-const post = mock(async () => ({ data: { user: {} } }));
+let emailSent = true;
+const post = mock(async () => ({ data: { user: {}, emailSent } }));
 const put = mock(async () => ({ data: { user: {} } }));
 
 mock.module("../lib/api", () => ({
@@ -16,6 +17,7 @@ describe("UserForm", () => {
   beforeEach(() => {
     post.mockClear();
     put.mockClear();
+    emailSent = true;
   });
 
   afterEach(() => {
@@ -28,7 +30,6 @@ describe("UserForm", () => {
 
     await user.type(screen.getByLabelText("Name"), "Al");
     await user.type(screen.getByLabelText("Email"), "al@example.com");
-    await user.type(screen.getByLabelText("Password"), "password123");
     await user.click(screen.getByRole("button", { name: "Create User" }));
 
     expect(await screen.findByText("Name must be at least 3 characters")).toBeInTheDocument();
@@ -42,7 +43,6 @@ describe("UserForm", () => {
 
     await user.type(screen.getByLabelText("Name"), "New Volunteer");
     await user.type(screen.getByLabelText("Email"), "new@example.com");
-    await user.type(screen.getByLabelText("Password"), "password123");
     await user.selectOptions(screen.getByLabelText("Role"), "Admin");
     await user.click(screen.getByRole("button", { name: "Create User" }));
 
@@ -52,14 +52,34 @@ describe("UserForm", () => {
       expect.objectContaining({
         name: "New Volunteer",
         email: "new@example.com",
-        password: "password123",
         role: "Admin",
       }),
     );
-    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith("Invite sent to new@example.com."));
   });
 
-  test("edit mode allows a blank password and submits to the update endpoint", async () => {
+  test("admins never type a password: new users are told they'll get an invite", () => {
+    renderWithQuery(<UserForm onSuccess={() => {}} />);
+
+    expect(screen.queryByLabelText(/password/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/email them a link to choose their own password/)).toBeInTheDocument();
+  });
+
+  test("reports when the invite email couldn't be sent", async () => {
+    emailSent = false;
+    const onSuccess = mock((_notice?: string) => {});
+    const user = userEvent.setup();
+    renderWithQuery(<UserForm onSuccess={onSuccess} />);
+
+    await user.type(screen.getByLabelText("Name"), "New Volunteer");
+    await user.type(screen.getByLabelText("Email"), "new@example.com");
+    await user.click(screen.getByRole("button", { name: "Create User" }));
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    expect(onSuccess.mock.calls[0]?.[0]).toContain("couldn't be sent");
+  });
+
+  test("edit mode submits to the update endpoint", async () => {
     const onSuccess = mock(() => {});
     const user = userEvent.setup();
     renderWithQuery(
@@ -77,7 +97,6 @@ describe("UserForm", () => {
       expect.objectContaining({
         name: "Existing User",
         email: "existing@example.com",
-        password: "",
       }),
     );
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));

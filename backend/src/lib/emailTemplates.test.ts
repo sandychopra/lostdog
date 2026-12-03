@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import {
   renderNotificationEmail,
+  renderAdminPasswordResetEmail,
+  renderInviteEmail,
   renderPasswordResetEmail,
   renderShiftReportEmail,
   type NotificationForEmail,
@@ -194,6 +196,30 @@ describe("renderPasswordResetEmail", () => {
     expect(email.text).toContain("Hi Pat,");
     expect(email.text).toContain(url);
     expect(email.text).toContain("expires in 1 hour");
+  });
+});
+
+describe("renderInviteEmail", () => {
+  test("welcomes the one user, with the link, their sign-in email and a 7-day expiry", () => {
+    const url = "https://example.org/api/auth/reset-password/tok?callbackURL=x";
+    const email = renderInviteEmail({ name: "Pat", email: "pat@example.org" }, url);
+
+    expect(email.to).toBe("pat@example.org");
+    expect(email.text).toContain("Hi Pat,");
+    expect(email.text).toContain(url);
+    expect(email.text).toContain("(pat@example.org)");
+    expect(email.text).toContain("expires in 7 days");
+  });
+});
+
+describe("renderAdminPasswordResetEmail", () => {
+  test("goes to the one user, with the link and a 24-hour expiry", () => {
+    const url = "https://example.org/api/auth/reset-password/tok?callbackURL=x";
+    const email = renderAdminPasswordResetEmail({ name: "Pat", email: "pat@example.org" }, url);
+
+    expect(email.to).toBe("pat@example.org");
+    expect(email.text).toContain(url);
+    expect(email.text).toContain("expires in 24 hours");
   });
 });
 

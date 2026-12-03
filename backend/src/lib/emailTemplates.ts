@@ -312,3 +312,45 @@ export function renderPasswordResetEmail(
     ].join("\n"),
   };
 }
+
+/** Sent to a new user by passwordLinks.ts: the link sets their first password. */
+export function renderInviteEmail(
+  user: { name: string; email: string },
+  url: string,
+): EmailMessage {
+  return {
+    to: user.email,
+    subject: "Set up your Lost Dog and Cat Rescue account",
+    text: [
+      `Hi ${user.name},`,
+      "",
+      "An admin has created a shift-report account for you. Open this link to choose your password:",
+      "",
+      url,
+      "",
+      `Then sign in with this email address (${user.email}) and your new password.`,
+      "",
+      'The link works once and expires in 7 days. If it has expired, use "Forgot password" on the sign-in page or ask an admin to resend it.',
+    ].join("\n"),
+  };
+}
+
+/** Sent by passwordLinks.ts when an admin sends an existing user a reset link. */
+export function renderAdminPasswordResetEmail(
+  user: { name: string; email: string },
+  url: string,
+): EmailMessage {
+  return {
+    to: user.email,
+    subject: "Reset your Lost Dog and Cat Rescue password",
+    text: [
+      `Hi ${user.name},`,
+      "",
+      "An admin sent you a link to reset the password for your shift-report account. Open it to choose a new one:",
+      "",
+      url,
+      "",
+      "The link works once and expires in 24 hours. Until you use it, your current password keeps working.",
+    ].join("\n"),
+  };
+}

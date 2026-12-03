@@ -9,21 +9,17 @@ export const passwordSchema = z
   .refine((value) => value.trim().length >= 8, "Password must be at least 8 characters")
   .refine((value) => value.length <= 128, "Password must be at most 128 characters");
 
+// Admins never set passwords: new users get an emailed invite link to choose
+// their own, and existing users can be sent a reset link (passwordLinks.ts).
 export const createUserSchema = z.object({
   name: z.string().trim().min(3, "Name must be at least 3 characters"),
   email: z.email("Invalid email address"),
-  password: passwordSchema,
   role: z.enum(Role),
 });
 
 export type CreateUserInput = z.infer<typeof createUserSchema>;
 
-export const updateUserSchema = z.object({
-  name: z.string().trim().min(3, "Name must be at least 3 characters"),
-  email: z.email("Invalid email address"),
-  password: z.union([z.literal(""), passwordSchema]),
-  role: z.enum(Role),
-});
+export const updateUserSchema = createUserSchema;
 
 export type UpdateUserInput = z.infer<typeof updateUserSchema>;
 

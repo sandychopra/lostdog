@@ -3,14 +3,29 @@ import type { CreateUserInput } from "shared/schemas/users.ts";
 import { prisma } from "./prisma.ts";
 
 /**
+ * Creates a User with no password: the app's Users page does this and then
+ * emails an invite link (passwordLinks.ts), which creates the credential
+ * Account when they choose one. Callers validate input and check for a
+ * duplicate email first. Returns the id.
+ */
+export async function createUser({ name, email, role }: CreateUserInput): Promise<string> {
+  const userId = crypto.randomUUID();
+  const now = new Date();
+  await prisma.user.create({
+    data: { id: userId, name, email, emailVerified: false, role, createdAt: now, updatedAt: now },
+  });
+  return userId;
+}
+
+/**
  * Creates a User plus the Better Auth "credential" Account holding their
  * password hash — what sign-up would do, which is disabled (admins add users).
  * Callers validate input and check for a duplicate email first. Returns the id.
  * `mustChangePassword` makes the user pick their own password at next sign-in,
- * for a temporary one an admin chose (see requireAuth).
+ * for a generated one (see requireAuth). Only the create-admin script uses this.
  */
 export async function createUserWithPassword(
-  { name, email, password, role }: CreateUserInput,
+  { name, email, password, role }: CreateUserInput & { password: string },
   { mustChangePassword = false }: { mustChangePassword?: boolean } = {},
 ): Promise<string> {
   const hashedPassword = await hashPassword(password);

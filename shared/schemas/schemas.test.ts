@@ -15,7 +15,7 @@ import {
   feedbackCommentSchema,
 } from "./feedback.ts";
 import { updatePhotoTagsSchema } from "./photos.ts";
-import { createUserSchema, updateUserSchema } from "./users.ts";
+import { createUserSchema, passwordSchema, updateUserSchema } from "./users.ts";
 
 const messages = (result: { error?: { issues: { message: string }[] } }) =>
   result.error?.issues.map((i) => i.message) ?? [];
@@ -257,27 +257,27 @@ describe("updatePhotoTagsSchema", () => {
 });
 
 describe("user schemas", () => {
-  const user = { name: "Sam Smith", email: "sam@example.org", role: "Volunteer" };
+  const user = { name: "Sam Smith", email: "sam@example.org", role: "Volunteer" } as const;
 
-  test("a blank password on edit keeps the current one", () => {
-    expect(updateUserSchema.parse({ ...user, password: "" }).password).toBe("");
-  });
-
-  test("a whitespace-only password on edit is rejected rather than treated as blank", () => {
-    expect(updateUserSchema.safeParse({ ...user, password: "        " }).success).toBe(false);
+  // Admins never set passwords; new users get an emailed invite link instead.
+  test("a password sent by an admin is dropped", () => {
+    expect(createUserSchema.parse({ ...user, password: "secret123" })).toEqual(user);
+    expect(updateUserSchema.parse({ ...user, password: "secret123" })).toEqual(user);
   });
 
   test("a short password is rejected", () => {
-    expect(messages(createUserSchema.safeParse({ ...user, password: "short" }))).toContain(
+    expect(messages(passwordSchema.safeParse("short"))).toContain(
       "Password must be at least 8 characters",
     );
   });
 
+  test("a whitespace-only password is rejected", () => {
+    expect(passwordSchema.safeParse("        ").success).toBe(false);
+  });
+
   // Regression: passwords used to be trimmed on save but not at login.
   test("a password is stored exactly as typed", () => {
-    expect(createUserSchema.parse({ ...user, password: " secret123 " }).password).toBe(
-      " secret123 ",
-    );
+    expect(passwordSchema.parse(" secret123 ")).toBe(" secret123 ");
   });
 });
 

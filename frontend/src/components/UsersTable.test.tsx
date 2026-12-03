@@ -9,6 +9,7 @@ const user = (fields: Record<string, unknown>) => ({
   deletedAt: null,
   lastLoginAt: null,
   lastActiveAt: null,
+  invitePending: false,
   ...fields,
 });
 
@@ -100,6 +101,30 @@ describe("UsersTable", () => {
     expect(table.getByLabelText("Delete Otto Otheradmin")).toBeInTheDocument();
     expect(table.queryByLabelText("Delete Ann Admin")).not.toBeInTheDocument();
     expect(table.getByLabelText("Edit Ann Admin")).toBeInTheDocument();
+  });
+
+  test("offers a reset link for others but not yourself, and flags pending invites", async () => {
+    get.mockImplementationOnce(async () => ({
+      data: {
+        users: [
+          ...activeUsers,
+          user({
+            id: "5",
+            name: "Nina New",
+            email: "n@x.org",
+            role: "Volunteer",
+            invitePending: true,
+          }),
+        ],
+      },
+    }));
+    renderWithQuery(<UsersTable onEdit={noop} onDelete={noop} onSendPasswordLink={noop} />);
+
+    const table = within(await screen.findByRole("table"));
+    expect(await table.findByLabelText("Resend invite to Nina New")).toBeInTheDocument();
+    expect(table.getAllByText("Invite pending")).toHaveLength(1);
+    expect(table.getByLabelText("Send password reset link to Vera Volunteer")).toBeInTheDocument();
+    expect(table.queryByLabelText(/to Ann Admin$/)).not.toBeInTheDocument();
   });
 
   test("renders the same per-user actions on the phone cards", async () => {
