@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import EnvironmentBanner from "./EnvironmentBanner";
 import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
 
 /**
@@ -9,6 +10,7 @@ export default function AuthPageShell({ title, children }: { title: string; chil
   return (
     <div className="min-h-dvh bg-background">
       <div className="border-b-4 border-gold bg-navy pt-[env(safe-area-inset-top)] text-white">
+        <EnvironmentBanner />
         <div className="mx-auto flex max-w-sm flex-col items-center gap-3 px-6 pt-10 pb-20 text-center">
           <img src="/logo.png" alt="Lost Dog & Cat Rescue Foundation" className="size-28" />
           <p className="font-display text-xl font-semibold tracking-tight">

@@ -404,8 +404,9 @@ Runs the production app: one service built from the root `Dockerfile`, where Exp
 
 - **Code access** goes through Railway's **GitHub App**, installed on the GitHub account that owns the repo. The app is what lets Railway read the code and receive push events for auto-deploys. If the app loses access, auto-deploy can't be enabled and the repo disappears from Railway's repo picker.
 - **Settings** are Railway *service variables* set in the dashboard. Production has no `.env` files: `.dockerignore` keeps local ones out of the image. Variables can reference each other, e.g. `DATABASE_URL=${{Postgres.DATABASE_URL}}` or `https://${{RAILWAY_PUBLIC_DOMAIN}}`.
-- **Build-time vs run-time:** a Dockerfile build only sees a variable if the `Dockerfile` declares it with `ARG`. Ours declares `PUBLIC_SENTRY_DSN`, `PUBLIC_SENTRY_ENVIRONMENT`, `SENTRY_AUTH_TOKEN`, and `RAILWAY_GIT_COMMIT_SHA`. Everything else is read when the app starts.
+- **Build-time vs run-time:** a Dockerfile build only sees a variable if the `Dockerfile` declares it with `ARG`. Ours declares `PUBLIC_SENTRY_DSN`, `PUBLIC_SENTRY_ENVIRONMENT`, `PUBLIC_ENVIRONMENT_LABEL`, `SENTRY_AUTH_TOKEN`, and `RAILWAY_GIT_COMMIT_SHA`. Everything else is read when the app starts.
 - **Billing** is usage-based (CPU, memory, storage, and egress) on top of the plan fee.
+- **Staging** is a second Railway *environment* (`staging`) in the same project, deployed from the `staging` branch with its own Postgres, R2 bucket (`lostdog-photos-staging`) and auth secret; `PUBLIC_ENVIRONMENT_LABEL=TEST` gives it a TEST banner and keeps search engines out. Setup: [`deployment.md`](deployment.md#staging-environment-internet-reachable-test-copy).
 
 ### Setting up (one-time)
 

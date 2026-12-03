@@ -5,7 +5,11 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import express from "express";
-import { contentSecurityPolicyDirectives, serveFrontend } from "./frontendHosting.ts";
+import {
+  blockSearchEngines,
+  contentSecurityPolicyDirectives,
+  serveFrontend,
+} from "./frontendHosting.ts";
 
 describe("contentSecurityPolicyDirectives", () => {
   test("allows the bucket host and its subdomains for images", () => {
@@ -79,5 +83,43 @@ describe("serveFrontend", () => {
 
   test("refuses a directory without a build", () => {
     expect(() => serveFrontend(express(), join(distDir, "assets"))).toThrow(/index\.html/);
+  });
+});
+
+describe("blockSearchEngines", () => {
+  async function serve(env: Record<string, string | undefined>) {
+    const app = express();
+    const enabled = blockSearchEngines(app, env);
+    app.get("/api/health", (_req, res) => {
+      res.json({ status: "ok" });
+    });
+    const server = app.listen(0);
+    const base = `http://localhost:${(server.address() as AddressInfo).port}`;
+    return { enabled, server, base };
+  }
+
+  test("adds noindex and a disallow-all robots.txt on a labelled copy", async () => {
+    const { enabled, server, base } = await serve({ PUBLIC_ENVIRONMENT_LABEL: "TEST" });
+    try {
+      expect(enabled).toBe(true);
+      const health = await fetch(`${base}/api/health`);
+      expect(health.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+      const robots = await fetch(`${base}/robots.txt`);
+      expect(await robots.text()).toBe("User-agent: *\nDisallow: /\n");
+    } finally {
+      server.close();
+    }
+  });
+
+  test("does nothing in production (no label)", async () => {
+    const { enabled, server, base } = await serve({ PUBLIC_ENVIRONMENT_LABEL: " " });
+    try {
+      expect(enabled).toBe(false);
+      const health = await fetch(`${base}/api/health`);
+      expect(health.headers.get("x-robots-tag")).toBeNull();
+      expect((await fetch(`${base}/robots.txt`)).status).toBe(404);
+    } finally {
+      server.close();
+    }
   });
 });

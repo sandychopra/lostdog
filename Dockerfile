@@ -31,6 +31,7 @@ RUN cd backend && bunx --bun prisma generate
 # SENTRY_AUTH_TOKEN only uploads source maps and stays in this stage.
 ARG PUBLIC_SENTRY_DSN=""
 ARG PUBLIC_SENTRY_ENVIRONMENT=""
+ARG PUBLIC_ENVIRONMENT_LABEL=""
 ARG SENTRY_AUTH_TOKEN=""
 ARG RAILWAY_GIT_COMMIT_SHA=""
 # Blank API URL = same origin: the backend below serves the frontend.
@@ -39,6 +40,7 @@ RUN cd frontend \
      PUBLIC_SENTRY_DSN="$PUBLIC_SENTRY_DSN" \
      PUBLIC_SENTRY_ENVIRONMENT="$PUBLIC_SENTRY_ENVIRONMENT" \
      PUBLIC_SENTRY_RELEASE="$RAILWAY_GIT_COMMIT_SHA" \
+     PUBLIC_ENVIRONMENT_LABEL="$PUBLIC_ENVIRONMENT_LABEL" \
      SENTRY_AUTH_TOKEN="$SENTRY_AUTH_TOKEN" \
      bun run build
 

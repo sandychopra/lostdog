@@ -8,7 +8,11 @@ import { auth } from "./lib/auth.ts";
 import { prisma } from "./lib/prisma.ts";
 import { notifyPending, startEmailRetryLoop } from "./lib/emailOutbox.ts";
 import { flushPendingDeletes, startStorageDeleteLoop } from "./lib/storageDeletes.ts";
-import { contentSecurityPolicyDirectives, serveFrontend } from "./lib/frontendHosting.ts";
+import {
+  blockSearchEngines,
+  contentSecurityPolicyDirectives,
+  serveFrontend,
+} from "./lib/frontendHosting.ts";
 import { requireAuth, type AuthedRequest } from "./middleware/requireAuth.ts";
 import usersRouter from "./routes/users.ts";
 import kennelsRouter from "./routes/kennels.ts";
@@ -50,6 +54,13 @@ app.use(
     contentSecurityPolicy: { directives: contentSecurityPolicyDirectives() },
   }),
 );
+
+// Staging only (PUBLIC_ENVIRONMENT_LABEL set): keep search engines out.
+if (blockSearchEngines(app)) {
+  console.log(
+    `[hosting] ${process.env.PUBLIC_ENVIRONMENT_LABEL!.trim()} copy: search engines blocked`,
+  );
+}
 
 app.use(
   cors({
