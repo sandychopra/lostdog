@@ -231,8 +231,8 @@ model Cat {
   name            String
   ageYears        Int?           @map("age_years")
   ageMonths       Int?           @map("age_months")
-  sex             String
-  colorPattern    String         @map("color_pattern")
+  sex             String?
+  colorPattern    String?        @map("color_pattern")
   collarColor     String?        @map("collar_color")
   microchipNumber String?        @map("microchip_number")
   kennelId        Int?           @map("kennel_id")

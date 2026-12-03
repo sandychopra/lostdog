@@ -61,8 +61,8 @@ erDiagram
     String name 
     Int age_years "❓"
     Int age_months "❓"
-    String sex 
-    String color_pattern 
+    String sex "❓"
+    String color_pattern "❓"
     String collar_color "❓"
     String microchip_number "❓"
     Int kennel_id "❓"

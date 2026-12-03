@@ -39,8 +39,8 @@ export interface Cat {
   name: string;
   ageYears: number | null;
   ageMonths: number | null;
-  sex: string;
-  colorPattern: string;
+  sex: string | null;
+  colorPattern: string | null;
   collarColor: string | null;
   microchipNumber: string | null;
   kennelId: number | null;

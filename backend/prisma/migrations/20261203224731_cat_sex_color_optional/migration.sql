@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "cat" ALTER COLUMN "sex" DROP NOT NULL,
+ALTER COLUMN "color_pattern" DROP NOT NULL;
