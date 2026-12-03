@@ -35,8 +35,10 @@ The app's domain is **`7cornerscats.com`**. It is **registered at GoDaddy**, whi
 | TXT | `_railway-verify` | `railway-verify=e0ea7858…` | n/a | Proves to Railway that we own `7cornerscats.com`. Keep it. |
 | CNAME | `app` | `lostdog-production.up.railway.app` | **Proxied** | Exists only so the redirect rule can send `app.` to the bare domain. The target is never reached. |
 | CNAME | `www` | `7cornerscats.com` | **Proxied** | Exists only so the redirect rule can send `www.` to the bare domain. The target is never reached. |
+| CNAME | `staging` | `dt3qjh2x.up.railway.app` | **DNS only** | The staging copy on Railway (see [`deployment.md`](deployment.md#staging-environment-internet-reachable-test-copy)). Its own target, not `lostdog-staging.up.railway.app`. |
+| TXT | `_railway-verify.staging` (as Railway showed it) | `railway-verify=…` | n/a | Proves to Railway that we own `staging.7cornerscats.com`. Keep it. |
 
-**Proxy status rule:** every record that points at another service (SendGrid, Railway) must be **DNS only (grey cloud)**. A proxied (orange) record breaks SendGrid's DKIM checks, and on `@` it puts Cloudflare's wildcard certificate in front of Railway's. The only proxied records are `app` and `www`, which exist just so Cloudflare can redirect them (see [The app's address](#the-apps-address)).
+**Proxy status rule:** every record that points at another service (SendGrid, Railway) must be **DNS only (grey cloud)**. A proxied (orange) record breaks SendGrid's DKIM checks, and on `@` it puts Cloudflare's wildcard certificate in front of Railway's. The only proxied records are `app` and `www` (`staging` is DNS only, like `@`), which exist just so Cloudflare can redirect them (see [The app's address](#the-apps-address)).
 
 ### Allowing SendGrid to send as `@7cornerscats.com`
 
@@ -191,7 +193,7 @@ Stores uploaded photos and their thumbnails in a bucket. R2 is S3-compatible, an
 
 - Sign up at [dash.cloudflare.com](https://dash.cloudflare.com) (free). R2 asks for a payment method before you can use it, but the free tier (10 GB of storage plus a monthly allowance of operations, no download fees) covers this app.
 - R2 → **Create bucket**:
-  - `lostdog-photos` for production, plus `lostdog-photos-dev` for local testing
+  - `lostdog-photos` for production, `lostdog-photos-staging` for the staging environment, plus `lostdog-photos-dev` for local testing
   - Leave **Public access** off
   - No CORS policy is needed: images load as plain `<img>` tags, which don't use CORS
 - R2 → **Manage API tokens** → Create API token:
@@ -406,7 +408,7 @@ Runs the production app: one service built from the root `Dockerfile`, where Exp
 - **Settings** are Railway *service variables* set in the dashboard. Production has no `.env` files: `.dockerignore` keeps local ones out of the image. Variables can reference each other, e.g. `DATABASE_URL=${{Postgres.DATABASE_URL}}` or `https://${{RAILWAY_PUBLIC_DOMAIN}}`.
 - **Build-time vs run-time:** a Dockerfile build only sees a variable if the `Dockerfile` declares it with `ARG`. Ours declares `PUBLIC_SENTRY_DSN`, `PUBLIC_SENTRY_ENVIRONMENT`, `PUBLIC_ENVIRONMENT_LABEL`, `SENTRY_AUTH_TOKEN`, and `RAILWAY_GIT_COMMIT_SHA`. Everything else is read when the app starts.
 - **Billing** is usage-based (CPU, memory, storage, and egress) on top of the plan fee.
-- **Staging** is a second Railway *environment* (`staging`) in the same project, deployed from the `staging` branch with its own Postgres, R2 bucket (`lostdog-photos-staging`) and auth secret; `PUBLIC_ENVIRONMENT_LABEL=TEST` gives it a TEST banner and keeps search engines out. Setup: [`deployment.md`](deployment.md#staging-environment-internet-reachable-test-copy).
+- **Staging** is a second Railway *environment* (`staging`) in the same project, live at **`https://staging.7cornerscats.com`**, deployed from the `staging` branch with its own Postgres, R2 bucket (`lostdog-photos-staging`) and auth secret; `PUBLIC_ENVIRONMENT_LABEL=TEST` gives it a TEST banner and keeps search engines out. Setup: [`deployment.md`](deployment.md#staging-environment-internet-reachable-test-copy).
 
 ### Setting up (one-time)
 
@@ -449,6 +451,19 @@ Runs the production app: one service built from the root `Dockerfile`, where Exp
 11. Ran the production smoke test on `app.7cornerscats.com` (add a volunteer, shift report with a photo, notification email). Sentry showed no new errors in `lostdog-server` or `lostdog-frontend`; the two issues left over from setup (LOSTDOG-SERVER-3, the missing `S3_*` vars, and LOSTDOG-SERVER-4, `Invalid base URL`) hadn't recurred since their fixes and were marked resolved, so a recurrence will show as a regression.
 12. Still to do: the restore drill (dump → local scratch database) and switching `NOTIFICATION_TO` to the Google Group at launch. Plan and region: record here.
 13. Nov 28, 2026: moved the app to the bare `https://7cornerscats.com`, with `app.` 301-redirecting there. DNS moved from GoDaddy to Cloudflare so the bare domain could point at Railway. Details: [How DNS moved to Cloudflare](#how-dns-moved-to-cloudflare-sandy-nov-28-2026) and [The app's address](#the-apps-address).
+
+### How staging was set up (Sandy, Dec 2, 2026)
+
+Following [`deployment.md`](deployment.md#staging-environment-internet-reachable-test-copy):
+
+1. PR #103 (TEST banner, noindex, these docs) merged into `main`, then the `staging` branch was created from it. Creating the branch first would have left staging without the banner code.
+2. Created the `lostdog-photos-staging` R2 bucket and an **Object Read & Write** token scoped to that bucket only (R2 overview → **Manage API tokens**, not **My Profile → API Tokens**). The keys went only into Railway's staging variables, never `backend/.env`.
+3. In Railway: *New Environment* → `staging`, **Duplicate** production; the app service's *Settings → Source* branch set to `staging` (it had inherited `main`, so every push to `main` would have deployed both).
+4. **Two domains:** duplicating had already generated `lostdog-staging-9f6d4a0f.up.railway.app`, and a second, `lostdog-staging.up.railway.app`, was added by hand. With two domains, `${{RAILWAY_PUBLIC_DOMAIN}}` matches only one and sign-in fails on the other, so the auto-generated one was deleted and the URLs written out literally.
+5. Overrode the copied variables (new `BETTER_AUTH_SECRET`, staging URLs, staging bucket and token, personal `NOTIFICATION_TO`, `(TEST)` sender name) and added three production doesn't have: `SENTRY_ENVIRONMENT`, `PUBLIC_SENTRY_ENVIRONMENT` (`staging`) and `PUBLIC_ENVIRONMENT_LABEL` (`TEST`).
+6. **The first deploy didn't pick up the variables:** health was fine, but there was no `X-Robots-Tag`, `/robots.txt` returned the app shell, and the bundle had the same hash as production's (no `"TEST"` inlined). A **Redeploy** after the variables were saved fixed all three. Since `PUBLIC_*` values are baked in at build time, check the bundle after changing one: `curl -s <host>/assets/<index-…>.js | grep -c '"TEST"'`.
+7. `railway ssh` (after `railway environment staging` and `railway status`) → `bun run create-admin` and `bun run seed-kennels`.
+8. Added `staging.7cornerscats.com` as a custom domain (port 8080): Railway gave it its own target, `dt3qjh2x.up.railway.app`, added in Cloudflare as a **DNS only** `CNAME` plus the `_railway-verify` `TXT`. After the green check, `BETTER_AUTH_URL`/`FRONTEND_URL` were switched to `https://staging.7cornerscats.com` and redeployed. Verified: health OK, `x-robots-tag: noindex, nofollow`, sign-in probe `401` on the custom domain and `403 Invalid origin` on the railway.app one (as intended); production unchanged (no `X-Robots-Tag`).
 
 ## Better Auth (sign-in & sessions)
 

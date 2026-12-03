@@ -110,11 +110,11 @@ Then open `http://localhost:4100`. Bun also loads `backend/.env`, so this uses y
 
 ## Staging environment (internet-reachable test copy)
 
-A second copy of the app for trying changes on real phones and letting testers in, without touching production data. It's a Railway **environment** in the same project: an isolated copy of the app service and Postgres, with its own variables, database, and domain. No code changes are needed; everything below is configuration.
+A second copy of the app for trying changes on real phones and letting testers in, without touching production data. **Live at `https://staging.7cornerscats.com`** (Dec 2, 2026; setup log in [`external-services.md`](external-services.md#how-staging-was-set-up-sandy-dec-2-2026)). It's a Railway **environment** in the same project: an isolated copy of the app service and Postgres, with its own variables, database, and domain. No code changes are needed; everything below is configuration.
 
-1. **Branch.** Create a long-lived `staging` branch and push it. Merge `main` or a feature branch into it to test before it reaches production.
-2. **Create the environment.** In the Railway project: environment dropdown (top bar) → *New Environment* → name it `staging`, **Duplicate** production. On the staging app service: *Settings → Source* → set the deploy branch to `staging`. Its Postgres is a new, empty database; `DATABASE_URL=${{Postgres.DATABASE_URL}}` resolves to it automatically.
-3. **Domain.** *Settings → Networking → Generate Domain*, port **`8080`**, before the first deploy (same reason as step 3 above). Optionally add `staging.7cornerscats.com` later the same way production's domain was added (see [`external-services.md`](external-services.md#the-apps-address)).
+1. **Branch.** Create a long-lived `staging` branch from an up-to-date `main` (one that already has the banner/noindex code) and push it. Merge `main` or a feature branch into it to test before it reaches production.
+2. **Create the environment.** In the Railway project: environment dropdown (top bar) → *New Environment* → name it `staging`, **Duplicate** production. On the staging app service: *Settings → Source* → set the deploy branch to `staging` (it inherits `main` otherwise, and every push to `main` would deploy both). Its Postgres is a new, empty database; `DATABASE_URL=${{Postgres.DATABASE_URL}}` resolves to it automatically.
+3. **Domain.** Duplicating may already have generated a `…-<hash>.up.railway.app` domain under *Settings → Networking*; keep **exactly one** (rename by generating a new one and deleting the old), port **`8080`**. With two, `${{RAILWAY_PUBLIC_DOMAIN}}` matches only one and sign-in fails on the other. Optionally add `staging.7cornerscats.com` later the same way production's domain was added (see [`external-services.md`](external-services.md#the-apps-address)).
 4. **Override the copied variables.** Duplicating copies production's values, so these **must** change in the staging environment before it deploys:
 
    ```bash
@@ -135,6 +135,8 @@ A second copy of the app for trying changes on real phones and letting testers i
    PUBLIC_ENVIRONMENT_LABEL=TEST                    # gold "TEST site" banner on every page (build-time),
                                                     # and the server sends noindex + a disallow-all robots.txt
    ```
+
+   Add the last three as new variables (production has none of them). After saving, deploy, and if the result still has no TEST banner, **Redeploy**: the first deploy on Dec 2 was built without the variables.
 
    The separate bucket matters most: with production's bucket, deleting a photo or report in staging would delete production's files through the storage-delete outbox. Keep `CLIENT_IP_HEADER`, `RAILWAY_DEPLOYMENT_DRAINING_SECONDS`, `SENDGRID_API_KEY` and the Sentry DSNs as copied.
 5. **Data.** `railway environment staging`, then `railway ssh` into the staging app service, and either:
