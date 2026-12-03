@@ -22,6 +22,7 @@ import ErrorAlert from "./ErrorAlert";
 import UserForm from "./UserForm";
 import UsersTable, {
   DEFAULT_USER_SORT,
+  passwordLinkLabel,
   USER_SORT_COLUMNS,
   type User,
   type UserRoleFilter,
@@ -60,13 +61,19 @@ export default function UsersPage() {
   const [dialog, setDialog] = useState<DialogState>(null);
   const [deletingUser, setDeletingUser] = useState<User | null>(null);
   const [restoringUser, setRestoringUser] = useState<User | null>(null);
+  const [linkUser, setLinkUser] = useState<User | null>(null);
+  // Outcome of the last invite/reset email, shown above the list.
+  const [notice, setNotice] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [role, setRole] = useState<UserRoleFilter>("all");
   const [status, setStatus] = useState<UserStatusFilter>("active");
   const [sort, setSort] = useState<UserSort>(DEFAULT_USER_SORT);
   const queryClient = useQueryClient();
 
-  const close = () => setDialog(null);
+  const close = (message?: string) => {
+    setDialog(null);
+    if (message) setNotice(message);
+  };
   const filtersActive = status !== "active" || role !== "all" || search.trim() !== "";
   function clearFilters() {
     setSearch("");
@@ -87,6 +94,19 @@ export default function UsersPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["users"] });
       setRestoringUser(null);
+    },
+  });
+
+  const linkMutation = useMutation({
+    mutationFn: (user: User) => api.post(`/api/users/${user.id}/password-link`),
+    onSuccess: (_data, user) => {
+      queryClient.invalidateQueries({ queryKey: ["users"] });
+      setNotice(
+        user.invitePending
+          ? `Invite resent to ${user.email}.`
+          : `Password reset link sent to ${user.email}.`,
+      );
+      setLinkUser(null);
     },
   });
 
@@ -180,6 +200,11 @@ export default function UsersPage() {
           )}
         </div>
       </div>
+      {notice && (
+        <p role="status" className="mb-4 rounded-md bg-muted px-3 py-2 text-sm text-navy">
+          {notice}
+        </p>
+      )}
       <UsersTable
         status={status}
         role={role}
@@ -189,11 +214,12 @@ export default function UsersPage() {
         onEdit={(user) => setDialog({ mode: "edit", user })}
         onDelete={(user) => setDeletingUser(user)}
         onRestore={(user) => setRestoringUser(user)}
+        onSendPasswordLink={(user) => setLinkUser(user)}
       />
       <Dialog
         open={dialog !== null}
         onOpenChange={(open) => {
-          if (!open) close();
+          if (!open) setDialog(null);
         }}
       >
         <DialogContent>
@@ -249,7 +275,7 @@ export default function UsersPage() {
             <AlertDialogTitle>Restore User</AlertDialogTitle>
             <AlertDialogDescription>
               Restore {restoringUser?.name}? They will be able to sign in again with their previous
-              password.
+              password (if they never set one, resend their invite).
             </AlertDialogDescription>
           </AlertDialogHeader>
           {restoreMutation.isError && <ErrorAlert message="Failed to restore user" />}
@@ -264,6 +290,42 @@ export default function UsersPage() {
               disabled={restoreMutation.isPending}
             >
               Restore
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog
+        open={linkUser !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setLinkUser(null);
+            linkMutation.reset();
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{linkUser && passwordLinkLabel(linkUser)}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {linkUser?.invitePending
+                ? `Email ${linkUser.name} a new link to set up their account at ${linkUser.email}? It's valid for 7 days, and any earlier invite stops working.`
+                : `Email ${linkUser?.name} a link to choose a new password at ${linkUser?.email}? It's valid for 24 hours. Their current password keeps working until they use it.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {linkMutation.isError && (
+            <ErrorAlert error={linkMutation.error} fallback="Failed to send the email" />
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                // Stay open until the request succeeds, so a failure can be shown.
+                e.preventDefault();
+                if (linkUser) linkMutation.mutate(linkUser);
+              }}
+              disabled={linkMutation.isPending}
+            >
+              {linkMutation.isPending ? "Sending..." : "Send"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

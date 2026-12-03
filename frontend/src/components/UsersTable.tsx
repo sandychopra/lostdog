@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { Mail, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { Role } from "shared/constants/role.ts";
 import { api } from "../lib/api";
 import { authClient } from "../lib/auth-client";
@@ -24,6 +24,8 @@ export interface User {
   deletedAt: string | null;
   lastLoginAt: string | null;
   lastActiveAt: string | null;
+  /** Hasn't used their invite link to set a password yet. */
+  invitePending: boolean;
 }
 
 export type UserStatusFilter = "active" | "deleted" | "all";
@@ -51,6 +53,8 @@ interface UserActionHandlers {
   onEdit: (user: User) => void;
   onDelete: (user: User) => void;
   onRestore?: (user: User) => void;
+  /** Email a fresh invite (no password yet) or a password reset link. */
+  onSendPasswordLink?: (user: User) => void;
 }
 
 interface UsersTableProps extends UserActionHandlers {
@@ -196,7 +200,7 @@ export default function UsersTable({
               <p className="truncate">{user.email}</p>
               <div className="flex flex-wrap gap-1">
                 <RoleBadge role={user.role} />
-                {user.deletedAt && <Badge variant="outline">Deleted</Badge>}
+                <StatusBadges user={user} />
               </div>
               <p className="text-sm text-muted-foreground">
                 Last sign-in: {formatDateTime(user.lastLoginAt)}
@@ -256,7 +260,7 @@ export default function UsersTable({
                     <TableCell>
                       <div className="flex flex-wrap gap-1">
                         <RoleBadge role={user.role} />
-                        {user.deletedAt && <Badge variant="outline">Deleted</Badge>}
+                        <StatusBadges user={user} />
                       </div>
                     </TableCell>
                     <TableCell>{new Date(user.createdAt).toLocaleDateString()}</TableCell>
@@ -288,6 +292,17 @@ export default function UsersTable({
   );
 }
 
+function StatusBadges({ user }: { user: User }) {
+  if (user.deletedAt) return <Badge variant="outline">Deleted</Badge>;
+  if (user.invitePending) return <Badge variant="outline">Invite pending</Badge>;
+  return null;
+}
+
+/** "Resend invite" until they've set a password, then "Send password reset link". */
+export function passwordLinkLabel(user: User): string {
+  return user.invitePending ? "Resend invite" : "Send password reset link";
+}
+
 function RoleBadge({ role }: { role: Role }) {
   return <Badge variant={role === Role.Admin ? "default" : "secondary"}>{role}</Badge>;
 }
@@ -298,6 +313,7 @@ function UserActions({
   onEdit,
   onDelete,
   onRestore,
+  onSendPasswordLink,
   className,
 }: UserActionHandlers & { user: User; isSelf: boolean; className?: string }) {
   // A deleted user can only be restored; editing them waits until then.
@@ -328,6 +344,18 @@ function UserActions({
       >
         <Pencil className="h-4 w-4" />
       </Button>
+      {/* Your own password is changed from the account menu instead. */}
+      {!isSelf && onSendPasswordLink && (
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => onSendPasswordLink(user)}
+          aria-label={`${passwordLinkLabel(user)} to ${user.name}`}
+          title={passwordLinkLabel(user)}
+        >
+          <Mail className="h-4 w-4" />
+        </Button>
+      )}
       {!isSelf && (
         <Button
           variant="ghost"

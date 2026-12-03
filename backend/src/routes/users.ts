@@ -1,12 +1,11 @@
 import { Router, type Response } from "express";
-import { hashPassword } from "better-auth/crypto";
 import { createUserSchema, updateUserSchema } from "shared/schemas/users.ts";
 import { requireAuth, type AuthedRequest } from "../middleware/requireAuth.ts";
 import { requireAdmin } from "../middleware/requireAdmin.ts";
 import { validate } from "../lib/validate.ts";
 import { prisma } from "../lib/prisma.ts";
-import { createUserWithPassword } from "../lib/users.ts";
-import { assertPasswordNotCompromised, PasswordCheckError } from "../lib/passwords.ts";
+import { createUser } from "../lib/users.ts";
+import { hasPassword, sendPasswordLink } from "../lib/passwordLinks.ts";
 
 const router = Router();
 
@@ -21,16 +20,23 @@ const userSelect = {
   lastActiveAt: true,
 } as const;
 
-/** Sends the error response and returns false if the password is in a known breach. */
-async function passwordAllowed(password: string, res: Response): Promise<boolean> {
-  try {
-    await assertPasswordNotCompromised(password);
-    return true;
-  } catch (error) {
-    if (!(error instanceof PasswordCheckError)) throw error;
-    res.status(error.status).json({ error: error.message });
-    return false;
-  }
+type SelectedUser = { id: string };
+
+/** Adds `invitePending`: the user hasn't used their invite link to set a password yet. */
+async function withInviteStatus<T extends SelectedUser>(
+  users: T[],
+): Promise<(T & { invitePending: boolean })[]> {
+  const accounts = await prisma.account.findMany({
+    where: { providerId: "credential", userId: { in: users.map((u) => u.id) } },
+    select: { userId: true },
+  });
+  const withPassword = new Set(accounts.map((a) => a.userId));
+  return users.map((u) => ({ ...u, invitePending: !withPassword.has(u.id) }));
+}
+
+async function findUser(id: string) {
+  const user = await prisma.user.findUnique({ where: { id }, select: userSelect });
+  return user ? (await withInviteStatus([user]))[0] : null;
 }
 
 // Deleted (soft-deleted) users are left out unless ?includeDeleted=true.
@@ -42,7 +48,7 @@ router.get("/", requireAuth, requireAdmin, async (req, res: Response) => {
     orderBy: { createdAt: "asc" },
   });
 
-  res.json({ users });
+  res.json({ users: await withInviteStatus(users) });
 });
 
 router.post("/", requireAuth, requireAdmin, async (req, res: Response) => {
@@ -55,14 +61,11 @@ router.post("/", requireAuth, requireAdmin, async (req, res: Response) => {
     return;
   }
 
-  if (!(await passwordAllowed(data.password, res))) return;
+  // No password: the new user chooses one from the emailed invite link.
+  const userId = await createUser(data);
+  const emailSent = await sendPasswordLink({ id: userId, ...data }, "invite");
 
-  // The admin chose this password, so it's only temporary.
-  const userId = await createUserWithPassword(data, { mustChangePassword: true });
-
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: userSelect });
-
-  res.status(201).json({ user });
+  res.status(201).json({ user: await findUser(userId), emailSent });
 });
 
 router.put("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
@@ -71,7 +74,7 @@ router.put("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
   const data = validate(updateUserSchema, req.body, res);
   if (!data) return;
 
-  const { name, email, password, role } = data;
+  const { name, email, role } = data;
 
   const target = await prisma.user.findUnique({ where: { id }, select: { deletedAt: true } });
   if (!target) {
@@ -89,37 +92,41 @@ router.put("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
     return;
   }
 
-  if (password && !(await passwordAllowed(password, res))) return;
-
-  // A password an admin sets for someone else is temporary; they must replace it
-  // at next sign-in. Resetting your own password here is already your choice.
-  const isSelf = id === (req as AuthedRequest).session.user.id;
-
   await prisma.user.update({
     where: { id },
-    data: {
-      name,
-      email,
-      role,
-      ...(password && !isSelf && { mustChangePassword: true }),
-      updatedAt: new Date(),
-    },
+    data: { name, email, role, updatedAt: new Date() },
   });
 
-  if (password) {
-    const hashedPassword = await hashPassword(password);
-    await prisma.account.updateMany({
-      where: { userId: id, providerId: "credential" },
-      data: { password: hashedPassword, updatedAt: new Date() },
-    });
-    // A reset is often because the account was compromised; end every
-    // existing session so a stolen cookie stops working too.
-    await prisma.session.deleteMany({ where: { userId: id } });
+  res.json({ user: await findUser(id) });
+});
+
+/**
+ * Emails the user a link to set their password: a fresh invite if they never
+ * set one, otherwise a reset link. Admins never see or choose the password.
+ */
+router.post("/:id/password-link", requireAuth, requireAdmin, async (req, res: Response) => {
+  const id = req.params.id as string;
+
+  const user = await prisma.user.findUnique({
+    where: { id },
+    select: { id: true, name: true, email: true, deletedAt: true },
+  });
+  if (!user) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+  if (user.deletedAt) {
+    res.status(409).json({ error: "Restore this user before sending them a link" });
+    return;
   }
 
-  const user = await prisma.user.findUnique({ where: { id }, select: userSelect });
+  const kind = (await hasPassword(id)) ? "reset" : "invite";
+  if (!(await sendPasswordLink(user, kind))) {
+    res.status(502).json({ error: "The email couldn't be sent. Please try again later." });
+    return;
+  }
 
-  res.json({ user });
+  res.json({ kind });
 });
 
 router.delete("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
@@ -142,7 +149,8 @@ router.delete("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
   res.json({ message: "User deleted" });
 });
 
-// Undoes a delete: the user can sign in again with their previous password.
+// Undoes a delete: the user can sign in again with their previous password
+// (or, if they never set one, be sent a fresh invite).
 router.post("/:id/restore", requireAuth, requireAdmin, async (req, res: Response) => {
   const id = req.params.id as string;
 
@@ -156,13 +164,12 @@ router.post("/:id/restore", requireAuth, requireAdmin, async (req, res: Response
     return;
   }
 
-  const user = await prisma.user.update({
+  await prisma.user.update({
     where: { id },
     data: { deletedAt: null, updatedAt: new Date() },
-    select: userSelect,
   });
 
-  res.json({ user });
+  res.json({ user: await findUser(id) });
 });
 
 export default router;

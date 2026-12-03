@@ -8,13 +8,16 @@ mock.module("../lib/prisma.ts", () => ({
 }));
 mock.module("../middleware/requireAuth.ts", () => ({ requireAuth: fakeRequireAuth }));
 
-// The real helper is a no-op under `bun test`; stand in a controllable one.
-let passwordCheck: (password: string) => Promise<void> = async () => {};
-const realPasswords = { ...(await import("../lib/passwords.ts")) };
-const { PasswordCheckError } = realPasswords;
-mock.module("../lib/passwords.ts", () => ({
-  ...realPasswords,
-  assertPasswordNotCompromised: (password: string) => passwordCheck(password),
+// Record the links the route asks for instead of minting tokens and emailing.
+let linksSent: { userId: string; kind: string }[] = [];
+let emailWorks = true;
+mock.module("../lib/passwordLinks.ts", () => ({
+  hasPassword: async (userId: string) =>
+    db.where("account", { userId, providerId: "credential" }).length > 0,
+  sendPasswordLink: async (user: { id: string }, kind: string) => {
+    linksSent.push({ userId: user.id, kind });
+    return emailWorks;
+  },
 }));
 
 const { default: router } = await import("./users.ts");
@@ -26,7 +29,8 @@ const newUser = { name: "New Volunteer", email: "new@example.org", role: "Volunt
 
 beforeEach(() => {
   db = createFakeDb();
-  passwordCheck = async () => {};
+  linksSent = [];
+  emailWorks = true;
   db.insert("user", {
     id: "admin",
     name: "Admin",
@@ -46,93 +50,114 @@ beforeEach(() => {
 });
 
 describe("POST /api/users", () => {
-  test("the admin-chosen password is temporary: the new user must change it", async () => {
-    const res = await server.call("POST", "/", admin, { ...newUser, password: "a-good-pass" });
+  test("creates the user without a password and emails them an invite", async () => {
+    const res = await server.call("POST", "/", admin, { ...newUser, password: "ignored-pass" });
 
     expect(res.status).toBe(201);
+    expect(res.body.emailSent).toBe(true);
+    expect(res.body.user.invitePending).toBe(true);
     const created = db.where("user", { email: newUser.email })[0];
-    expect(created?.mustChangePassword).toBe(true);
-    expect(db.where("account", { userId: created?.id })).toHaveLength(1);
+    expect(created?.mustChangePassword ?? false).toBe(false);
+    expect(db.where("account", { userId: created?.id })).toHaveLength(0);
+    expect(linksSent).toEqual([{ userId: String(created?.id), kind: "invite" }]);
   });
 
-  test("a breached password is refused and no user is created", async () => {
-    passwordCheck = async () => {
-      throw new PasswordCheckError("breached", 400);
-    };
+  test("still creates the user when the invite email fails, and says so", async () => {
+    emailWorks = false;
 
-    const res = await server.call("POST", "/", admin, { ...newUser, password: "password123" });
+    const res = await server.call("POST", "/", admin, newUser);
 
-    expect(res.status).toBe(400);
-    expect(res.body.error).toBe("breached");
-    expect(db.where("user", { email: newUser.email })).toHaveLength(0);
+    expect(res.status).toBe(201);
+    expect(res.body.emailSent).toBe(false);
+    expect(db.where("user", { email: newUser.email })).toHaveLength(1);
   });
 
-  test("returns 503 when the breach check can't run", async () => {
-    passwordCheck = async () => {
-      throw new PasswordCheckError("unavailable", 503);
-    };
+  test("a duplicate email is refused and no invite is sent", async () => {
+    const res = await server.call("POST", "/", admin, { ...newUser, email: "vol@example.org" });
 
-    const res = await server.call("POST", "/", admin, { ...newUser, password: "a-good-pass" });
-
-    expect(res.status).toBe(503);
+    expect(res.status).toBe(409);
+    expect(linksSent).toHaveLength(0);
   });
+});
 
-  test("rejects passwords over 128 characters", async () => {
-    const res = await server.call("POST", "/", admin, { ...newUser, password: "a".repeat(129) });
+describe("GET /api/users", () => {
+  test("flags users who haven't set a password yet", async () => {
+    const res = await server.call("GET", "/", admin);
 
-    expect(res.status).toBe(400);
+    const byId = Object.fromEntries(
+      (res.body.users as { id: string; invitePending: boolean }[]).map((u) => [
+        u.id,
+        u.invitePending,
+      ]),
+    );
+    expect(byId).toEqual({ admin: true, vol: false });
   });
 });
 
 describe("PUT /api/users/:id", () => {
   const volunteerUpdate = { name: "Volunteer", email: "vol@example.org", role: "Volunteer" };
 
-  test("resetting someone else's password forces a change and ends their sessions", async () => {
+  test("a password in the body is ignored: admins can't set one", async () => {
     const res = await server.call("PUT", "/vol", admin, {
       ...volunteerUpdate,
+      name: "Renamed Volunteer",
       password: "a-new-pass",
     });
 
     expect(res.status).toBe(200);
-    const vol = db.where("user", { id: "vol" })[0];
-    expect(vol?.mustChangePassword).toBe(true);
-    expect(db.where("account", { userId: "vol" })[0]?.password).not.toBe("x");
-    expect(db.where("session", { userId: "vol" })).toHaveLength(0);
-  });
-
-  test("editing without a password leaves the flag alone", async () => {
-    const res = await server.call("PUT", "/vol", admin, { ...volunteerUpdate, password: "" });
-
-    expect(res.status).toBe(200);
-    expect(db.where("user", { id: "vol" })[0]?.mustChangePassword).toBe(false);
-  });
-
-  test("an admin resetting their own password isn't forced to change it again", async () => {
-    const res = await server.call("PUT", "/admin", admin, {
-      name: "Admin",
-      email: "admin@example.org",
-      role: "Admin",
-      password: "a-new-pass",
-    });
-
-    expect(res.status).toBe(200);
-    expect(db.where("user", { id: "admin" })[0]?.mustChangePassword).toBe(false);
-  });
-
-  test("a breached password is refused and nothing changes", async () => {
-    passwordCheck = async () => {
-      throw new PasswordCheckError("breached", 400);
-    };
-
-    const res = await server.call("PUT", "/vol", admin, {
-      ...volunteerUpdate,
-      password: "password123",
-    });
-
-    expect(res.status).toBe(400);
+    expect(db.where("user", { id: "vol" })[0]?.name).toBe("Renamed Volunteer");
     expect(db.where("user", { id: "vol" })[0]?.mustChangePassword).toBe(false);
     expect(db.where("account", { userId: "vol" })[0]?.password).toBe("x");
     expect(db.where("session", { userId: "vol" })).toHaveLength(1);
+  });
+});
+
+describe("POST /api/users/:id/password-link", () => {
+  test("sends a reset link to a user who has a password", async () => {
+    const res = await server.call("POST", "/vol/password-link", admin);
+
+    expect(res.status).toBe(200);
+    expect(res.body.kind).toBe("reset");
+    expect(linksSent).toEqual([{ userId: "vol", kind: "reset" }]);
+  });
+
+  test("resends the invite to a user who never set one", async () => {
+    db.insert("user", { id: "new", name: "New", email: "n@example.org", role: "Volunteer" });
+
+    const res = await server.call("POST", "/new/password-link", admin);
+
+    expect(res.body.kind).toBe("invite");
+    expect(linksSent).toEqual([{ userId: "new", kind: "invite" }]);
+  });
+
+  test("reports a failed email", async () => {
+    emailWorks = false;
+
+    const res = await server.call("POST", "/vol/password-link", admin);
+
+    expect(res.status).toBe(502);
+  });
+
+  test("is refused for a deleted user", async () => {
+    db.insert("user", { id: "gone", name: "Gone", email: "g@example.org", deletedAt: new Date() });
+
+    const res = await server.call("POST", "/gone/password-link", admin);
+
+    expect(res.status).toBe(409);
+    expect(linksSent).toHaveLength(0);
+  });
+
+  test("404s for an unknown user", async () => {
+    const res = await server.call("POST", "/nobody/password-link", admin);
+
+    expect(res.status).toBe(404);
+  });
+
+  test("is admin-only", async () => {
+    const res = await server.call("POST", "/admin/password-link", { id: "vol", role: "Volunteer" });
+
+    expect(res.status).toBe(403);
+    expect(linksSent).toHaveLength(0);
   });
 });
 
@@ -144,7 +169,6 @@ describe("PUT /api/users/:id on a deleted user", () => {
       name: "Renamed",
       email: "vol@example.org",
       role: "Volunteer",
-      password: "",
     });
 
     expect(res.status).toBe(409);

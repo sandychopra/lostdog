@@ -25,7 +25,8 @@ interface UserData {
 
 interface UserFormProps {
   user?: UserData;
-  onSuccess: () => void;
+  /** `notice` is a message for the Users page, e.g. whether the invite went out. */
+  onSuccess: (notice?: string) => void;
 }
 
 export default function UserForm({ user, onSuccess }: UserFormProps) {
@@ -37,7 +38,6 @@ export default function UserForm({ user, onSuccess }: UserFormProps) {
     defaultValues: {
       name: user?.name ?? "",
       email: user?.email ?? "",
-      password: "",
       role: user?.role ?? Role.Volunteer,
     },
   });
@@ -45,17 +45,19 @@ export default function UserForm({ user, onSuccess }: UserFormProps) {
   const mutation = useMutation({
     mutationFn: async (payload: CreateUserInput | UpdateUserInput) => {
       if (isEdit) {
-        const { data } = await api.put(`/api/users/${user.id}`, payload);
-        return data.user;
+        await api.put(`/api/users/${user.id}`, payload);
+        return undefined;
       }
-      const { data } = await api.post("/api/users", payload);
-      return data.user;
+      const { data } = await api.post<{ emailSent: boolean }>("/api/users", payload);
+      return data.emailSent
+        ? `Invite sent to ${payload.email}.`
+        : `${payload.name} was created, but the invite email couldn't be sent. Use "Resend invite" to try again.`;
     },
-    onSuccess: () => {
+    onSuccess: (notice) => {
       queryClient.invalidateQueries({ queryKey: ["users"] });
       form.reset();
       mutation.reset();
-      onSuccess();
+      onSuccess(notice);
     },
   });
 
@@ -89,22 +91,6 @@ export default function UserForm({ user, onSuccess }: UserFormProps) {
           <ErrorMessage message={form.formState.errors.email?.message} />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="password">Password</Label>
-          <Input
-            id="password"
-            type="password"
-            placeholder={isEdit ? "Leave blank to keep current" : "Minimum 8 characters"}
-            aria-describedby="password-help"
-            autoComplete="new-password"
-            aria-invalid={!!form.formState.errors.password}
-            {...form.register("password")}
-          />
-          <p id="password-help" className="text-sm text-muted-foreground">
-            Temporary: the user will be asked to choose their own at next sign-in.
-          </p>
-          <ErrorMessage message={form.formState.errors.password?.message} />
-        </div>
-        <div className="space-y-2">
           <Label htmlFor="role">Role</Label>
           <NativeSelect id="role" {...form.register("role")}>
             <NativeSelectOption value={Role.Volunteer}>Volunteer</NativeSelectOption>
@@ -112,6 +98,11 @@ export default function UserForm({ user, onSuccess }: UserFormProps) {
           </NativeSelect>
           <ErrorMessage message={form.formState.errors.role?.message} />
         </div>
+        {!isEdit && (
+          <p className="text-sm text-muted-foreground">
+            We&apos;ll email them a link to choose their own password. The link is valid for 7 days.
+          </p>
+        )}
       </div>
       <div className="shrink-0 space-y-4 pt-4">
         {mutation.error && (

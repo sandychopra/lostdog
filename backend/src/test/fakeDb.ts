@@ -32,6 +32,11 @@ function matchesCondition(value: unknown, condition: unknown): boolean {
     if ("lte" in c && !(v <= (comparable(c.lte) as number))) return false;
     if ("gt" in c && !(v > (comparable(c.gt) as number))) return false;
     if ("gte" in c && !(v >= (comparable(c.gte) as number))) return false;
+    if (
+      "startsWith" in c &&
+      !(typeof value === "string" && value.startsWith(c.startsWith as string))
+    )
+      return false;
     return true;
   }
   return comparable(value ?? null) === comparable(condition);

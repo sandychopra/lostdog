@@ -10,7 +10,8 @@ import ErrorMessage from "./ErrorMessage";
 import AuthPageShell from "./AuthPageShell";
 
 /**
- * Where the emailed reset link lands: Better Auth checks the token and redirects
+ * Where every emailed password link lands: "Forgot password", and the invite
+ * and reset links admins send (backend/src/lib/passwordLinks.ts). The link lands here: Better Auth checks the token and redirects
  * here with `?token=…`, or with `?error=INVALID_TOKEN` if it's expired or used.
  */
 export default function ResetPasswordPage() {
@@ -28,7 +29,7 @@ export default function ResetPasswordPage() {
     return (
       <AuthPageShell title="Link expired">
         <div className="space-y-4">
-          <p>This reset link is invalid or has expired. Links work once, for 1 hour.</p>
+          <p>This link is invalid or has expired. Each link works only once.</p>
           <Link
             to="/forgot-password"
             className="text-sm text-blue underline-offset-4 hover:underline"
@@ -52,19 +53,19 @@ export default function ResetPasswordPage() {
       setError("root", {
         message:
           resetError.code === "INVALID_TOKEN"
-            ? "This reset link is invalid or has expired. Please request a new one."
-            : (resetError.message ?? "Unable to reset your password."),
+            ? "This link is invalid or has expired. Please request a new one."
+            : (resetError.message ?? "Unable to set your password."),
       });
       return;
     }
     navigate("/login", {
       replace: true,
-      state: { notice: "Your password has been changed. Sign in with your new password." },
+      state: { notice: "Your password has been set. Sign in with your new password." },
     });
   };
 
   return (
-    <AuthPageShell title="Choose a new password">
+    <AuthPageShell title="Choose your password">
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="newPassword">New password</Label>

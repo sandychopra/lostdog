@@ -88,7 +88,7 @@ export const auth = betterAuth({
         });
       }
     }),
-    // After an admin sets a temporary password the user must choose their own
+    // After create-admin generates a password the user must choose their own
     // (see requireAuth); a successful self-service change clears that. The
     // reset-password flow clears it in onPasswordReset above.
     // Also records each successful email/password sign-in for the Users page.
@@ -104,9 +104,10 @@ export const auth = betterAuth({
     }),
   },
   plugins: [
-    // Rejects passwords found in known breaches on change/reset-password. The
-    // admin create/reset routes hash passwords themselves, so they run the same
-    // check via assertPasswordNotCompromised (passwords.ts).
+    // Rejects passwords found in known breaches on change/reset-password (which
+    // admin-sent invite and reset links also use, see passwordLinks.ts). The
+    // create-admin script hashes its password itself, so it runs the same check
+    // via assertPasswordNotCompromised (passwords.ts).
     haveIBeenPwned({
       enabled: process.env.NODE_ENV !== "test",
       customPasswordCompromisedMessage: COMPROMISED_PASSWORD_MESSAGE,

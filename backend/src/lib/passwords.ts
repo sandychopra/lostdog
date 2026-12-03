@@ -16,7 +16,7 @@ export class PasswordCheckError extends Error {
 /**
  * The Have I Been Pwned check Better Auth's haveIBeenPwned plugin runs on its own
  * change/reset-password endpoints, for the paths that hash passwords themselves
- * (admin create/reset, create-admin). Only the first five characters of the
+ * (the create-admin script, and the early /reset-password check in auth.ts). Only the first five characters of the
  * password's SHA-1 hash leave the server. Fails closed like the plugin: if HIBP
  * can't be reached, the password is refused with a 503. Skipped under `bun test`
  * so tests never call the real API.

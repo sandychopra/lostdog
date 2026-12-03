@@ -47,9 +47,7 @@ describe("ResetPasswordPage", () => {
     renderAt("/reset-password?token=abc123");
     await fill("a-strong-new-pass");
 
-    expect(
-      await screen.findByText(/login page: Your password has been changed/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/login page: Your password has been set/)).toBeInTheDocument();
     expect(resetPassword).toHaveBeenCalledWith({
       newPassword: "a-strong-new-pass",
       token: "abc123",
