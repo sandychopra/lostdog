@@ -38,6 +38,26 @@ export function contentSecurityPolicyDirectives(env: Env = process.env) {
   };
 }
 
+/**
+ * On a non-production copy (staging), marked by PUBLIC_ENVIRONMENT_LABEL (the
+ * same variable that shows the frontend's TEST banner), tells search engines to
+ * stay out: an X-Robots-Tag on every response and a robots.txt that disallows
+ * everything. Registered before the routes and serveFrontend so both apply.
+ * Returns whether it was enabled. Production leaves the label blank.
+ */
+export function blockSearchEngines(app: Express, env: Env = process.env): boolean {
+  if (!env.PUBLIC_ENVIRONMENT_LABEL?.trim()) return false;
+
+  app.use((_req, res, next) => {
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    next();
+  });
+  app.get("/robots.txt", (_req, res) => {
+    res.type("text/plain").send("User-agent: *\nDisallow: /\n");
+  });
+  return true;
+}
+
 /** Serves the Vite build, with an SPA fallback to index.html for client routes. */
 export function serveFrontend(app: Express, distDir: string): void {
   const root = resolve(distDir);

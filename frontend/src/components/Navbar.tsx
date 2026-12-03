@@ -4,6 +4,7 @@ import { Role } from "shared/constants/role.ts";
 import { authClient } from "../lib/auth-client";
 import { useReportShortcut } from "../lib/useMyDraft";
 import { cn } from "../lib/utils";
+import EnvironmentBanner from "./EnvironmentBanner";
 import { buttonVariants } from "./ui/button";
 import {
   DropdownMenu,
@@ -59,6 +60,7 @@ export default function Navbar() {
 
   return (
     <header className="border-b-4 border-gold bg-navy pt-[env(safe-area-inset-top)] text-white">
+      <EnvironmentBanner />
       <nav className="mx-auto flex h-16 max-w-6xl items-center gap-4 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] sm:px-6">
         <Link
           to="/notifications"

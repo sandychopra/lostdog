@@ -53,6 +53,7 @@ Production runs as **one Railway service** built from the root `Dockerfile`, plu
    | `TUNNEL_URL`, `TUNNEL_HOST` | Dev-only ngrok settings; `TUNNEL_URL` would make the backend accept sign-ins from that origin |
    | `UPLOADS_DIR` | A non-empty value bypasses the "photos must go to the bucket" guard, so photos would vanish on the next deploy |
    | `PUBLIC_API_URL` | Ignored (the Dockerfile builds with it blank), but misleading if set |
+   | `PUBLIC_ENVIRONMENT_LABEL` | Staging only: it shows the TEST banner and hides the site from search engines |
    | `TRUST_PROXY_HOPS` | Replaced by `CLIENT_IP_HEADER` on Railway |
 
    Reuse from dev: `SENDGRID_API_KEY`, `EMAIL_FROM`, the Sentry DSNs and `SENTRY_AUTH_TOKEN`. Create new for production: `BETTER_AUTH_SECRET`, the R2 bucket and its token (see [`external-services.md`](external-services.md#cloudflare-r2-photo-storage)). Sentry releases default to `RAILWAY_GIT_COMMIT_SHA` on both sides.
@@ -106,6 +107,46 @@ NODE_ENV=production FRONTEND_DIST_DIR=../frontend/dist PORT=4100 \
 ```
 
 Then open `http://localhost:4100`. Bun also loads `backend/.env`, so this uses your dev database. With Docker installed, `docker build -t lostdog . && docker run --env-file backend/.env -e PORT=4000 -p 4000:4000 lostdog` exercises the real image. In that case, point `DATABASE_URL` at `host.docker.internal` instead of `localhost`.
+
+## Staging environment (internet-reachable test copy)
+
+A second copy of the app for trying changes on real phones and letting testers in, without touching production data. It's a Railway **environment** in the same project: an isolated copy of the app service and Postgres, with its own variables, database, and domain. No code changes are needed; everything below is configuration.
+
+1. **Branch.** Create a long-lived `staging` branch and push it. Merge `main` or a feature branch into it to test before it reaches production.
+2. **Create the environment.** In the Railway project: environment dropdown (top bar) → *New Environment* → name it `staging`, **Duplicate** production. On the staging app service: *Settings → Source* → set the deploy branch to `staging`. Its Postgres is a new, empty database; `DATABASE_URL=${{Postgres.DATABASE_URL}}` resolves to it automatically.
+3. **Domain.** *Settings → Networking → Generate Domain*, port **`8080`**, before the first deploy (same reason as step 3 above). Optionally add `staging.7cornerscats.com` later the same way production's domain was added (see [`external-services.md`](external-services.md#the-apps-address)).
+4. **Override the copied variables.** Duplicating copies production's values, so these **must** change in the staging environment before it deploys:
+
+   ```bash
+   BETTER_AUTH_SECRET=                              # a new one: openssl rand -base64 32
+   BETTER_AUTH_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}   # or the literal staging custom domain, once added
+   FRONTEND_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}      # same value
+
+   S3_BUCKET=lostdog-photos-staging                 # a separate R2 bucket...
+   S3_ACCESS_KEY_ID=                                # ...with its own token, scoped to that bucket only
+   S3_SECRET_ACCESS_KEY=
+
+   NOTIFICATION_TO=                                 # your own address, never the volunteers' Google Group
+   EMAIL_FROM="7 Corners Cats (TEST) <noreply@7cornerscats.com>"
+
+   SENTRY_ENVIRONMENT=staging                       # same DSNs; issues are tagged "staging"
+   PUBLIC_SENTRY_ENVIRONMENT=staging                # build-time, so set it before the first deploy
+
+   PUBLIC_ENVIRONMENT_LABEL=TEST                    # gold "TEST site" banner on every page (build-time),
+                                                    # and the server sends noindex + a disallow-all robots.txt
+   ```
+
+   The separate bucket matters most: with production's bucket, deleting a photo or report in staging would delete production's files through the storage-delete outbox. Keep `CLIENT_IP_HEADER`, `RAILWAY_DEPLOYMENT_DRAINING_SECONDS`, `SENDGRID_API_KEY` and the Sentry DSNs as copied.
+5. **Data.** `railway environment staging`, then `railway ssh` into the staging app service, and either:
+   - **Demo data:** `SEED_ADMIN_EMAIL=… SEED_ADMIN_PASSWORD=… SEED_VOLUNTEER_EMAIL=… SEED_VOLUNTEER_PASSWORD=… bun run seed` (demo cats and accounts; fine here, **never** on production), or
+   - **Clean slate:** `bun run create-admin --email … --name …` and `bun run seed-kennels`, as for production.
+
+   Don't copy the production database in: it holds volunteers' real names and email addresses.
+6. **Check it** with the same probes as production (see the end of [Troubleshooting a deploy](#troubleshooting-a-deploy)), using the staging address, and confirm the deploy log shows `[storage] using S3-compatible bucket lostdog-photos-staging`. Submit a test shift report: the email should reach only the staging `NOTIFICATION_TO`. The gold TEST banner should show on the sign-in page and every signed-in page, and `curl -sI https://<staging-host>/api/health | grep -i x-robots-tag` should print `noindex, nofollow`.
+
+**Before running any `railway` CLI command, check which environment it targets** (`railway status`). `railway ssh` into the wrong one and `bun run seed` would put demo accounts into production.
+
+Staging bills like production (usage-based), so it costs little while idle. To pause it, remove the app service's deployment in the staging environment, or delete the environment; production is unaffected either way.
 
 ## Troubleshooting a deploy
 
