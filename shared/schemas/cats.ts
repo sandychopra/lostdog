@@ -4,7 +4,7 @@ import { DewormerStatus } from "../constants/dewormerStatus.ts";
 import { CAT_COLOR_PATTERNS } from "../constants/catColorPattern.ts";
 import { COLLAR_COLORS } from "../constants/collarColor.ts";
 import { normalizeColorName } from "../constants/colorNames.ts";
-import { emptyToUndefined } from "./helpers.ts";
+import { emptyToNull, emptyToUndefined } from "./helpers.ts";
 
 const catFieldsBase = {
   name: z.string().trim().min(1, "Name is required"),
@@ -25,19 +25,21 @@ const catFieldsBase = {
       .max(11, "Months must be 0–11")
       .optional(),
   ),
-  sex: z.enum(CatSex, { error: "Select a sex" }),
+  // Sex, color/pattern and collar are optional. A blank one becomes null (not
+  // undefined) so clearing it on edit actually clears the stored value.
+  sex: z.preprocess(emptyToNull, z.enum(CatSex, { error: "Select a sex" }).nullish()),
   // Snapped to the picklist's spelling when it matches one ignoring case and
   // spacing, so "black&White" is stored as "Black & white".
   colorPattern: z
     .string()
     .trim()
-    .min(1, "Color/pattern is required")
-    .transform((value) => normalizeColorName(value, CAT_COLOR_PATTERNS)),
+    .nullish()
+    .transform((value) => (value ? normalizeColorName(value, CAT_COLOR_PATTERNS) : null)),
   collarColor: z
     .string()
     .trim()
-    .optional()
-    .transform((value) => emptyToUndefined(value && normalizeColorName(value, COLLAR_COLORS))),
+    .nullish()
+    .transform((value) => (value ? normalizeColorName(value, COLLAR_COLORS) : null)),
   microchipNumber: z.string().trim().optional().transform(emptyToUndefined),
   dewormerStatus: z.enum(DewormerStatus),
   dewormerDueDate: z.preprocess(emptyToUndefined, z.coerce.date("Invalid date").optional()),
@@ -50,16 +52,6 @@ const kennelIdField = {
     .number("Kennel is required")
     .int("Must be a whole number")
     .positive("Kennel is required"),
-};
-
-// Kennel is optional only at creation — a cat can be created "kennel TBD" (e.g.
-// a second cat arriving alongside one that already took the shared kennel,
-// pending a Group to reunite them). Editing an ungrouped cat still requires one.
-const optionalKennelIdField = {
-  kennelId: z.preprocess(
-    emptyToUndefined,
-    z.coerce.number("Must be a whole number").int().positive().optional(),
-  ),
 };
 
 // Sent with a kennel that already has a cat or kennel mates in it, after the
@@ -86,7 +78,7 @@ const dewormerDueDateRequired = {
 };
 
 export const createCatSchema = z
-  .object({ ...catFieldsBase, ...optionalKennelIdField, ...shareKennelFields })
+  .object(catFields)
   .refine(requireDewormerDueDate, dewormerDueDateRequired);
 export type CreateCatInput = z.infer<typeof createCatSchema>;
 

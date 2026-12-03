@@ -27,30 +27,44 @@ describe("cat schemas", () => {
     colorPattern: "Tabby",
     dewormerStatus: "NotNeeded",
     needsProbiotic: false,
+    kennelId: 1,
   };
 
-  test("blank optional form fields become undefined", () => {
+  test("blank optional form fields become undefined, or null where they can be cleared", () => {
     const parsed = createCatSchema.parse({
       ...cat,
       ageYears: "",
       ageMonths: "",
+      sex: "",
+      colorPattern: " ",
       collarColor: " ",
       microchipNumber: "",
       dewormerDueDate: "",
       pickupAt: "",
-      kennelId: "",
     });
 
     expect(parsed).toMatchObject({
       name: "Biscuit",
       ageYears: undefined,
       ageMonths: undefined,
-      collarColor: undefined,
+      sex: null,
+      colorPattern: null,
+      collarColor: null,
       microchipNumber: undefined,
       dewormerDueDate: undefined,
       pickupAt: undefined,
-      kennelId: undefined,
     });
+  });
+
+  test("only name and kennel are required", () => {
+    expect(
+      createCatSchema.safeParse({
+        name: "Biscuit",
+        kennelId: 1,
+        dewormerStatus: "NotNeeded",
+        needsProbiotic: false,
+      }).success,
+    ).toBe(true);
   });
 
   test("color names are stored in the picklists' spelling", () => {
@@ -82,8 +96,10 @@ describe("cat schemas", () => {
     );
   });
 
-  test("editing an ungrouped cat requires a kennel; creating one doesn't", () => {
-    expect(createCatSchema.safeParse(cat).success).toBe(true);
+  test("creating or editing an ungrouped cat requires a kennel", () => {
+    expect(messages(createCatSchema.safeParse({ ...cat, kennelId: "" }))).toContain(
+      "Kennel is required",
+    );
     expect(messages(updateCatSchema.safeParse({ ...cat, kennelId: "" }))).toContain(
       "Kennel is required",
     );

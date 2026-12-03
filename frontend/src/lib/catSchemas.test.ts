@@ -6,6 +6,7 @@ const base = {
   sex: "Male",
   colorPattern: "Dilute Calico",
   needsProbiotic: false,
+  kennelId: 1,
 };
 
 describe("createCatSchema dewormer rules", () => {
