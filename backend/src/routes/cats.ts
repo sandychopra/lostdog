@@ -168,14 +168,12 @@ router.post("/", requireAuth, requireAdmin, async (req, res: Response) => {
   if (!data) return;
   const { kennelId, shareKennel, bonded, ...fields } = data;
 
-  if (kennelId !== undefined) {
-    const kennel = await prisma.kennel.findUnique({
-      where: { id: kennelId, deletedAt: null },
-    });
-    if (!kennel) {
-      res.status(404).json({ error: "Kennel not found" });
-      return;
-    }
+  const kennel = await prisma.kennel.findUnique({
+    where: { id: kennelId, deletedAt: null },
+  });
+  if (!kennel) {
+    res.status(404).json({ error: "Kennel not found" });
+    return;
   }
 
   const actorId = (req as AuthedRequest).session.user.id;
@@ -190,10 +188,8 @@ router.post("/", requireAuth, requireAdmin, async (req, res: Response) => {
         actorId,
         description: `Cat "${created.name}" created`,
       });
-      if (kennelId !== undefined) {
-        await placeCatInKennel(tx, { catId: created.id, kennelId, actorId, shareKennel, bonded });
-        await markKennelOccupied(tx, kennelId, actorId);
-      }
+      await placeCatInKennel(tx, { catId: created.id, kennelId, actorId, shareKennel, bonded });
+      await markKennelOccupied(tx, kennelId, actorId);
       return tx.cat.findUniqueOrThrow({ where: { id: created.id }, include: catInclude });
     });
     res.status(201).json({ cat });

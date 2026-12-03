@@ -83,8 +83,8 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
   const isGrouped = !!cat && cat.groupId !== null;
   const queryClient = useQueryClient();
 
-  // Collar is a required choice in the form (the API keeps it optional): a new
-  // cat starts at "Select collar color"; editing a cat with none shows "No collar".
+  // "No collar" and "not picked yet" are both stored as null; this only tracks
+  // which one the picker shows. Editing a cat with none shows "No collar".
   const [noCollarChosen, setNoCollarChosen] = useState(() => !!cat && !cat.collarColor);
 
   const { data: kennels } = useQuery({
@@ -142,15 +142,6 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
   // Bonded is pairwise: only offered when this cat joins one individual cat.
   const canBond = !!sharedWith && !sharedWith.group && sharedWith.cats.length === 1;
 
-  const collarPicked = noCollarChosen || !!collarColor?.trim();
-
-  // Returns the collar error to show, if any. Checked outside the zod resolver
-  // because "No collar" and "not picked yet" are both an empty value there.
-  const collarError = (): string | undefined => {
-    if (!collarPicked) return "Select a collar color";
-    return undefined;
-  };
-
   const mutation = useMutation({
     mutationFn: async (payload: CreateCatInput | UpdateCatInput) => {
       if (isEdit) {
@@ -171,20 +162,12 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
 
   return (
     <form
-      onSubmit={form.handleSubmit(
-        (data) => {
-          const message = collarError();
-          if (message) form.setError("collarColor", { message });
-          else if (sharedWith) {
-            setBonded(false);
-            setPendingShare(data);
-          } else mutation.mutate(data);
-        },
-        () => {
-          const message = collarError();
-          if (message) form.setError("collarColor", { message });
-        },
-      )}
+      onSubmit={form.handleSubmit((data) => {
+        if (sharedWith) {
+          setBonded(false);
+          setPendingShare(data);
+        } else mutation.mutate(data);
+      })}
       className="flex h-full min-h-0 flex-col"
     >
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
@@ -198,6 +181,35 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
           />
           <ErrorMessage message={form.formState.errors.name?.message} />
         </div>
+        {!isGrouped && (
+          <div className="space-y-2">
+            <Label htmlFor="kennelId">Kennel</Label>
+            <NativeSelect
+              id="kennelId"
+              aria-invalid={!!form.formState.errors.kennelId}
+              {...form.register("kennelId")}
+            >
+              <NativeSelectOption value="">Select a kennel</NativeSelectOption>
+              {(kennels ?? []).map((k) => (
+                <NativeSelectOption key={k.id} value={k.id}>
+                  {kennelOptionLabel(k, cat?.kennelId)}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+            {sharedWith && selectedKennel && (
+              <p className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
+                {sharedWith.cats.map((c) => (
+                  <CollarDot key={c.id} color={c.collarColor ?? null} />
+                ))}
+                <span>
+                  {joinNames(sharedWith.cats)} {sharedWith.cats.length === 1 ? "is" : "are"} already
+                  in kennel {selectedKennel.number}. Saving makes this cat their kennel mate.
+                </span>
+              </p>
+            )}
+            <ErrorMessage message={form.formState.errors.kennelId?.message} />
+          </div>
+        )}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="ageYears">Age (years)</Label>
@@ -229,7 +241,7 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
             aria-invalid={!!form.formState.errors.sex}
             {...form.register("sex")}
           >
-            <NativeSelectOption value="">Select sex</NativeSelectOption>
+            <NativeSelectOption value="">Optional</NativeSelectOption>
             <NativeSelectOption value={CatSex.Male}>Male</NativeSelectOption>
             <NativeSelectOption value={CatSex.Female}>Female</NativeSelectOption>
             <NativeSelectOption value={CatSex.Unknown}>Unknown</NativeSelectOption>
@@ -241,9 +253,9 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
           <SearchableSelect
             id="colorPatternSelect"
             options={CAT_COLOR_PATTERNS}
-            value={colorPattern}
+            value={colorPattern ?? ""}
             onChange={(value) => form.setValue("colorPattern", value, { shouldValidate: true })}
-            placeholder="Select a color/pattern"
+            placeholder="Optional"
             searchPlaceholder="Search or type a color/pattern…"
             invalid={!!form.formState.errors.colorPattern}
           />
@@ -269,7 +281,7 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
               form.setValue("collarColor", "", { shouldValidate: true });
             }}
             renderIcon={(value) => <CollarDot color={value} />}
-            placeholder="Select collar color"
+            placeholder="Optional"
             searchPlaceholder="Search or type a collar color…"
             invalid={!!form.formState.errors.collarColor}
           />
@@ -284,35 +296,6 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
           />
           <ErrorMessage message={form.formState.errors.microchipNumber?.message} />
         </div>
-        {!isGrouped && (
-          <div className="space-y-2">
-            <Label htmlFor="kennelId">Kennel{!isEdit ? " (optional)" : ""}</Label>
-            <NativeSelect
-              id="kennelId"
-              aria-invalid={!!form.formState.errors.kennelId}
-              {...form.register("kennelId")}
-            >
-              <NativeSelectOption value="">Select a kennel</NativeSelectOption>
-              {(kennels ?? []).map((k) => (
-                <NativeSelectOption key={k.id} value={k.id}>
-                  {kennelOptionLabel(k, cat?.kennelId)}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-            {sharedWith && selectedKennel && (
-              <p className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
-                {sharedWith.cats.map((c) => (
-                  <CollarDot key={c.id} color={c.collarColor ?? null} />
-                ))}
-                <span>
-                  {joinNames(sharedWith.cats)} {sharedWith.cats.length === 1 ? "is" : "are"} already
-                  in kennel {selectedKennel.number}. Saving makes this cat their kennel mate.
-                </span>
-              </p>
-            )}
-            <ErrorMessage message={form.formState.errors.kennelId?.message} />
-          </div>
-        )}
         <div className="space-y-2">
           <Label htmlFor="dewormerStatus">Dewormer</Label>
           <NativeSelect id="dewormerStatus" {...form.register("dewormerStatus")}>

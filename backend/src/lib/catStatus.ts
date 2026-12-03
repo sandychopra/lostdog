@@ -383,7 +383,7 @@ export async function returnCatToRcc(
  * plus a DewormerDue/ProbioticNeeded notification if it arrives already needing either. */
 export async function createCatWithArrivalNotification(
   tx: Tx,
-  data: CreateCatInput,
+  data: Omit<CreateCatInput, "kennelId" | "shareKennel" | "bonded">,
   args?: { actorId?: string },
 ) {
   const cat = await tx.cat.create({ data });
