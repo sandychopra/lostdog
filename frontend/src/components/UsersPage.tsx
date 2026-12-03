@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, Search } from "lucide-react";
 import { api } from "../lib/api";
-import { Button } from "./ui/button";
+import { Button, buttonVariants } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { NativeSelect, NativeSelectOption } from "./ui/native-select";
@@ -282,6 +282,8 @@ export default function UsersPage() {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
+              // Not destructive, so the normal navy button rather than the red default.
+              className={buttonVariants()}
               onClick={(e) => {
                 // Stay open until the request succeeds, so a failure can be shown.
                 e.preventDefault();
@@ -318,6 +320,8 @@ export default function UsersPage() {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
+              // Not destructive, so the normal navy button rather than the red default.
+              className={buttonVariants()}
               onClick={(e) => {
                 // Stay open until the request succeeds, so a failure can be shown.
                 e.preventDefault();
