@@ -5,6 +5,7 @@ import {
   createKennelMoveRequestSchema,
   type CreateKennelMoveRequestInput,
 } from "shared/schemas/kennelMoveRequests.ts";
+import { KENNEL_STATE_LABELS } from "shared/constants/kennelState.ts";
 import { api } from "../lib/api";
 import { Button } from "./ui/button";
 import { Label } from "./ui/label";
@@ -85,7 +86,7 @@ export default function KennelMoveRequestForm({ kennel, onSuccess }: KennelMoveR
             <NativeSelectOption value="">Select a kennel</NativeSelectOption>
             {destinationOptions.map((k) => (
               <NativeSelectOption key={k.id} value={k.id}>
-                Kennel {k.number} — {k.state}
+                Kennel {k.number} — {KENNEL_STATE_LABELS[k.state]}
               </NativeSelectOption>
             ))}
           </NativeSelect>

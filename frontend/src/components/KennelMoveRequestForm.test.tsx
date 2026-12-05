@@ -48,6 +48,6 @@ describe("KennelMoveRequestForm", () => {
       .getAllByRole("option")
       .map((option) => option.textContent);
 
-    expect(options).toEqual(["Select a kennel", "Kennel 3 — NeedsReset", "Kennel 4 — Ready"]);
+    expect(options).toEqual(["Select a kennel", "Kennel 3 — Needs reset", "Kennel 4 — Empty"]);
   });
 });

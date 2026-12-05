@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { photoBrowseWhere } from "./photoBrowse.ts";
+import { photoBrowseWhere, visiblePhoto } from "./photoBrowse.ts";
 import { submittedOnly } from "./reportQueries.ts";
 
-const submitted = { shiftReport: submittedOnly };
+const submitted = visiblePhoto;
 
 describe("photoBrowseWhere", () => {
-  test("defaults to photos tagged with at least one active cat, submitted reports only", () => {
+  test("defaults to visible photos tagged with at least one active cat", () => {
     expect(photoBrowseWhere({})).toEqual({
       AND: [submitted, { tags: { some: { cat: { active: true } } } }],
     });
@@ -36,15 +36,33 @@ describe("photoBrowseWhere", () => {
         { tags: { some: { cat: { active: false } } } },
         { tags: { some: { catId: 4 } } },
         {
-          shiftReport: {
-            date: {
-              gte: new Date("2026-10-01T00:00:00.000Z"),
-              lte: new Date("2026-10-31T00:00:00.000Z"),
+          OR: [
+            {
+              shiftReport: {
+                date: {
+                  gte: new Date("2026-10-01T00:00:00.000Z"),
+                  lte: new Date("2026-10-31T00:00:00.000Z"),
+                },
+              },
             },
-          },
+            // A standalone photo goes by its upload time, through the end of `to`.
+            {
+              shiftReportId: null,
+              uploadedAt: {
+                gte: new Date("2026-10-01T00:00:00.000Z"),
+                lt: new Date("2026-11-01T00:00:00.000Z"),
+              },
+            },
+          ],
         },
         { uploadedById: "u1" },
       ],
+    });
+  });
+
+  test("shows submitted reports' photos and standalone photos, never drafts'", () => {
+    expect(visiblePhoto).toEqual({
+      OR: [{ shiftReport: submittedOnly }, { shiftReportId: null }],
     });
   });
 

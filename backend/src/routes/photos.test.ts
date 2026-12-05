@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import sharp from "sharp";
 import { createFakeDb, type FakeDb } from "../test/fakeDb.ts";
 import { fakeRequireAuth, serveRouter } from "../test/routeHarness.ts";
 
@@ -9,6 +10,17 @@ mock.module("../lib/prisma.ts", () => ({
   prisma: new Proxy({}, { get: (_t, prop) => (db.client as Record<PropertyKey, unknown>)[prop] }),
 }));
 mock.module("../middleware/requireAuth.ts", () => ({ requireAuth: fakeRequireAuth }));
+// Uploads write to an in-memory map instead of disk or a bucket.
+const stored = new Map<string, Buffer>();
+mock.module("../lib/storage.ts", () => ({
+  storage: {
+    put: async (key: string, data: Buffer) => void stored.set(key, data),
+    get: async () => null,
+    delete: async (key: string) => void stored.delete(key),
+    signedUrl: async () => null,
+    list: async function* () {},
+  },
+}));
 
 const { default: router } = await import("./photos.ts");
 const server = await serveRouter("/api/photos", router);
@@ -22,6 +34,7 @@ let photoId: number;
 
 beforeEach(() => {
   db = createFakeDb();
+  stored.clear();
   photoId = db.insert("photo", {
     shiftReportId: 1,
     uploadedById: uploader.id,
@@ -106,5 +119,67 @@ describe("GET /api/photos — browse filters", () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ uploaders: expect.any(Array) });
+  });
+});
+
+const png = await sharp({
+  create: { width: 2, height: 2, channels: 3, background: "#fff" },
+})
+  .png()
+  .toBuffer();
+
+describe("POST /api/photos — standalone upload from the Photos page", () => {
+  function upload(as: { id: string; role: string }, fields: Record<string, string>) {
+    const form = new FormData();
+    form.append("photo", new Blob([png], { type: "image/png" }), "cat.png");
+    for (const [k, v] of Object.entries(fields)) form.append(k, v);
+    return fetch(`${server.url}/`, {
+      method: "POST",
+      headers: { "x-test-user-id": as.id, "x-test-user-role": as.role },
+      body: form,
+    });
+  }
+
+  test("any volunteer can upload a photo with no report, tagged with cats", async () => {
+    db.insert("cat", { name: "Oreo" });
+    const cat = db.rows("cat")[0]!;
+
+    const res = await upload(otherVolunteer, {
+      catIds: JSON.stringify([cat.id]),
+      clientUploadId: "standalone-1",
+    });
+
+    expect(res.status).toBe(201);
+    const photo = db.where("photo", { clientUploadId: "standalone-1" })[0]!;
+    expect(photo.shiftReportId).toBeNull();
+    expect(photo.uploadedById).toBe(otherVolunteer.id);
+    expect(photo.storageKey).toStartWith("standalone-photos/");
+    expect(photo.tags).toEqual({ create: [{ catId: cat.id }] });
+    expect(stored.has(photo.storageKey as string)).toBe(true);
+  });
+
+  test("a retried standalone upload returns the stored photo instead of a copy", async () => {
+    const first = await upload(otherVolunteer, { clientUploadId: "standalone-2" });
+    const again = await upload(otherVolunteer, { clientUploadId: "standalone-2" });
+
+    expect(first.status).toBe(201);
+    expect(again.status).toBe(200);
+    expect(db.where("photo", { clientUploadId: "standalone-2" })).toHaveLength(1);
+  });
+
+  test("a cat entry needs a report", async () => {
+    const res = await upload(otherVolunteer, { catEntryId: "5" });
+
+    expect(res.status).toBe(400);
+    expect(stored.size).toBe(0);
+  });
+
+  test("adding to someone else's report is still author-or-Admin only", async () => {
+    db.insert("shiftReport", { authorId: uploader.id, status: "Draft" });
+    const report = db.rows("shiftReport")[0]!;
+
+    const res = await upload(otherVolunteer, { shiftReportId: String(report.id) });
+
+    expect(res.status).toBe(403);
   });
 });

@@ -1,4 +1,4 @@
-import { KennelState } from "shared/constants/kennelState.ts";
+import { KennelState, KENNEL_STATE_LABELS } from "shared/constants/kennelState.ts";
 import { NotificationType } from "shared/constants/notificationType.ts";
 import { ActivityAction, ActivityEntityType } from "shared/constants/activityLog.ts";
 import type { Prisma } from "../generated/prisma/client.ts";
@@ -39,7 +39,7 @@ export async function markKennelNeedsReset(
     entityId: kennelId,
     action: ActivityAction.Update,
     actorId,
-    description: `State changed from ${before.state} to ${KennelState.NeedsReset}`,
+    description: `State changed from ${KENNEL_STATE_LABELS[before.state]} to ${KENNEL_STATE_LABELS.NeedsReset}`,
   });
 
   const alreadyOpen = await tx.notification.findFirst({
@@ -69,7 +69,7 @@ export async function completeKennelReset(
     entityId: args.kennelId,
     action: ActivityAction.Update,
     actorId: args.actorId,
-    description: `State changed from ${KennelState.NeedsReset} to ${KennelState.Ready} (reset completed)`,
+    description: `State changed from ${KENNEL_STATE_LABELS.NeedsReset} to ${KENNEL_STATE_LABELS.Ready} (reset completed)`,
   });
   await tx.notification.update({
     where: { id: notification.id },
@@ -86,7 +86,7 @@ export async function uncompleteKennelReset(
   const kennel = await tx.kennel.findUniqueOrThrow({ where: { id: args.kennelId } });
   if (kennel.state !== KennelState.Ready) {
     throw new KennelResetConflictError(
-      `Cannot undo — kennel ${args.kennelId} is no longer Ready (state: ${kennel.state})`,
+      `Cannot undo — kennel ${args.kennelId} is no longer empty (state: ${KENNEL_STATE_LABELS[kennel.state]})`,
     );
   }
 
@@ -106,7 +106,7 @@ export async function uncompleteKennelReset(
     entityId: args.kennelId,
     action: ActivityAction.Update,
     actorId: args.actorId,
-    description: `State changed from ${KennelState.Ready} to ${KennelState.NeedsReset} (reset undone)`,
+    description: `State changed from ${KENNEL_STATE_LABELS.Ready} to ${KENNEL_STATE_LABELS.NeedsReset} (reset undone)`,
   });
   await tx.notification.update({
     where: { id: notification.id },
@@ -129,7 +129,7 @@ export async function markKennelOccupied(
     entityId: kennelId,
     action: ActivityAction.Update,
     actorId,
-    description: `State changed from ${before.state} to ${KennelState.Occupied}`,
+    description: `State changed from ${KENNEL_STATE_LABELS[before.state]} to ${KENNEL_STATE_LABELS.Occupied}`,
   });
 }
 
@@ -148,6 +148,6 @@ export async function markKennelReady(
     entityId: kennelId,
     action: ActivityAction.Update,
     actorId,
-    description: `State changed from ${before.state} to ${KennelState.Ready}`,
+    description: `State changed from ${KENNEL_STATE_LABELS[before.state]} to ${KENNEL_STATE_LABELS.Ready}`,
   });
 }

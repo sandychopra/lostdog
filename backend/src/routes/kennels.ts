@@ -1,6 +1,6 @@
 import { Router, type Response } from "express";
 import { createKennelSchema, updateKennelSchema } from "shared/schemas/kennels.ts";
-import { KennelState } from "shared/constants/kennelState.ts";
+import { KennelState, KENNEL_STATE_LABELS } from "shared/constants/kennelState.ts";
 import { TaskState } from "shared/constants/taskState.ts";
 import { requireAuth, type AuthedRequest } from "../middleware/requireAuth.ts";
 import { requireAdmin } from "../middleware/requireAdmin.ts";
@@ -120,7 +120,12 @@ router.put("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
       data: { number: data.number, state: data.state },
       include: kennelInclude,
     });
-    const description = describeChanges(before, updated, ["number", "state"]);
+    // Log states by their on-screen names ("Empty", not "Ready").
+    const description = describeChanges(
+      { number: before.number, state: KENNEL_STATE_LABELS[before.state] },
+      { number: updated.number, state: KENNEL_STATE_LABELS[updated.state] },
+      ["number", "state"],
+    );
     if (description) {
       await logActivity(tx, {
         entityType: "Kennel",

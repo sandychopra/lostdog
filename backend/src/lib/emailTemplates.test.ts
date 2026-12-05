@@ -14,6 +14,7 @@ import {
   ResendMailer,
   type ResendClient,
   withNoReplyFooter,
+  withNoReplyFooterHtml,
 } from "./mailer.ts";
 
 function notification(overrides: Partial<NotificationForEmail>): NotificationForEmail {
@@ -178,18 +179,92 @@ describe("renderShiftReportEmail", () => {
       playGroups: [{ note: null, cats: [{ cat: { id: 1, name: "Pepsi" } }] }],
     } as unknown as ShiftReportForEmail;
 
-    const { subject, text } = renderShiftReportEmail(report);
+    const { subject, text, html } = renderShiftReportEmail(report);
     expect(subject).toStartWith("Shift report: 2026-10-15 Mid-day");
-    expect(text).toContain("Cleaning notes:");
-    expect(text).toContain("- Pepsi");
+    expect(text).toMatch(/Litter box:\n- Pepsi: Fecal 3 · Pee: Yes$/m);
+    expect(text).toMatch(/Food:\n- Pepsi: Dry All · Wet Some$/m);
     expect(text).toMatch(/Medical notes:\n- Pepsi: Sneezing$/m);
     expect(text).toContain("Pepsi: Went well");
     // A blank play group note leaves no dangling colon.
     expect(text).toMatch(/Play groups:\n- Pepsi$/m);
-    expect(text).toContain("Photos are not included");
+    // Overall notes come last, right before the photos link.
+    expect(text).toMatch(/Cleaning notes:\n- Mopped\n\nPhotos are not included/);
+    expect(text.indexOf("Play groups:")).toBeLessThan(text.indexOf("Cleaning notes:"));
+    expect(html).toContain("<strong>Litter box</strong>");
+    expect(html).toContain("<strong>Pepsi:</strong> Went well");
 
     const resent = renderShiftReportEmail({ ...report, resubmitted: true });
     expect(resent.subject).toStartWith("(Updated) Shift report: 2026-10-15 Mid-day");
+  });
+});
+
+describe("renderShiftReportEmail litter box and food", () => {
+  const base = {
+    id: 1,
+    date: new Date("2026-12-04T00:00:00Z"),
+    shiftType: "Evening",
+    isSplitShift: false,
+    splitShiftPosition: null,
+    author: { name: "Sam" },
+    cleaningNotes: null,
+    suppliesNotes: null,
+    otherNotes: "Bit <me> & ran",
+    kennelsStatus: [],
+    medicalNotes: [],
+    meetAndGreets: [{ note: "Liked them", cats: [{ cat: { id: 3, name: "Hocus" } }] }],
+    playGroups: [],
+  };
+  const entry = {
+    group: null,
+    groupDetails: [],
+    fecalScores: [],
+    fecalEmpty: false,
+    pee: false,
+    peePoopNotes: null,
+    dryFoodAmount: null,
+    wetFoodAmount: null,
+    foodNotes: null,
+  };
+  const report = {
+    ...base,
+    catEntries: [
+      {
+        ...entry,
+        entryType: "Group",
+        group: {
+          cats: [
+            { id: 1, name: "Obsidian" },
+            { id: 2, name: "Dovey" },
+          ],
+        },
+        fecalScores: [5],
+        pee: true,
+        dryFoodAmount: "All",
+        groupDetails: [
+          { cat: { id: 1, name: "Obsidian" }, wetFoodAmount: "None", foodNotes: null },
+          { cat: { id: 2, name: "Dovey" }, wetFoodAmount: null, foodNotes: null },
+        ],
+      },
+      { ...entry, entryType: "Individual", cat: { id: 4, name: "Carrie" }, fecalEmpty: true },
+    ],
+  } as unknown as ShiftReportForEmail;
+
+  test("splits each entry into a litter box line and a food line", () => {
+    const { text } = renderShiftReportEmail(report);
+    expect(text).toContain(
+      "Litter box:\n- Obsidian & Dovey: Fecal 5 · Pee: Yes\n- Carrie: Fecal Empty · Pee: No\n",
+    );
+    // Only the kennel mate with wet food gets a sub-line; Carrie had no food data.
+    expect(text).toContain("Food:\n- Obsidian & Dovey: Dry All\n    Obsidian: Wet None\n\n");
+    expect(text).not.toContain("    Dovey");
+    expect(text).not.toMatch(/Food:[\s\S]*Carrie[\s\S]*Meet & greets/);
+  });
+
+  test("bolds headings in the HTML copy and escapes volunteer text", () => {
+    const { html } = renderShiftReportEmail(report);
+    expect(html).toContain("<strong>Meet &amp; greets</strong>");
+    expect(html).toContain("Bit &lt;me&gt; &amp; ran");
+    expect(html).not.toContain("<me>");
   });
 });
 
@@ -270,6 +345,16 @@ describe("ResendMailer", () => {
     expect(sent).toEqual([
       { to: "group@x.c", from: "from@x.c", subject: "S", text: withNoReplyFooter("Hi") },
     ]);
+  });
+
+  test("sends the HTML copy with the footer when the message has one", async () => {
+    const { client, sent } = stubClient({ data: { id: "1" }, error: null, headers: null });
+    await new ResendMailer(client, "from@x.c", "group@x.c").send({
+      subject: "S",
+      text: "Hi",
+      html: "<p>Hi</p>",
+    });
+    expect((sent[0] as { html: string }).html).toBe(withNoReplyFooterHtml("<p>Hi</p>"));
   });
 
   test("a message's own `to` overrides the default", async () => {

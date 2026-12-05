@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
+import { authClient } from "../lib/auth-client";
 import { catOptionLabel, useCatOptions } from "../lib/useCatOptions";
 import { Button } from "./ui/button";
 import { Label } from "./ui/label";
 import { NativeSelect, NativeSelectOption } from "./ui/native-select";
 import { Input } from "./ui/input";
 import ShiftReportsTable from "./ShiftReportsTable";
+import FilterCombobox from "./FilterCombobox";
 import { usePageSize } from "../lib/usePagination";
 import AppLayout from "./AppLayout";
 
@@ -15,10 +17,29 @@ export default function ShiftReportsPage() {
   const [kennelId, setKennelId] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [authorId, setAuthorId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize("shiftReports.pageSize");
 
+  const { data: session } = authClient.useSession();
+  const myId = session?.user.id;
   const { data: cats } = useCatOptions();
+  const { data: authors } = useQuery({
+    queryKey: ["shiftReports", "authors"],
+    queryFn: async () => {
+      const { data } = await api.get<{ authors: { id: string; name: string }[] }>(
+        "/api/shift-reports/authors",
+      );
+      return data.authors;
+    },
+  });
+  // "Me" first (even before writing a first report), then everyone else.
+  const authorOptions = [
+    ...(myId ? [{ id: myId, label: "Me", keywords: ["Me", session?.user.name ?? ""] }] : []),
+    ...(authors ?? [])
+      .filter((a) => a.id !== myId)
+      .map((a) => ({ id: a.id, label: a.name, keywords: [a.name] })),
+  ];
   const { data: kennels } = useQuery({
     // Archived kennels included: their old reports should stay searchable.
     queryKey: ["kennels", "includeArchived"],
@@ -35,6 +56,7 @@ export default function ShiftReportsPage() {
     ...(kennelId && { kennelId: Number(kennelId) }),
     ...(from && { from }),
     ...(to && { to }),
+    ...(authorId && { authorId }),
   };
   const hasFilters = Object.keys(filters).length > 0;
 
@@ -84,6 +106,20 @@ export default function ShiftReportsPage() {
           </NativeSelect>
         </div>
         <div className="w-full space-y-1 sm:w-auto">
+          <Label htmlFor="filterAuthor">Submitted by</Label>
+          <FilterCombobox
+            id="filterAuthor"
+            options={authorOptions}
+            value={authorId}
+            onChange={resetPaging(setAuthorId)}
+            placeholder="Everyone"
+            searchPlaceholder="Search names…"
+            emptyText="No reports yet."
+            noMatchText="No matching names."
+            clearLabel="Clear submitted by"
+          />
+        </div>
+        <div className="w-full space-y-1 sm:w-auto">
           <Label htmlFor="filterFrom">From</Label>
           <Input
             id="filterFrom"
@@ -111,6 +147,7 @@ export default function ShiftReportsPage() {
               setKennelId("");
               setFrom("");
               setTo("");
+              setAuthorId(null);
               setPage(1);
             }}
           >
@@ -120,7 +157,7 @@ export default function ShiftReportsPage() {
       </div>
       {hasFilters && (
         <p className="-mt-3 mb-4 text-sm text-muted-foreground">
-          Filtered results show submitted reports only.
+          {authorId ? "Includes their drafts." : "Filtered results show submitted reports only."}
         </p>
       )}
 

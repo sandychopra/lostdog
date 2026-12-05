@@ -115,6 +115,8 @@ export interface ShiftReportFilters {
   kennelId?: number;
   from?: string;
   to?: string;
+  /** Picking a person also shows their drafts (see the list route). */
+  authorId?: string;
 }
 
 interface ShiftReportsTableProps {

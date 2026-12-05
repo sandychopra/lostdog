@@ -1,6 +1,10 @@
 import { useEffect } from "react";
 import { useFieldArray, useWatch } from "react-hook-form";
-import { KennelState, toReportableKennelState } from "shared/constants/kennelState.ts";
+import {
+  KennelState,
+  KENNEL_STATE_LABELS,
+  toReportableKennelState,
+} from "shared/constants/kennelState.ts";
 import { Label } from "./ui/label";
 import { NativeSelect, NativeSelectOption } from "./ui/native-select";
 import ErrorMessage from "./ErrorMessage";
@@ -12,7 +16,7 @@ interface KennelStatusListProps {
   kennelOptions: { id: number; number: number; state: KennelState }[];
 }
 
-// Every kennel gets a reported state each shift (Ready/Occupied/NeedsReset) —
+// Every kennel gets a reported state each shift (Empty/Occupied/Needs reset) —
 // defaulted to its current recorded state, so confirming "yes, still what the
 // system shows" takes no action. A reported state that disagrees with the
 // kennel's current state is just logged as-is, same as any other value — no
@@ -73,9 +77,15 @@ export default function KennelStatusList({ form, kennelOptions }: KennelStatusLi
                 size="sm"
                 {...register(`kennelsStatus.${index}.reportedState` as const)}
               >
-                <NativeSelectOption value={KennelState.Ready}>Ready</NativeSelectOption>
-                <NativeSelectOption value={KennelState.Occupied}>Occupied</NativeSelectOption>
-                <NativeSelectOption value={KennelState.NeedsReset}>Needs Reset</NativeSelectOption>
+                <NativeSelectOption value={KennelState.Ready}>
+                  {KENNEL_STATE_LABELS[KennelState.Ready]}
+                </NativeSelectOption>
+                <NativeSelectOption value={KennelState.Occupied}>
+                  {KENNEL_STATE_LABELS[KennelState.Occupied]}
+                </NativeSelectOption>
+                <NativeSelectOption value={KennelState.NeedsReset}>
+                  {KENNEL_STATE_LABELS[KennelState.NeedsReset]}
+                </NativeSelectOption>
               </NativeSelect>
             </div>
           );

@@ -1,7 +1,7 @@
-import { formatFecalScore } from "shared/constants/fecalScore.ts";
+import { catEntryLabel, foodSummary, litterBoxSummary } from "shared/constants/catEntrySummary.ts";
+import { KENNEL_STATE_LABELS } from "shared/constants/kennelState.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
-import { CatEntryType } from "shared/constants/catEntryType.ts";
 import { api } from "../lib/api";
 import ErrorAlert from "./ErrorAlert";
 import { Badge } from "./ui/badge";
@@ -12,83 +12,69 @@ import ShiftReportHeader from "./ShiftReportHeader";
 import type { CatEntry, ShiftReport } from "./ShiftReportsTable";
 import AppLayout from "./AppLayout";
 
-function CatEntrySummary({ entry }: { entry: CatEntry }) {
-  const title =
-    entry.entryType === CatEntryType.Individual
-      ? entry.cat?.name
-      : entry.group?.cats.map((c) => c.name).join(" / ");
-
+function SummaryText({ label, text }: { label: string; text: string }) {
   return (
-    <Card size="sm" className="gap-2 p-4 text-base">
-      <div className="space-y-1">
-        <span className="font-medium">{title}</span>
-        {entry.entryType === CatEntryType.Group && (
-          <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            Kennel mates
-            {entry.group?.bonded && <Badge variant="secondary">Bonded pair</Badge>}
-          </p>
-        )}
-      </div>
-      <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
-        <dt className="text-muted-foreground">Fecal score</dt>
-        <dd>{formatFecalScore(entry) ?? "Not recorded"}</dd>
-        <dt className="text-muted-foreground">Pee</dt>
-        <dd>{entry.pee ? "Yes" : "No"}</dd>
-        {entry.peePoopNotes && (
-          <>
-            <dt className="text-muted-foreground">Pee/Poop notes</dt>
-            <dd>{entry.peePoopNotes}</dd>
-          </>
-        )}
-        {entry.dryFoodAmount && (
-          <>
-            <dt className="text-muted-foreground">Dry food</dt>
-            <dd>{entry.dryFoodAmount}</dd>
-          </>
-        )}
-        {entry.entryType === CatEntryType.Individual && entry.wetFoodAmount && (
-          <>
-            <dt className="text-muted-foreground">Wet food</dt>
-            <dd>{entry.wetFoodAmount}</dd>
-          </>
-        )}
-        {entry.foodNotes && (
-          <>
-            <dt className="text-muted-foreground">Food notes</dt>
-            <dd>{entry.foodNotes}</dd>
-          </>
-        )}
-      </dl>
-      {entry.entryType === CatEntryType.Group && (
-        <div className="space-y-2 empty:hidden">
-          {entry.groupDetails
-            .filter((detail) => detail.wetFoodAmount || detail.foodNotes)
-            .map((detail) => (
-              <div key={detail.id} className="rounded-md bg-muted/40 p-2 text-sm">
-                <p className="font-medium">{detail.cat.name}</p>
-                {detail.wetFoodAmount && (
-                  <p className="text-muted-foreground">Wet food: {detail.wetFoodAmount}</p>
+    <>
+      <span className="font-medium">{label}</span>
+      {text && <span className="text-muted-foreground">: {text}</span>}
+    </>
+  );
+}
+
+function LitterBoxSection({ entries }: { entries: CatEntry[] }) {
+  return (
+    <section className="mt-6 space-y-2">
+      <h2 className="text-lg font-semibold">Litter Box</h2>
+      {entries.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No cat entries logged.</p>
+      ) : (
+        <Card size="sm" className="gap-0 p-4">
+          <ul className="space-y-1.5 text-sm">
+            {entries.map((entry) => (
+              <li key={entry.id}>
+                <SummaryText {...litterBoxSummary(entry)} />
+                {entry.group?.bonded && (
+                  <Badge variant="secondary" className="ml-2">
+                    Bonded pair
+                  </Badge>
                 )}
-                {detail.foodNotes && (
-                  <p className="text-muted-foreground">Food notes: {detail.foodNotes}</p>
-                )}
-              </div>
+              </li>
             ))}
-        </div>
+          </ul>
+        </Card>
       )}
-      {entry.photos.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {entry.photos.map((photo) => (
-            <AuthenticatedImage
-              key={photo.id}
-              photoId={photo.id}
-              alt="Cat entry photo"
-              className="h-20 w-20 rounded-md object-cover"
-            />
+    </section>
+  );
+}
+
+function FoodSection({ entries }: { entries: CatEntry[] }) {
+  const rows = entries.flatMap((entry) => {
+    const summary = foodSummary(entry);
+    return summary ? [{ id: entry.id, ...summary }] : [];
+  });
+  if (rows.length === 0) return null;
+  return (
+    <section className="mt-6 space-y-2">
+      <h2 className="text-lg font-semibold">Food</h2>
+      <Card size="sm" className="gap-0 p-4">
+        <ul className="space-y-1.5 text-sm">
+          {rows.map((row) => (
+            <li key={row.id}>
+              <SummaryText label={row.label} text={row.text} />
+              {row.sub.length > 0 && (
+                <ul className="mt-0.5 space-y-0.5 pl-4">
+                  {row.sub.map((sub) => (
+                    <li key={sub.label}>
+                      <SummaryText label={sub.label} text={sub.text} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
           ))}
-        </div>
-      )}
-    </Card>
+        </ul>
+      </Card>
+    </section>
   );
 }
 
@@ -106,6 +92,17 @@ export default function ShiftReportDetailPage() {
       return data.shiftReport;
     },
   });
+
+  // Report-level photos plus each cat entry's own, which the API nests under
+  // the entry; untagged entry photos are captioned with the entry's cats.
+  const photos = report
+    ? [
+        ...report.photos.map((photo) => ({ photo, fallbackLabel: "Unassigned" })),
+        ...report.catEntries.flatMap((entry) =>
+          entry.photos.map((photo) => ({ photo, fallbackLabel: catEntryLabel(entry) })),
+        ),
+      ]
+    : [];
 
   return (
     <AppLayout width="3xl">
@@ -127,22 +124,15 @@ export default function ShiftReportDetailPage() {
               <div className="flex flex-wrap gap-2">
                 {report.kennelsStatus.map((k) => (
                   <Badge key={k.kennelId} variant="secondary">
-                    #{k.kennel.number}: {k.reportedState}
+                    #{k.kennel.number}: {KENNEL_STATE_LABELS[k.reportedState]}
                   </Badge>
                 ))}
               </div>
             </section>
           )}
 
-          <section className="mt-6 space-y-3">
-            <h2 className="text-lg font-semibold">Food &amp; Fecal Score</h2>
-            {report.catEntries.length === 0 && (
-              <p className="text-sm text-muted-foreground">No cat entries logged.</p>
-            )}
-            {report.catEntries.map((entry) => (
-              <CatEntrySummary key={entry.id} entry={entry} />
-            ))}
-          </section>
+          <LitterBoxSection entries={report.catEntries} />
+          <FoodSection entries={report.catEntries} />
 
           {report.medicalNotes.length > 0 && (
             <section className="mt-6 space-y-2">
@@ -206,11 +196,11 @@ export default function ShiftReportDetailPage() {
             </section>
           )}
 
-          {report.photos.length > 0 && (
+          {photos.length > 0 && (
             <section className="mt-6 space-y-2">
               <h2 className="text-lg font-semibold">Photos</h2>
               <div className="flex flex-wrap gap-2">
-                {report.photos.map((photo) => (
+                {photos.map(({ photo, fallbackLabel }) => (
                   <div key={photo.id} className="w-24">
                     <AuthenticatedImage
                       photoId={photo.id}
@@ -220,7 +210,7 @@ export default function ShiftReportDetailPage() {
                     <p className="truncate text-xs text-muted-foreground">
                       {photo.tags.length > 0
                         ? photo.tags.map((t) => t.cat.name).join(", ")
-                        : "Unassigned"}
+                        : fallbackLabel}
                     </p>
                   </div>
                 ))}
