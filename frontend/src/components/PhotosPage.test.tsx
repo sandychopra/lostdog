@@ -3,7 +3,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithQuery } from "../test/render";
 
-const photos = [
+const reportPhotos = [
   {
     id: 7,
     uploadedAt: "2026-10-07T12:00:00.000Z",
@@ -14,6 +14,7 @@ const photos = [
   },
 ];
 
+let photos: Record<string, unknown>[] = reportPhotos;
 let total = 1;
 
 const get = mock(async (url: string, _config?: unknown) => {
@@ -44,7 +45,8 @@ const get = mock(async (url: string, _config?: unknown) => {
 
 let role = "Admin";
 
-mock.module("../lib/api", () => ({ api: { get, put: mock(async () => ({ data: {} })) } }));
+const post = mock(async (_url: string, _body?: unknown) => ({ data: { photo: { id: 99 } } }));
+mock.module("../lib/api", () => ({ api: { get, post, put: mock(async () => ({ data: {} })) } }));
 mock.module("../lib/auth-client", () => ({
   authClient: {
     useSession: () => ({ data: { user: { id: "u-me", name: "Me", role } }, isPending: false }),
@@ -57,6 +59,8 @@ const { default: PhotosPage } = await import("./PhotosPage");
 describe("PhotosPage", () => {
   beforeEach(() => {
     get.mockClear();
+    post.mockClear();
+    photos = reportPhotos;
     total = 1;
   });
 
@@ -154,5 +158,39 @@ describe("PhotosPage", () => {
     await user.selectOptions(screen.getByLabelText("Uploaded by"), "Me");
 
     await waitFor(() => expect(lastPhotosParams()).toMatchObject({ uploadedById: "u-me" }));
+  });
+
+  test("a standalone photo shows its upload date instead of a report link", async () => {
+    role = "Volunteer";
+    photos = [{ ...reportPhotos[0], id: 8, shiftReport: null }];
+    renderWithQuery(<PhotosPage />);
+
+    expect(await screen.findByText(/^Uploaded /)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Morning/ })).not.toBeInTheDocument();
+  });
+
+  test("any volunteer can upload photos with no shift report", async () => {
+    role = "Volunteer";
+    const user = userEvent.setup();
+    renderWithQuery(<PhotosPage />);
+
+    await user.click(await screen.findByRole("button", { name: "Upload photos" }));
+    const dialog = await screen.findByRole("dialog");
+    const input = dialog.querySelector<HTMLInputElement>('input[type="file"][multiple]')!;
+    await user.upload(input, [
+      new File(["a"], "one.jpg", { type: "image/jpeg" }),
+      new File(["b"], "two.jpg", { type: "image/jpeg" }),
+    ]);
+    await user.click(screen.getByRole("button", { name: "Upload 2 photos" }));
+
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+    const form = post.mock.calls[0]![1] as FormData;
+    expect(post.mock.calls[0]![0]).toBe("/api/photos");
+    expect(form.has("shiftReportId")).toBe(false);
+    expect(form.get("clientUploadId")).toBeTruthy();
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Uploaded 2 photos. Photos without a cat tag are under Unassigned.",
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

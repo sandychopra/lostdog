@@ -170,7 +170,7 @@ erDiagram
 
   "photo" {
     Int id "🗝️"
-    Int shift_report_id 
+    Int shift_report_id "❓"
     String uploaded_by_id 
     String storage_key 
     String thumbnail_key "❓"
@@ -369,7 +369,7 @@ erDiagram
     "group_entry_cat_detail" }o--|| "cat" : "cat"
     "probiotic_dose" }o--|| "cat" : "cat"
     "probiotic_dose" }o--|| "user" : "loggedBy"
-    "photo" }o--|| "shift_report" : "shiftReport"
+    "photo" }o--|o "shift_report" : "shiftReport"
     "photo" }o--|| "user" : "uploadedBy"
     "photo" }o--|o "cat_entry" : "catEntry"
     "photo_cat_tag" }o--|| "photo" : "photo"

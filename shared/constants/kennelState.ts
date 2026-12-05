@@ -7,6 +7,15 @@ export const KennelState = {
 
 export type KennelState = (typeof KennelState)[keyof typeof KennelState];
 
+// What users see. The stored value stays "Ready"; volunteers know an
+// unoccupied, cleaned kennel as "Empty".
+export const KENNEL_STATE_LABELS: Record<KennelState, string> = {
+  [KennelState.Ready]: "Empty",
+  [KennelState.Occupied]: "Occupied",
+  [KennelState.NeedsReset]: "Needs reset",
+  [KennelState.Planned]: "Planned",
+};
+
 // The subset of KennelState a volunteer can report during a shift — Planned
 // stays admin-only (set from the Kennel edit form for a future arrival).
 export const ReportableKennelState = {
@@ -24,3 +33,13 @@ export type ReportableKennelState =
 export function toReportableKennelState(state: KennelState): ReportableKennelState {
   return state === KennelState.Planned ? KennelState.Ready : state;
 }
+
+// Shift report summaries (email and report page) list only the kennels that
+// need someone's attention: Empty (Ready) or Needs reset. Occupied is the
+// normal state and would only add noise.
+export function isKennelStateWorthReporting(state: KennelState): boolean {
+  return state === KennelState.Ready || state === KennelState.NeedsReset;
+}
+
+// Shown in place of the list when every reported kennel was Occupied.
+export const ALL_KENNELS_OCCUPIED = "All kennels occupied.";

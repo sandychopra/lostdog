@@ -47,5 +47,8 @@ export async function serveRouter(path: string, router: Router) {
     return { status: response.status, body: text ? JSON.parse(text) : undefined };
   }
 
-  return { call, close: () => server.close() };
+  /** The mounted router's base URL, for requests `call` can't make (e.g. multipart uploads). */
+  const url = `http://127.0.0.1:${port}${path}`;
+
+  return { call, url, close: () => server.close() };
 }

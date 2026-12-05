@@ -209,22 +209,32 @@ async function validateReferences(data: CreateShiftReportInput, res: Response): 
   return true;
 }
 
-// Optional filters: catId, kennelId, from/to (YYYY-MM-DD, inclusive). Any filter
-// restricts results to Submitted reports; an unfiltered call keeps returning
-// Drafts too, since the main reports list shows them.
+// Optional filters: catId, kennelId, from/to (YYYY-MM-DD, inclusive) and
+// authorId. A cat/kennel/date filter restricts results to Submitted reports,
+// unless an authorId is also given: picking a person shows their drafts too.
+// An unfiltered call keeps returning Drafts, since the main reports list shows them.
 router.get("/", requireAuth, async (req, res: Response) => {
   const catId = parseIdParam(req.query.catId);
   const kennelId = parseIdParam(req.query.kennelId);
   const from = parseDateParam(req.query.from);
   const to = parseDateParam(req.query.to);
-  if (catId === null || kennelId === null || from === null || to === null) {
+  const rawAuthorId = req.query.authorId;
+  const authorId = rawAuthorId === undefined || rawAuthorId === "" ? undefined : rawAuthorId;
+  if (
+    catId === null ||
+    kennelId === null ||
+    from === null ||
+    to === null ||
+    (authorId !== undefined && typeof authorId !== "string")
+  ) {
     res.status(400).json({ error: "Invalid filter value" });
     return;
   }
 
   const filtered = [catId, kennelId, from, to].some((v) => v !== undefined);
   const and: Prisma.ShiftReportWhereInput[] = [];
-  if (filtered) and.push(submittedOnly);
+  if (filtered && authorId === undefined) and.push(submittedOnly);
+  if (authorId !== undefined) and.push({ authorId });
   if (catId !== undefined) and.push(reportsInvolvingCat(catId));
   if (kennelId !== undefined) and.push({ kennelsStatus: { some: { kennelId } } });
   if (from !== undefined || to !== undefined) {
@@ -249,6 +259,17 @@ router.get("/", requireAuth, async (req, res: Response) => {
 
 // The signed-in user's own open draft (the most recently edited one, in case
 // older data holds more than one), or null. Each user may have only one.
+// Everyone who has written a report, for the list's "Submitted by" filter.
+// Includes deactivated users so their old reports stay findable.
+router.get("/authors", requireAuth, async (_req, res: Response) => {
+  const authors = await prisma.user.findMany({
+    where: { shiftReports: { some: {} } },
+    select: { id: true, name: true },
+    orderBy: [{ name: "asc" }, { id: "asc" }],
+  });
+  res.json({ authors });
+});
+
 router.get("/my-draft", requireAuth, async (req, res: Response) => {
   const authorId = (req as AuthedRequest).session.user.id;
   const shiftReport = await prisma.shiftReport.findFirst({

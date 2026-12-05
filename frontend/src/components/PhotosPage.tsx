@@ -17,6 +17,7 @@ import DeletePhotoButton from "./DeletePhotoButton";
 import ErrorAlert from "./ErrorAlert";
 import AppLayout from "./AppLayout";
 import PhotoTagEditor from "./PhotoTagEditor";
+import PhotoUploadDialog from "./PhotoUploadDialog";
 import { formatReportDate, type ShiftReportPhoto } from "./ShiftReportsTable";
 import { Button } from "./ui/button";
 import { Label } from "./ui/label";
@@ -30,7 +31,8 @@ const PHOTO_PAGE_SIZE_OPTIONS = [24, 48, 96] as const;
 const DEFAULT_PHOTO_PAGE_SIZE = 48;
 
 interface BrowsePhoto extends ShiftReportPhoto {
-  shiftReport: { id: number; date: string; shiftType: string | null };
+  /** Null for a standalone photo uploaded from this page. */
+  shiftReport: { id: number; date: string; shiftType: string | null } | null;
 }
 
 function PhotoTile({
@@ -53,13 +55,18 @@ function PhotoTile({
     <Card size="sm" className="gap-0 p-2 text-xs">
       <AuthenticatedImage
         photoId={photo.id}
-        alt="Shift report photo"
+        alt={photo.shiftReport ? "Shift report photo" : "Cat photo"}
         className="h-40 w-full rounded object-cover"
       />
       <div className="mt-1 space-y-0.5">
-        <Link to={`/shift-reports/${photo.shiftReport.id}`} className="text-blue hover:underline">
-          {formatReportDate(photo.shiftReport.date)} · {shiftTypeLabel(photo.shiftReport.shiftType)}
-        </Link>
+        {photo.shiftReport ? (
+          <Link to={`/shift-reports/${photo.shiftReport.id}`} className="text-blue hover:underline">
+            {formatReportDate(photo.shiftReport.date)} ·{" "}
+            {shiftTypeLabel(photo.shiftReport.shiftType)}
+          </Link>
+        ) : (
+          <p>Uploaded {formatUploadDate(photo.uploadedAt)}</p>
+        )}
         <p className="text-muted-foreground">by {photo.uploadedBy.name}</p>
         <div className="flex items-center justify-between gap-1">
           <span className="truncate">
@@ -106,6 +113,15 @@ function PhotoTile({
       )}
     </Card>
   );
+}
+
+/** "Dec 5, 2026" in the viewer's own time zone. */
+function formatUploadDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
 }
 
 type PhotoScope = "current" | "left" | "unassigned" | "all";
@@ -208,7 +224,10 @@ export default function PhotosPage() {
 
   return (
     <AppLayout width="5xl">
-      <h1 className="mb-6 text-3xl font-bold">Photos</h1>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-bold">Photos</h1>
+        <PhotoUploadDialog cats={(cats ?? []).filter((cat) => cat.active)} />
+      </div>
 
       <div className="mb-6 flex flex-wrap items-end gap-3">
         <ToggleGroup

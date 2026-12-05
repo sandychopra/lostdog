@@ -451,8 +451,9 @@ model ProbioticDose {
 
 model Photo {
   id             Int         @id @default(autoincrement())
-  shiftReportId  Int         @map("shift_report_id")
-  shiftReport    ShiftReport @relation(fields: [shiftReportId], references: [id], onDelete: Cascade)
+  // Null for a standalone photo uploaded from the Photos page.
+  shiftReportId  Int?         @map("shift_report_id")
+  shiftReport    ShiftReport? @relation(fields: [shiftReportId], references: [id], onDelete: Cascade)
   uploadedById   String      @map("uploaded_by_id")
   uploadedBy     User        @relation(fields: [uploadedById], references: [id])
   storageKey     String      @map("storage_key")

@@ -99,6 +99,54 @@ describe("POST /api/shift-reports — one open draft per user", () => {
   });
 });
 
+describe("GET /api/shift-reports — Submitted by filter", () => {
+  function ids(body: { shiftReports: { id: number }[] }) {
+    return body.shiftReports.map((r) => r.id).sort((a, b) => a - b);
+  }
+
+  test("picking a person shows their drafts and submitted reports, not anyone else's", async () => {
+    const draft = seedReport(alice.id, ShiftReportStatus.Draft);
+    const sent = seedReport(alice.id, ShiftReportStatus.Submitted);
+    seedReport(bob.id, ShiftReportStatus.Submitted);
+
+    const res = await server.call("GET", `/?authorId=${alice.id}`, bob);
+
+    expect(res.status).toBe(200);
+    expect(ids(res.body)).toEqual([draft.id, sent.id]);
+    expect(res.body.total).toBe(2);
+  });
+
+  test("drafts still show when a person is combined with other filters", async () => {
+    const draft = seedReport(alice.id, ShiftReportStatus.Draft);
+
+    const res = await server.call("GET", `/?authorId=${alice.id}&from=2026-11-01`, bob);
+
+    expect(ids(res.body)).toEqual([draft.id]);
+  });
+
+  test("other filters without a person stay submitted-only", async () => {
+    seedReport(alice.id, ShiftReportStatus.Draft);
+    const sent = seedReport(bob.id, ShiftReportStatus.Submitted);
+
+    const res = await server.call("GET", "/?from=2026-11-01", bob);
+
+    expect(ids(res.body)).toEqual([sent.id]);
+  });
+
+  test("rejects a repeated authorId", async () => {
+    const res = await server.call("GET", "/?authorId=a&authorId=b", bob);
+
+    expect(res.status).toBe(400);
+  });
+
+  test("lists report authors for the filter", async () => {
+    const res = await server.call("GET", "/authors", bob);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ authors: expect.any(Array) });
+  });
+});
+
 describe("GET /api/shift-reports/my-draft", () => {
   test("returns the caller's own most recently edited draft", async () => {
     seedReport(alice.id, ShiftReportStatus.Draft, { updatedAt: new Date("2026-11-20T00:00:00Z") });

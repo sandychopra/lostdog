@@ -58,7 +58,7 @@ describe("markKennelNeedsReset", () => {
     expect(kennelActivity(kennel.id)).toEqual([
       expect.objectContaining({
         actorId: ACTOR,
-        description: "State changed from Occupied to NeedsReset",
+        description: "State changed from Occupied to Needs reset",
       }),
     ]);
   });
@@ -178,7 +178,7 @@ describe("markKennelOccupied / markKennelReady", () => {
 
     expect(kennel.state).toBe(KennelState.Ready);
     expect(kennelActivity(kennel.id)[0]?.description).toBe(
-      "State changed from NeedsReset to Ready",
+      "State changed from Needs reset to Empty",
     );
   });
 

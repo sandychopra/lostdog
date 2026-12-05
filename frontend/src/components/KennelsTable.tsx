@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { Pencil, Trash2, Move, X } from "lucide-react";
 import { Role } from "shared/constants/role.ts";
-import { KennelState } from "shared/constants/kennelState.ts";
+import { KennelState, KENNEL_STATE_LABELS } from "shared/constants/kennelState.ts";
 import { api } from "../lib/api";
 import { authClient } from "../lib/auth-client";
 import ErrorAlert from "./ErrorAlert";
@@ -64,13 +64,6 @@ export function kennelStateBadgeVariant(
       return "secondary";
   }
 }
-
-export const KENNEL_STATE_LABELS: Record<KennelState, string> = {
-  [KennelState.Ready]: "Ready",
-  [KennelState.Occupied]: "Occupied",
-  [KennelState.NeedsReset]: "Needs reset",
-  [KennelState.Planned]: "Planned",
-};
 
 // Same order and colors as the tiles, so the legend reads as a key to the grid.
 const LEGEND: KennelState[] = [
