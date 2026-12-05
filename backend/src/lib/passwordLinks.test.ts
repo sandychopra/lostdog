@@ -27,7 +27,7 @@ mock.module("./mailer.ts", () => ({
   ...realMailer,
   mailer: {
     send: async (message: EmailMessage) => {
-      if (sendFails) throw new Error("SendGrid down");
+      if (sendFails) throw new Error("provider down");
       sent.push(message);
     },
   },

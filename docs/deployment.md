@@ -1,6 +1,6 @@
 # Deploying to Railway
 
-Production runs as **one Railway service** built from the root `Dockerfile`, plus Railway's managed **Postgres**. The Express backend serves the built frontend from the same origin as `/api`, so session cookies are first-party and CORS never comes into play. It works on Railway's default `*.up.railway.app` URL and on a custom domain alike. Photos go to **Cloudflare R2**, email to **SendGrid**, and errors to **Sentry**, all configured by env vars.
+Production runs as **one Railway service** built from the root `Dockerfile`, plus Railway's managed **Postgres**. The Express backend serves the built frontend from the same origin as `/api`, so session cookies are first-party and CORS never comes into play. It works on Railway's default `*.up.railway.app` URL and on a custom domain alike. Photos go to **Cloudflare R2**, email to **Resend**, and errors to **Sentry**, all configured by env vars.
 
 ## What's in the repo
 
@@ -35,8 +35,8 @@ Production runs as **one Railway service** built from the root `Dockerfile`, plu
    S3_ACCESS_KEY_ID=
    S3_SECRET_ACCESS_KEY=
 
-   SENDGRID_API_KEY=
-   EMAIL_FROM="7 Corners Cats <noreply@7cornerscats.com>"  # no-reply sender; authenticate 7cornerscats.com in SendGrid (Sender Authentication, DNS records in Cloudflare) first
+   RESEND_API_KEY=
+   EMAIL_FROM="7 Corners Cats <noreply@7cornerscats.com>"  # no-reply sender; verify 7cornerscats.com in Resend (Domains, DNS records in Cloudflare) first
    NOTIFICATION_TO=                                # a personal address while testing; the Google Group at launch
                                                    # (password-reset emails go to the user's own address instead)
    # APP_TIMEZONE=America/New_York                 # optional; zone for times in emails (default shown)
@@ -56,7 +56,7 @@ Production runs as **one Railway service** built from the root `Dockerfile`, plu
    | `PUBLIC_ENVIRONMENT_LABEL` | Staging only: it shows the TEST banner and hides the site from search engines |
    | `TRUST_PROXY_HOPS` | Replaced by `CLIENT_IP_HEADER` on Railway |
 
-   Reuse from dev: `SENDGRID_API_KEY`, `EMAIL_FROM`, the Sentry DSNs and `SENTRY_AUTH_TOKEN`. Create new for production: `BETTER_AUTH_SECRET`, the R2 bucket and its token (see [`external-services.md`](external-services.md#cloudflare-r2-photo-storage)). Sentry releases default to `RAILWAY_GIT_COMMIT_SHA` on both sides.
+   Reuse from dev: `RESEND_API_KEY`, `EMAIL_FROM`, the Sentry DSNs and `SENTRY_AUTH_TOKEN`. Create new for production: `BETTER_AUTH_SECRET`, the R2 bucket and its token (see [`external-services.md`](external-services.md#cloudflare-r2-photo-storage)). Sentry releases default to `RAILWAY_GIT_COMMIT_SHA` on both sides.
    **4b. Deploy settings** (app service → *Settings → Deploy*), set by hand because they can't live in the repo any more:
    - **Healthcheck Path:** `/api/health`. Without it, Railway sends traffic as soon as the container starts, even if migrations or startup failed.
    - **Restart Policy:** On Failure
@@ -81,7 +81,7 @@ Production runs as **one Railway service** built from the root `Dockerfile`, plu
 
 - Every password set in the app (by an admin, by the user, or through a reset link) is checked against Have I Been Pwned's breached-password list. Only the first 5 characters of the password's SHA-1 hash are sent. The container needs outbound HTTPS to `api.pwnedpasswords.com`. If that service is down, password changes fail with a "try again" message instead of skipping the check.
 - A password an admin sets for someone else is temporary. That user must choose their own at next sign-in.
-- "Forgot password?" emails a 1-hour, single-use link through SendGrid to the user's own address. Resetting signs out all their sessions. It's limited to 5 requests per IP per hour. A deactivated user gets no email, and the form doesn't reveal whether an address has an account.
+- "Forgot password?" emails a 1-hour, single-use link through Resend to the user's own address. Resetting signs out all their sessions. It's limited to 5 requests per IP per hour. A deactivated user gets no email, and the form doesn't reveal whether an address has an account.
 
 ## Every deploy
 
@@ -138,7 +138,7 @@ A second copy of the app for trying changes on real phones and letting testers i
 
    Add the last three as new variables (production has none of them). After saving, deploy, and if the result still has no TEST banner, **Redeploy**: the first deploy on Dec 2 was built without the variables.
 
-   The separate bucket matters most: with production's bucket, deleting a photo or report in staging would delete production's files through the storage-delete outbox. Keep `CLIENT_IP_HEADER`, `RAILWAY_DEPLOYMENT_DRAINING_SECONDS`, `SENDGRID_API_KEY` and the Sentry DSNs as copied.
+   The separate bucket matters most: with production's bucket, deleting a photo or report in staging would delete production's files through the storage-delete outbox. Keep `CLIENT_IP_HEADER`, `RAILWAY_DEPLOYMENT_DRAINING_SECONDS`, `RESEND_API_KEY` and the Sentry DSNs as copied (staging's emails count against the same Resend free quota of 100 a day).
 5. **Data.** `railway environment staging`, then `railway ssh` into the staging app service, and either:
    - **Demo data:** `SEED_ADMIN_EMAIL=… SEED_ADMIN_PASSWORD=… SEED_VOLUNTEER_EMAIL=… SEED_VOLUNTEER_PASSWORD=… bun run seed` (demo cats and accounts; fine here, **never** on production), or
    - **Clean slate:** `bun run create-admin --email … --name …` and `bun run seed-kennels`, as for production.

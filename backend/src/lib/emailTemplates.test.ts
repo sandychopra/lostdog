@@ -8,7 +8,13 @@ import {
   type NotificationForEmail,
   type ShiftReportForEmail,
 } from "./emailTemplates.ts";
-import { createMailer, NO_REPLY_FOOTER, withNoReplyFooter } from "./mailer.ts";
+import {
+  createMailer,
+  NO_REPLY_FOOTER,
+  ResendMailer,
+  type ResendClient,
+  withNoReplyFooter,
+} from "./mailer.ts";
 
 function notification(overrides: Partial<NotificationForEmail>): NotificationForEmail {
   return {
@@ -231,15 +237,61 @@ describe("withNoReplyFooter", () => {
 });
 
 describe("createMailer", () => {
-  const configured = { SENDGRID_API_KEY: "SG.x", EMAIL_FROM: "a@b.c", NOTIFICATION_TO: "g@b.c" };
+  const configured = { RESEND_API_KEY: "re_x", EMAIL_FROM: "a@b.c", NOTIFICATION_TO: "g@b.c" };
 
-  test("uses SendGrid only when fully configured outside test", () => {
+  test("uses Resend only when fully configured outside test", () => {
     expect(createMailer({ ...configured, NODE_ENV: "production" }).constructor.name).toBe(
-      "SendGridMailer",
+      "ResendMailer",
     );
     expect(createMailer({ ...configured, NODE_ENV: "test" }).constructor.name).toBe(
       "ConsoleMailer",
     );
     expect(createMailer({ NODE_ENV: "production" }).constructor.name).toBe("ConsoleMailer");
+  });
+});
+
+describe("ResendMailer", () => {
+  function stubClient(result: unknown) {
+    const sent: unknown[] = [];
+    const client = {
+      emails: {
+        send: async (payload: unknown) => {
+          sent.push(payload);
+          return result;
+        },
+      },
+    } as unknown as ResendClient;
+    return { client, sent };
+  }
+
+  test("sends to the default recipient with the no-reply footer", async () => {
+    const { client, sent } = stubClient({ data: { id: "1" }, error: null, headers: null });
+    await new ResendMailer(client, "from@x.c", "group@x.c").send({ subject: "S", text: "Hi" });
+    expect(sent).toEqual([
+      { to: "group@x.c", from: "from@x.c", subject: "S", text: withNoReplyFooter("Hi") },
+    ]);
+  });
+
+  test("a message's own `to` overrides the default", async () => {
+    const { client, sent } = stubClient({ data: { id: "1" }, error: null, headers: null });
+    await new ResendMailer(client, "from@x.c", "group@x.c").send({
+      subject: "S",
+      text: "Hi",
+      to: "one@x.c",
+    });
+    expect((sent[0] as { to: string }).to).toBe("one@x.c");
+  });
+
+  // Resend returns errors instead of throwing; the outbox only records a
+  // failure (and retries) when send() throws.
+  test("throws when Resend returns an error", async () => {
+    const { client } = stubClient({
+      data: null,
+      error: { name: "daily_quota_exceeded", message: "You have exceeded your daily quota." },
+      headers: null,
+    });
+    await expect(
+      new ResendMailer(client, "from@x.c", "group@x.c").send({ subject: "S", text: "Hi" }),
+    ).rejects.toThrow("daily_quota_exceeded");
   });
 });
