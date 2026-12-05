@@ -33,3 +33,13 @@ export type ReportableKennelState =
 export function toReportableKennelState(state: KennelState): ReportableKennelState {
   return state === KennelState.Planned ? KennelState.Ready : state;
 }
+
+// Shift report summaries (email and report page) list only the kennels that
+// need someone's attention: Empty (Ready) or Needs reset. Occupied is the
+// normal state and would only add noise.
+export function isKennelStateWorthReporting(state: KennelState): boolean {
+  return state === KennelState.Ready || state === KennelState.NeedsReset;
+}
+
+// Shown in place of the list when every reported kennel was Occupied.
+export const ALL_KENNELS_OCCUPIED = "All kennels occupied.";

@@ -158,7 +158,11 @@ describe("renderShiftReportEmail", () => {
       cleaningNotes: "Mopped",
       suppliesNotes: null,
       otherNotes: null,
-      kennelsStatus: [{ reportedState: "Ready", kennel: { id: 1, number: 1 } }],
+      kennelsStatus: [
+        { reportedState: "NeedsReset", kennel: { id: 3, number: 3 } },
+        { reportedState: "Occupied", kennel: { id: 2, number: 2 } },
+        { reportedState: "Ready", kennel: { id: 1, number: 1 } },
+      ],
       catEntries: [
         {
           entryType: "Individual",
@@ -181,6 +185,9 @@ describe("renderShiftReportEmail", () => {
 
     const { subject, text, html } = renderShiftReportEmail(report);
     expect(subject).toStartWith("Shift report: 2026-10-15 Mid-day");
+    // Only kennels needing attention are listed; Occupied is left out.
+    expect(text).toMatch(/Kennel status:\n- Kennel 1: Empty\n- Kennel 3: Needs reset\n\n/);
+    expect(text).not.toContain("Occupied");
     expect(text).toMatch(/Litter box:\n- Pepsi: Fecal 3 · Pee: Yes$/m);
     expect(text).toMatch(/Food:\n- Pepsi: Dry All · Wet Some$/m);
     expect(text).toMatch(/Medical notes:\n- Pepsi: Sneezing$/m);
@@ -192,6 +199,12 @@ describe("renderShiftReportEmail", () => {
     expect(text.indexOf("Play groups:")).toBeLessThan(text.indexOf("Cleaning notes:"));
     expect(html).toContain("<strong>Litter box</strong>");
     expect(html).toContain("<strong>Pepsi:</strong> Went well");
+
+    const allOccupied = renderShiftReportEmail({
+      ...report,
+      kennelsStatus: [{ reportedState: "Occupied", kennel: { id: 2, number: 2 } }],
+    } as unknown as ShiftReportForEmail);
+    expect(allOccupied.text).toMatch(/Kennel status:\n- All kennels occupied\.$/m);
 
     const resent = renderShiftReportEmail({ ...report, resubmitted: true });
     expect(resent.subject).toStartWith("(Updated) Shift report: 2026-10-15 Mid-day");

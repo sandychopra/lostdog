@@ -34,7 +34,11 @@ const report = {
   status: "Submitted",
   authorId: "other",
   author: { id: "other", name: "Sam" },
-  kennelsStatus: [],
+  kennelsStatus: [
+    { kennelId: 1, reportedState: "Ready", kennel: { id: 1, number: 1 } },
+    { kennelId: 2, reportedState: "Occupied", kennel: { id: 2, number: 2 } },
+    { kennelId: 3, reportedState: "NeedsReset", kennel: { id: 3, number: 3 } },
+  ],
   medicalNotes: [],
   playGroups: [],
   meetAndGreets: [],
@@ -98,20 +102,30 @@ function section(name: string) {
   return screen.getByRole("heading", { name }).closest("section") as HTMLElement;
 }
 
+function renderReport() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={["/shift-reports/3"]}>
+        <Routes>
+          <Route path="/shift-reports/:id" element={<ShiftReportDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
 describe("ShiftReportDetailPage", () => {
   test("splits cat entries into Litter Box and Food sections, and lists entry photos", async () => {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={queryClient}>
-        <MemoryRouter initialEntries={["/shift-reports/3"]}>
-          <Routes>
-            <Route path="/shift-reports/:id" element={<ShiftReportDetailPage />} />
-          </Routes>
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
+    renderReport();
 
     await screen.findByRole("heading", { name: "Litter Box" });
+    // Kennel status lists only Empty and Needs reset kennels.
+    const kennels = section("Kennel Status");
+    expect(kennels).toHaveTextContent("#1: Empty");
+    expect(kennels).toHaveTextContent("#3: Needs reset");
+    expect(kennels).not.toHaveTextContent("Occupied");
+
     const litterBox = within(section("Litter Box"));
     expect(litterBox.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
       "Oreo: Fecal 5, 7 · Pee: Yes",
@@ -128,5 +142,17 @@ describe("ShiftReportDetailPage", () => {
 
     // An untagged entry photo is captioned with its cat.
     expect(within(section("Photos")).getByText("Oreo")).toBeInTheDocument();
+  });
+
+  test("says when every reported kennel was occupied", async () => {
+    const saved = report.kennelsStatus;
+    report.kennelsStatus = saved.filter((k) => k.reportedState === "Occupied");
+    try {
+      renderReport();
+      await screen.findByRole("heading", { name: "Kennel Status" });
+      expect(section("Kennel Status")).toHaveTextContent("All kennels occupied.");
+    } finally {
+      report.kennelsStatus = saved;
+    }
   });
 });

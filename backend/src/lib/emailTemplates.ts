@@ -1,5 +1,9 @@
 import { NotificationType } from "shared/constants/notificationType.ts";
-import { KENNEL_STATE_LABELS } from "shared/constants/kennelState.ts";
+import {
+  ALL_KENNELS_OCCUPIED,
+  KENNEL_STATE_LABELS,
+  isKennelStateWorthReporting,
+} from "shared/constants/kennelState.ts";
 import { ChecklistActionType } from "shared/constants/checklistActionType.ts";
 import {
   foodSummary,
@@ -286,14 +290,19 @@ export function renderShiftReportEmail(report: ShiftReportForEmail): EmailMessag
     if (items.length > 0) sections.push({ heading, items });
   };
 
+  const kennelsToReport = report.kennelsStatus
+    .filter((k) => isKennelStateWorthReporting(k.reportedState))
+    .sort((a, b) => a.kennel.number - b.kennel.number)
+    .map((k) => ({
+      label: `Kennel ${k.kennel.number}`,
+      text: KENNEL_STATE_LABELS[k.reportedState],
+    }));
   add(
     "Kennel status",
-    [...report.kennelsStatus]
-      .sort((a, b) => a.kennel.number - b.kennel.number)
-      .map((k) => ({
-        label: `Kennel ${k.kennel.number}`,
-        text: KENNEL_STATE_LABELS[k.reportedState],
-      })),
+    // Every reported kennel Occupied: say so rather than dropping the section.
+    kennelsToReport.length === 0 && report.kennelsStatus.length > 0
+      ? [{ text: ALL_KENNELS_OCCUPIED }]
+      : kennelsToReport,
   );
   add("Litter box", report.catEntries.map(litterBoxSummary));
   add(

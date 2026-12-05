@@ -1,5 +1,9 @@
 import { catEntryLabel, foodSummary, litterBoxSummary } from "shared/constants/catEntrySummary.ts";
-import { KENNEL_STATE_LABELS } from "shared/constants/kennelState.ts";
+import {
+  ALL_KENNELS_OCCUPIED,
+  KENNEL_STATE_LABELS,
+  isKennelStateWorthReporting,
+} from "shared/constants/kennelState.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
 import { api } from "../lib/api";
@@ -103,6 +107,9 @@ export default function ShiftReportDetailPage() {
         ),
       ]
     : [];
+  const kennelsToReport = (report?.kennelsStatus ?? []).filter((k) =>
+    isKennelStateWorthReporting(k.reportedState),
+  );
 
   return (
     <AppLayout width="3xl">
@@ -121,13 +128,17 @@ export default function ShiftReportDetailPage() {
           {report.kennelsStatus.length > 0 && (
             <section className="mt-6 space-y-2">
               <h2 className="text-lg font-semibold">Kennel Status</h2>
-              <div className="flex flex-wrap gap-2">
-                {report.kennelsStatus.map((k) => (
-                  <Badge key={k.kennelId} variant="secondary">
-                    #{k.kennel.number}: {KENNEL_STATE_LABELS[k.reportedState]}
-                  </Badge>
-                ))}
-              </div>
+              {kennelsToReport.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{ALL_KENNELS_OCCUPIED}</p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {kennelsToReport.map((k) => (
+                    <Badge key={k.kennelId} variant="secondary">
+                      #{k.kennel.number}: {KENNEL_STATE_LABELS[k.reportedState]}
+                    </Badge>
+                  ))}
+                </div>
+              )}
             </section>
           )}
 
