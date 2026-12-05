@@ -1,6 +1,6 @@
 # Dev Machine Setup (Mac)
 
-What to install on a Mac to work on this app, from a fresh machine to a running dev server: command-line tools, Postgres, VS Code, Claude Code, and DataGrip. Accounts and services the app itself talks to (R2, SendGrid, ngrok, the domain) are in [`external-services.md`](external-services.md). Steps you repeat after every pull (dependencies, env vars, migrations) are in [`post-pull-checklist.md`](post-pull-checklist.md). Everyday commands are in [`cheat-sheet.md`](cheat-sheet.md).
+What to install on a Mac to work on this app, from a fresh machine to a running dev server: command-line tools, Postgres, VS Code, Claude Code, and DataGrip. Accounts and services the app itself talks to (R2, Resend, ngrok, the domain) are in [`external-services.md`](external-services.md). Steps you repeat after every pull (dependencies, env vars, migrations) are in [`post-pull-checklist.md`](post-pull-checklist.md). Everyday commands are in [`cheat-sheet.md`](cheat-sheet.md).
 
 | Tool | Used for | Required? |
 |---|---|---|

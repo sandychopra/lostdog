@@ -121,7 +121,7 @@ function recordingMailer(onSend?: (message: EmailMessage) => void | Promise<void
 
 const failingMailer: Mailer = {
   async send() {
-    throw new Error("SendGrid down");
+    throw new Error("provider down");
   },
 };
 
@@ -182,9 +182,9 @@ describe("flushPendingEmails", () => {
 
     expect(notification.emailSent).toBe(false);
     expect(notification.emailAttempts).toBe(1);
-    expect(notification.emailLastError).toBe("SendGrid down");
+    expect(notification.emailLastError).toBe("provider down");
     expect(report.emailSentAt).toBeNull();
-    expect(report.emailLastError).toBe("SendGrid down");
+    expect(report.emailLastError).toBe("provider down");
 
     const { mailer, sent } = recordingMailer();
     await flushPendingEmails(mailer);

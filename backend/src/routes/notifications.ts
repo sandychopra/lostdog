@@ -17,7 +17,7 @@ import { getProbioticDoseLog } from "../lib/medicalAlerts.ts";
 
 const router = Router();
 
-// Email-outbox bookkeeping (attempt count, raw SendGrid error) is internal and
+// Email-outbox bookkeeping (attempt count, raw email-provider error) is internal and
 // never sent to clients.
 const outboxOmit = { emailAttempts: true, emailLastError: true } as const;
 

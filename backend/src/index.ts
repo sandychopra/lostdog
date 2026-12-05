@@ -82,7 +82,7 @@ const signInLimiter = rateLimit({
   ...authLimiterKey,
 });
 // Each request emails someone, so keep it low enough that the form can't be
-// used to flood a user's inbox (or burn the SendGrid quota).
+// used to flood a user's inbox (or burn the email quota).
 const passwordResetLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   limit: 5,
