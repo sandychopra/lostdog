@@ -1,4 +1,4 @@
-import sgMail from "@sendgrid/mail";
+import { Resend } from "resend";
 
 export interface EmailMessage {
   subject: string;
@@ -30,34 +30,43 @@ class ConsoleMailer implements Mailer {
   }
 }
 
-class SendGridMailer implements Mailer {
+/** The slice of the Resend client this mailer uses, so tests can stub it. */
+export interface ResendClient {
+  emails: Pick<Resend["emails"], "send">;
+}
+
+export class ResendMailer implements Mailer {
   constructor(
-    apiKey: string,
+    private readonly client: ResendClient,
     private readonly from: string,
     private readonly to: string,
-  ) {
-    sgMail.setApiKey(apiKey);
-  }
+  ) {}
 
   async send(message: EmailMessage): Promise<void> {
-    await sgMail.send({
+    // Resend reports failures (bad key, quota exceeded, ...) as `{ error }`
+    // instead of throwing; the outbox relies on a throw to record the failure
+    // and retry, so turn it into one.
+    const { error } = await this.client.emails.send({
       to: message.to ?? this.to,
       from: this.from,
       subject: message.subject,
       text: withNoReplyFooter(message.text),
     });
+    if (error) {
+      throw new Error(`Resend: ${error.name}: ${error.message}`);
+    }
   }
 }
 
 /**
- * SendGrid only when fully configured and never under `bun test` (which sets
+ * Resend only when fully configured and never under `bun test` (which sets
  * NODE_ENV=test), so a developer's real key can't make tests email the Google
  * Group. Anything else falls back to logging.
  */
 export function createMailer(env: NodeJS.ProcessEnv = process.env): Mailer {
-  const { SENDGRID_API_KEY, EMAIL_FROM, NOTIFICATION_TO, NODE_ENV } = env;
-  if (NODE_ENV !== "test" && SENDGRID_API_KEY && EMAIL_FROM && NOTIFICATION_TO) {
-    return new SendGridMailer(SENDGRID_API_KEY, EMAIL_FROM, NOTIFICATION_TO);
+  const { RESEND_API_KEY, EMAIL_FROM, NOTIFICATION_TO, NODE_ENV } = env;
+  if (NODE_ENV !== "test" && RESEND_API_KEY && EMAIL_FROM && NOTIFICATION_TO) {
+    return new ResendMailer(new Resend(RESEND_API_KEY), EMAIL_FROM, NOTIFICATION_TO);
   }
   return new ConsoleMailer();
 }

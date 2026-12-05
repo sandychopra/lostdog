@@ -1,12 +1,12 @@
 # External Services & Tools
 
-Setup, configuration, and troubleshooting for the third-party services this app depends on: the `7cornerscats.com` domain (registered at GoDaddy, DNS on Cloudflare), Cloudflare R2 (photo storage), SendGrid (email), Sentry (error monitoring), Railway (production hosting), ngrok (testing from a phone), and Better Auth (sign-in and sessions). R2, SendGrid, Sentry, and ngrok are optional in local development. With their settings blank, the app falls back to local disk, logs emails to the console, reports errors only to the log, and runs only on `localhost`. Tools installed on your own Mac (VS Code, Claude Code, DataGrip) are in [`dev-machine-setup.md`](dev-machine-setup.md). For everyday commands, see [`cheat-sheet.md`](cheat-sheet.md). For the full list of env vars, see [`post-pull-checklist.md`](post-pull-checklist.md).
+Setup, configuration, and troubleshooting for the third-party services this app depends on: the `7cornerscats.com` domain (registered at GoDaddy, DNS on Cloudflare), Cloudflare R2 (photo storage), Resend (email), Sentry (error monitoring), Railway (production hosting), ngrok (testing from a phone), and Better Auth (sign-in and sessions). R2, Resend, Sentry, and ngrok are optional in local development. With their settings blank, the app falls back to local disk, logs emails to the console, reports errors only to the log, and runs only on `localhost`. Tools installed on your own Mac (VS Code, Claude Code, DataGrip) are in [`dev-machine-setup.md`](dev-machine-setup.md). For everyday commands, see [`cheat-sheet.md`](cheat-sheet.md). For the full list of env vars, see [`post-pull-checklist.md`](post-pull-checklist.md).
 
 | Service | Used for | Needed in dev? | Settings (`backend/.env` unless noted) |
 |---|---|---|---|
 | [Domain & DNS](#domain--dns-7cornerscatscom) | `7cornerscats.com`: email sender and the app's address | No — only for real email and production | DNS records in Cloudflare (no `.env` settings) |
 | [Cloudflare R2](#cloudflare-r2-photo-storage) | Photo storage | No — local disk by default | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION` (optional) |
-| [SendGrid](#sendgrid-email-notifications) | Notification emails | No — printed to the log by default | `SENDGRID_API_KEY`, `EMAIL_FROM`, `NOTIFICATION_TO` |
+| [Resend](#resend-email-notifications) | Notification emails | No — printed to the log by default | `RESEND_API_KEY`, `EMAIL_FROM`, `NOTIFICATION_TO` |
 | [Sentry](#sentry-error-monitoring) | Errors, traces, logs, and Session Replay from the backend and the browser | No — off when the DSNs are blank | `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE`; `PUBLIC_SENTRY_DSN`, `PUBLIC_SENTRY_ENVIRONMENT`, `PUBLIC_SENTRY_RELEASE`, and `SENTRY_AUTH_TOKEN` (build only) in `frontend/.env` |
 | [Railway](#railway-production-hosting) | Hosting the production app and its Postgres | No — production only | Set in the Railway dashboard, not in `.env` files (see [`deployment.md`](deployment.md#one-time-setup)) |
 | [ngrok](#ngrok-phone--remote-testing) | Using the dev app from another device | No — only for phone testing | `TUNNEL_URL`, plus `PUBLIC_API_URL` and `TUNNEL_HOST` in `frontend/.env` |
@@ -14,7 +14,7 @@ Setup, configuration, and troubleshooting for the third-party services this app 
 
 ## Domain & DNS (`7cornerscats.com`)
 
-The app's domain is **`7cornerscats.com`**. It is **registered at GoDaddy**, which is where it's renewed and where the nameservers are set, but its **DNS is hosted on Cloudflare** (since Nov 28, 2026; nameservers `uma.ns.cloudflare.com` and `braden.ns.cloudflare.com`, on the same Cloudflare account as R2, Free plan). It sends the app's email through SendGrid and is the app's address.
+The app's domain is **`7cornerscats.com`**. It is **registered at GoDaddy**, which is where it's renewed and where the nameservers are set, but its **DNS is hosted on Cloudflare** (since Nov 28, 2026; nameservers `uma.ns.cloudflare.com` and `braden.ns.cloudflare.com`, on the same Cloudflare account as R2, Free plan). It sends the app's email through Resend and is the app's address.
 
 - **DNS changes are made in Cloudflare:** [dash.cloudflare.com](https://dash.cloudflare.com) → `7cornerscats.com` → **DNS → Records**. GoDaddy's DNS page no longer does anything. Records edited there are silently ignored.
 - **GoDaddy is only for the registration:** renewal, contact details, and the nameserver setting (**My Products → Domains → `7cornerscats.com` → Nameservers**). Don't switch the nameservers back to GoDaddy's: its DNS doesn't have the current records.
@@ -26,11 +26,14 @@ The app's domain is **`7cornerscats.com`**. It is **registered at GoDaddy**, whi
 
 | Type | Name | Content | Proxy | What it's for |
 |---|---|---|---|---|
-| CNAME | `em1210` | `u117331245.wl246.sendgrid.net` | DNS only | SendGrid return path / SPF |
-| CNAME | `s1._domainkey` | `s1.domainkey.u117331245.wl246.sendgrid.net` | DNS only | SendGrid DKIM key 1 |
-| CNAME | `s2._domainkey` | `s2.domainkey.u117331245.wl246.sendgrid.net` | DNS only | SendGrid DKIM key 2 |
+| TXT | `resend._domainkey` | `p=…` (copy from Resend → Domains) | n/a | Resend DKIM key. **To add** during the Resend switch (Dec 2026). |
+| MX | `send` | `feedback-smtp.<region>.amazonses.com` (from Resend), priority 10 | n/a | Resend bounce handling (return path). **To add.** Only affects `send.7cornerscats.com`, not mail *to* `@7cornerscats.com`. |
+| TXT | `send` | `v=spf1 include:amazonses.com ~all` (from Resend) | n/a | Resend SPF, on the return-path subdomain. **To add.** |
+| CNAME | `em1210` | `u117331245.wl246.sendgrid.net` | DNS only | Old SendGrid return path / SPF. Delete once Resend is live. |
+| CNAME | `s1._domainkey` | `s1.domainkey.u117331245.wl246.sendgrid.net` | DNS only | Old SendGrid DKIM key 1. Delete once Resend is live. |
+| CNAME | `s2._domainkey` | `s2.domainkey.u117331245.wl246.sendgrid.net` | DNS only | Old SendGrid DKIM key 2. Delete once Resend is live. |
 | TXT | `_dmarc` | `v=DMARC1; p=quarantine; adkim=r; aspf=r; rua=mailto:dmarc_rua@onsecureserver.net;` | n/a | DMARC policy |
-| TXT | `_twilio` | `twilio-domain-verification=e0d501c59c2f43719d67e68a664aca38` | n/a | Verifies the domain with the Twilio/SendGrid account. Keep it. |
+| TXT | `_twilio` | `twilio-domain-verification=e0d501c59c2f43719d67e68a664aca38` | n/a | Verified the domain with the old Twilio/SendGrid account. Delete once Resend is live. |
 | CNAME | `@` (shown as `7cornerscats.com`) | `5oa2itd0.up.railway.app` | **DNS only** | The app on Railway. Cloudflare flattens it to Railway's IP. |
 | TXT | `_railway-verify` | `railway-verify=e0ea7858…` | n/a | Proves to Railway that we own `7cornerscats.com`. Keep it. |
 | CNAME | `app` | `lostdog-production.up.railway.app` | **Proxied** | Exists only so the redirect rule can send `app.` to the bare domain. The target is never reached. |
@@ -38,33 +41,34 @@ The app's domain is **`7cornerscats.com`**. It is **registered at GoDaddy**, whi
 | CNAME | `staging` | `dt3qjh2x.up.railway.app` | **DNS only** | The staging copy on Railway (see [`deployment.md`](deployment.md#staging-environment-internet-reachable-test-copy)). Its own target, not `lostdog-staging.up.railway.app`. |
 | TXT | `_railway-verify.staging` (as Railway showed it) | `railway-verify=…` | n/a | Proves to Railway that we own `staging.7cornerscats.com`. Keep it. |
 
-**Proxy status rule:** every record that points at another service (SendGrid, Railway) must be **DNS only (grey cloud)**. A proxied (orange) record breaks SendGrid's DKIM checks, and on `@` it puts Cloudflare's wildcard certificate in front of Railway's. The only proxied records are `app` and `www` (`staging` is DNS only, like `@`), which exist just so Cloudflare can redirect them (see [The app's address](#the-apps-address)).
+**Proxy status rule:** every record that points at another service (Railway, and the old SendGrid CNAMEs) must be **DNS only (grey cloud)**. A proxied (orange) CNAME breaks DKIM checks, and on `@` it puts Cloudflare's wildcard certificate in front of Railway's. The only proxied records are `app` and `www` (`staging` is DNS only, like `@`), which exist just so Cloudflare can redirect them (see [The app's address](#the-apps-address)).
 
-### Allowing SendGrid to send as `@7cornerscats.com`
+### Allowing Resend to send as `@7cornerscats.com`
 
-A mail server only accepts email "from" a domain if that domain's DNS says the sender is allowed. Otherwise the email lands in spam or is rejected. SendGrid gets that permission through **Domain Authentication** (SendGrid → Settings → Sender Authentication → Authenticate Your Domain):
+A mail server only accepts email "from" a domain if that domain's DNS says the sender is allowed. Otherwise the email lands in spam or is rejected. Resend gets that permission through **Domains** (Resend → Domains → Add Domain → `7cornerscats.com`):
 
-- **The DNS host was GoDaddy when this was set up**, so SendGrid added the records itself once Sandy approved its request in GoDaddy. They were copied to Cloudflare by hand when DNS moved. If SendGrid ever asks for new records, choose Cloudflare (or "Other") as the DNS host and add them in Cloudflare yourself.
-- **The records** (all `CNAME`, pointing at `sendgrid.net`, all **DNS only** in Cloudflare):
-  - `em1210`: return path / SPF. Lets SendGrid handle bounces and passes SPF for the domain.
-  - `s1._domainkey` and `s2._domainkey`: DKIM signing keys. SendGrid signs each email as `7cornerscats.com`, and receiving servers check the signature against these.
-  - Exact targets are in [Current records](#current-records), and SendGrid lists them under Sender Authentication.
-- **Click Verify in SendGrid** after any change. Cloudflare changes usually show up within minutes.
-- **Don't delete or edit these records.** If DNS ever moves again, copy them across first. Without them, email stops arriving in inboxes. Cloudflare's import scan finds `s1`/`s2._domainkey` but **misses `em1210`**, because DNS can't list a zone and the scan only tries common names. The same goes for the `_twilio` and `_railway-verify` TXT records.
+- **Easiest:** click **Sign in to Cloudflare** on the domain's page in Resend. It adds the records to Cloudflare itself (Domain Connect). Otherwise choose manual setup and add them by hand in Cloudflare.
+- **The records** (exact values are on the domain's page in Resend):
+  - `resend._domainkey` (`TXT`): the DKIM signing key. Resend signs each email as `7cornerscats.com`, and receiving servers check the signature against it.
+  - `send` (`MX` and `TXT`): the return path. Bounces go to `send.7cornerscats.com`, and its SPF record passes SPF for it. It doesn't touch mail sent *to* `@7cornerscats.com`, so it doesn't conflict with [receiving email](#receiving-email-at-7cornerscatscom-mx-records) at the root.
+  - In Cloudflare's **Name** field, enter `resend._domainkey` / `send`, not the full name with `.7cornerscats.com`.
+- **Click Verify in Resend** after any change. Cloudflare changes usually show up within minutes.
+- **Don't delete or edit these records.** Without them, email stops arriving in inboxes. If DNS ever moves again, copy them across by hand: Cloudflare's import scan only tries common names and may miss them.
+- **Switching from SendGrid (Dec 2026):** the Resend and SendGrid records don't overlap, so both can exist during the switch. After a production email arrives through Resend with DKIM passing, delete `em1210`, `s1._domainkey`, `s2._domainkey` and `_twilio`, remove `SENDGRID_API_KEY` from Railway, and close the SendGrid account.
 
 ### What else is in DNS
 
 - **DMARC** (`TXT` at `_dmarc`): `v=DMARC1; p=quarantine; adkim=r; aspf=r; rua=mailto:dmarc_rua@onsecureserver.net;`
   - This is GoDaddy's default, carried over to Cloudflare. It tells receivers to send email that fails authentication to spam.
-  - SendGrid's DKIM signature matches the domain, so the app's emails pass.
+  - Resend's DKIM signature matches the domain, so the app's emails pass.
   - Reports go to a GoDaddy address; change `rua` to your own address to see them.
-- **Twilio verification** (`TXT` at `_twilio`): Twilio owns SendGrid, and this record ties the domain to that account. Keep it.
-- **No SPF record** at the root (`TXT v=spf1 …`). That's fine for SendGrid, since its SPF check runs on the `em<NNNN>` return-path domain. If anything else ever sends as `@7cornerscats.com` (e.g. Google Workspace or GoDaddy email), add a **single** SPF record covering all senders. Two SPF records break SPF.
+- **Twilio verification** (`TXT` at `_twilio`): Twilio owns SendGrid, and this record tied the domain to the old SendGrid account. Delete it once Resend is live.
+- **No SPF record** at the root (`TXT v=spf1 …`). That's fine for Resend, since its SPF check runs on the `send` return-path subdomain. If anything else ever sends as `@7cornerscats.com` (e.g. Google Workspace or GoDaddy email), add a **single** SPF record covering all senders. Two SPF records break SPF.
 - **No MX records** (as of Nov 2026): the domain can't **receive** email. Replies to `team@7cornerscats.com` bounce. See [Receiving email](#receiving-email-at-7cornerscatscom-mx-records) below to fix that.
 
 ### Receiving email at `@7cornerscats.com` (MX records)
 
-**MX** ("mail exchanger") records tell the rest of the internet which server accepts email *for* a domain. They only affect **receiving**: SendGrid keeps sending the app's notifications whether or not MX records exist. Without them, anyone who replies to a notification, or emails `team@7cornerscats.com`, gets a bounce.
+**MX** ("mail exchanger") records tell the rest of the internet which server accepts email *for* a domain. They only affect **receiving**: Resend keeps sending the app's notifications whether or not MX records exist. Without them, anyone who replies to a notification, or emails `team@7cornerscats.com`, gets a bounce.
 
 You don't pick MX values yourself. They come from whichever service will receive the mail, so the first step is choosing one:
 
@@ -88,8 +92,8 @@ Always copy the exact values from the provider's own setup page at the time you 
    - **Priority:** the number from the table. When there are several records, the lower number is tried first.
    - **TTL:** Auto
 5. Click **Save**, then repeat step 4 for each additional MX record (e.g. `mx2.improvmx.com` at priority 20).
-6. Add the provider's **SPF** record if it asks for one, e.g. ImprovMX's `TXT` with Name `@` and Value `v=spf1 include:spf.improvmx.com ~all`. There must be only **one** `v=spf1` TXT record at `@`. If a second provider later needs SPF too, merge both into one record (`v=spf1 include:a include:b ~all`) rather than adding another. This doesn't affect SendGrid, which passes SPF through its own `em<NNNN>` record.
-7. **Don't touch** the SendGrid `CNAME`s (`em<NNNN>`, `s1`/`s2._domainkey`) or `_dmarc` while you're in there.
+6. Add the provider's **SPF** record if it asks for one, e.g. ImprovMX's `TXT` with Name `@` and Value `v=spf1 include:spf.improvmx.com ~all`. There must be only **one** `v=spf1` TXT record at `@`. If a second provider later needs SPF too, merge both into one record (`v=spf1 include:a include:b ~all`) rather than adding another. This doesn't affect Resend, which passes SPF through its own `send` record.
+7. **Don't touch** the Resend records (`resend._domainkey`, and the `MX`/`TXT` at `send`) or `_dmarc` while you're in there. The `MX` at `send` is Resend's; the new ones go at `@`.
 8. Wait: usually minutes, up to 48 hours. Then click **Verify** (or the equivalent) in the provider's dashboard.
 
 #### Checking it works
@@ -142,14 +146,14 @@ R2 doesn't need a domain: photo links are signed `*.r2.cloudflarestorage.com` UR
 
 ### Checking & troubleshooting
 
-- `dig +short CNAME s1._domainkey.7cornerscats.com` — should print a `sendgrid.net` target (same for `s2`)
+- `dig +short TXT resend._domainkey.7cornerscats.com` — should print the `p=…` DKIM key; `dig +short MX send.7cornerscats.com` should print an `amazonses.com` server
 - `dig +short NS 7cornerscats.com` — should print `uma.ns.cloudflare.com` and `braden.ns.cloudflare.com`. If it prints `domaincontrol.com`, the nameservers were switched back to GoDaddy.
-- `dig +short TXT _dmarc.7cornerscats.com` / `dig +short TXT _twilio.7cornerscats.com` / `dig +short MX 7cornerscats.com`
+- `dig +short TXT _dmarc.7cornerscats.com` / `dig +short MX 7cornerscats.com`
 - `dig +short @1.1.1.1 A 7cornerscats.com` — should print Railway's IP (`153.52.x`), not Cloudflare's (`104.21.x`/`172.67.x`). `curl -s https://7cornerscats.com/api/health` should print `{"status":"ok","database":"connected"}`.
 - `curl -sI https://app.7cornerscats.com/cats/1` and `curl -sI https://www.7cornerscats.com/cats/1` — both should return `301` with `location: https://7cornerscats.com/cats/1`.
 - Some `dig` installs return nothing from the default resolver. Add `@1.1.1.1` (e.g. `dig +short @1.1.1.1 NS 7cornerscats.com`). In a shell loop, don't quote `"$type $name"` as one argument, or `dig` silently returns nothing.
-- Cloudflare adds the domain to the **Name** field for you, just as GoDaddy did. Enter `s1._domainkey`, not `s1._domainkey.7cornerscats.com`, or the record ends up at `s1._domainkey.7cornerscats.com.7cornerscats.com` and SendGrid's Verify fails.
-- A record that suddenly stops working may have been switched to **Proxied**. Records pointing at SendGrid or Railway must stay **DNS only**.
+- Cloudflare adds the domain to the **Name** field for you, just as GoDaddy did. Enter `resend._domainkey`, not `resend._domainkey.7cornerscats.com`, or the record ends up at `resend._domainkey.7cornerscats.com.7cornerscats.com` and Resend's Verify fails.
+- A record that suddenly stops working may have been switched to **Proxied**. Records pointing at Railway must stay **DNS only**.
 - To see whether an email passed: in Gmail, open it → ⋮ → **Show original**. `SPF`, `DKIM`, and `DMARC` should all say `PASS`.
 
 ### How DNS moved to Cloudflare (Sandy, Nov 28, 2026)
@@ -296,23 +300,26 @@ Exposes the local frontend (`localhost:3000`) at a public HTTPS address so you c
 6. Set the three `.env` values from "One-time setup" above and restarted both servers — login then worked through the tunnel
 7. Added `scripts/dev-servers.sh` (`bun run dev:restart --ngrok` / `dev:stop`) so the tunnel starts and stops with the dev servers
 
-## SendGrid (email notifications)
+## Resend (email notifications)
 
-The app emails every submitted shift report and these announcements — new arrival, pending adoption, adopted, back available, returned to RCC, kennel move requested, kennel needs reset, and manual posts — all to one address, `NOTIFICATION_TO`. With the email settings blank, emails are printed to the backend log instead of sent, which is fine for most dev work. Nothing is ever sent under `bun test`.
+The app emails every submitted shift report and these announcements — new arrival, pending adoption, adopted, back available, returned to RCC, kennel move requested, kennel needs reset, and manual posts — all to one address, `NOTIFICATION_TO`. It also emails invite and password-reset links to individual users. With the email settings blank, emails are printed to the backend log instead of sent, which is fine for most dev work. Nothing is ever sent under `bun test`.
 
-> **Other developers:** the SendGrid account and `team@7cornerscats.com` sender below are Sandy's personal setup. To get real emails, create your own free SendGrid account and verified sender (steps below) — or leave the settings blank. Outside production, always point `NOTIFICATION_TO` at your own address, never the org's Google Group.
+Resend replaced SendGrid in Dec 2026, when SendGrid's trial ended: its paid plans cost far more than this app's few emails a day justify. The app calls Resend's HTTPS API (Railway's Hobby plan blocks outbound SMTP, so an SMTP relay wouldn't work).
+
+**Free plan limits:** 3,000 emails a month and **100 a day** (the day resets at midnight UTC), one domain. Production, staging and local testing all count against the same account's quota. A send over quota fails with `daily_quota_exceeded` / `monthly_quota_exceeded`; the app records it like any other failure and retries every 5 minutes up to 5 times, which won't outlast a daily reset. If the app ever gets near the limits, Resend's Pro plan removes the daily cap.
+
+> **Other developers:** the Resend account is Sandy's. To get real emails, create your own free Resend account (steps below) — or leave the settings blank. Outside production, always point `NOTIFICATION_TO` at your own address, never the org's Google Group.
 
 ### Setting up (one-time)
 
-- Sign up at [sendgrid.com](https://sendgrid.com)
-- Settings → Sender Authentication → **Domain Authentication** — adds DNS records that authorize SendGrid to send for the domain. Best for landing in the inbox, but needs access to the domain's DNS (for `7cornerscats.com`, Cloudflare; see [Domain & DNS](#domain--dns-7cornerscatscom)).
-- Settings → Sender Authentication → **Single Sender Verification** — verify one from-address by clicking a link emailed to it; quickest option
-- Settings → API Keys → Create API Key → **Restricted Access** with only **Mail Send** turned on — the key is shown once, so copy it straight into `backend/.env`
+- Sign up at [resend.com](https://resend.com)
+- **Domains → Add Domain** — adds DNS records that authorize Resend to send for the domain (for `7cornerscats.com`, in Cloudflare; see [Allowing Resend to send as `@7cornerscats.com`](#allowing-resend-to-send-as-7cornerscatscom)). Without a verified domain, Resend only sends from `onboarding@resend.dev` to your own account's address, which is enough to try it locally.
+- **API Keys → Create API Key** → permission **Sending access** (optionally limited to the one domain). The key is shown once, so copy it straight into `backend/.env` (and Railway's variables for production and staging)
 
 ### `backend/.env`
 
-- `SENDGRID_API_KEY=SG.…` — the API key
-- `EMAIL_FROM=` — a verified sender address (or any address on an authenticated domain)
+- `RESEND_API_KEY=re_…` — the API key
+- `EMAIL_FROM=` — an address on the verified domain, e.g. `"7 Corners Cats <noreply@7cornerscats.com>"`
 - `NOTIFICATION_TO=` — where every notification goes; your own address in dev
 - All three must be set — if any is blank, the app quietly falls back to printing emails to the log
 - Restart after changing them: `bun run dev:restart` (the mailer is set up once at startup)
@@ -320,19 +327,11 @@ The app emails every submitted shift report and these announcements — new arri
 ### Testing & troubleshooting
 
 - **Submit** a shift report (saving a draft doesn't email) — the email goes out within seconds
-- `tail -f backend.log` — watch for `[mailer] (not sent — console mailer)` (settings not loaded) or `[notifications] failed to send` (SendGrid rejected it)
+- `tail -f backend.log` — watch for `[mailer] (not sent — console mailer)` (settings not loaded) or `[notifications] failed to send` (Resend rejected it; the error name, e.g. `validation_error` or `daily_quota_exceeded`, is in the message)
+- Resend → **Emails** lists every send with its delivery status (delivered, bounced, …)
 - A failed send is saved on the report/announcement (`emailLastError`, `emailAttempts`) and retried every 5 minutes, up to 5 attempts
-- Turning email on sends **every** submitted report and announcement that was never emailed — on a database with lots of old test data, that can be a burst of emails
+- Turning email on sends **every** submitted report and announcement that was never emailed — on a database with lots of old test data, that can be a burst of emails (and can use up the 100-a-day free quota)
 - Links inside the emails use `FRONTEND_URL` (`http://localhost:3000` in dev), so they only open on this Mac
-
-### How it was set up on this machine (Sandy, Oct 2026)
-
-1. Created a personal SendGrid account
-2. Authenticated the `7cornerscats.com` domain (Domain Authentication), choosing GoDaddy as the DNS host and approving SendGrid's permission to add its records there. All DNS records validate; see [Domain & DNS](#domain--dns-7cornerscatscom) for what was added. (DNS has since moved to Cloudflare, Nov 28, 2026, with the records copied across.)
-3. Verified the single sender `team@7cornerscats.com`, display name "Cat Team"
-4. Created an API key — currently a full-access key; better to replace it with a **Mail Send**–only key (create it, paste it into `backend/.env`, `bun run dev:restart`, then delete the old key in SendGrid)
-5. Set `backend/.env`: the API key, `EMAIL_FROM=team@7cornerscats.com`, `NOTIFICATION_TO=sandy.chopra@gmail.com`
-6. Restarted the backend and submitted a shift report — the email arrived in the Gmail inbox (not spam)
 
 ## Sentry (error monitoring)
 

@@ -25,7 +25,7 @@
 - Not needed for MVP — no AI feature is currently in scope (project-scope.md doesn't call for one). Revisit if/when a concrete use case comes up.
 
 ## Email
-- **SendGrid** for transactional email (sent to the existing Google Group per project-scope.md) — chosen for its free tier
+- **Resend** for transactional email (sent to the existing Google Group per project-scope.md), via its HTTPS API — its free plan (3,000 emails a month, 100 a day) covers this app's volume, and Railway Hobby blocks outbound SMTP. Replaced SendGrid in Dec 2026 when SendGrid's trial ended and its paid plans proved too costly
 
 ## Open Questions
 None currently — see `implementation-plan.md` Phase 8 for the remaining real-device install checks.
