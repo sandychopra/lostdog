@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { ActivityEntityType } from "shared/constants/activityLog.ts";
+import { KENNEL_STATE_LABELS } from "shared/constants/kennelState.ts";
 import { api } from "../lib/api";
 import ActivitySection from "./ActivitySection";
 import ErrorAlert from "./ErrorAlert";
@@ -35,7 +36,9 @@ export default function KennelDetailPage() {
             {kennel.deletedAt ? (
               <Badge variant="outline">Archived</Badge>
             ) : (
-              <Badge variant={kennelStateBadgeVariant(kennel.state)}>{kennel.state}</Badge>
+              <Badge variant={kennelStateBadgeVariant(kennel.state)}>
+                {KENNEL_STATE_LABELS[kennel.state]}
+              </Badge>
             )}
           </div>
           {(kennel.cats.length > 0 || kennel.groups.length === 0) && (

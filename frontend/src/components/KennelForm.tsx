@@ -7,7 +7,7 @@ import {
   type CreateKennelInput,
   type UpdateKennelInput,
 } from "shared/schemas/kennels.ts";
-import { KennelState } from "shared/constants/kennelState.ts";
+import { KennelState, KENNEL_STATE_LABELS } from "shared/constants/kennelState.ts";
 import { api } from "../lib/api";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -86,10 +86,18 @@ export default function KennelForm({ kennel, onSuccess }: KennelFormProps) {
           <div className="space-y-2">
             <Label htmlFor="state">State</Label>
             <NativeSelect id="state" {...form.register("state")}>
-              <NativeSelectOption value={KennelState.Ready}>Ready</NativeSelectOption>
-              <NativeSelectOption value={KennelState.Occupied}>Occupied</NativeSelectOption>
-              <NativeSelectOption value={KennelState.NeedsReset}>Needs Reset</NativeSelectOption>
-              <NativeSelectOption value={KennelState.Planned}>Planned</NativeSelectOption>
+              <NativeSelectOption value={KennelState.Ready}>
+                {KENNEL_STATE_LABELS[KennelState.Ready]}
+              </NativeSelectOption>
+              <NativeSelectOption value={KennelState.Occupied}>
+                {KENNEL_STATE_LABELS[KennelState.Occupied]}
+              </NativeSelectOption>
+              <NativeSelectOption value={KennelState.NeedsReset}>
+                {KENNEL_STATE_LABELS[KennelState.NeedsReset]}
+              </NativeSelectOption>
+              <NativeSelectOption value={KennelState.Planned}>
+                {KENNEL_STATE_LABELS[KennelState.Planned]}
+              </NativeSelectOption>
             </NativeSelect>
             <ErrorMessage message={stateError?.message} />
           </div>

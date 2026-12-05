@@ -272,7 +272,7 @@ describe("uncompleteChecklistAction", () => {
     await complete(actions[0]!);
     kennel5.state = KennelState.Occupied;
 
-    await expect(undo(actions[0]!)).rejects.toThrow("no longer Ready");
+    await expect(undo(actions[0]!)).rejects.toThrow("no longer empty");
     expect(db.get("checklistAction", actions[0]!.id).completed).toBe(true);
   });
 

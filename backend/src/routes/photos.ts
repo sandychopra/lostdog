@@ -10,8 +10,8 @@ import { photoStorageKeys, queueStorageDeletes } from "../lib/storageDeletes.ts"
 import { ZipArchive } from "archiver";
 import { requireAdmin } from "../middleware/requireAdmin.ts";
 import { buildPhotoFilename, uniqueFilename } from "../lib/photoFilename.ts";
-import { parsePaging, submittedOnly } from "../lib/reportQueries.ts";
-import { photoBrowseWhere } from "../lib/photoBrowse.ts";
+import { parsePaging } from "../lib/reportQueries.ts";
+import { photoBrowseWhere, visiblePhoto } from "../lib/photoBrowse.ts";
 import { detectImageType } from "../lib/imageType.ts";
 import {
   SIGNED_URL_TTL_SECONDS,
@@ -77,20 +77,26 @@ router.post(
 
     const session = (req as AuthedRequest).session;
 
-    const shiftReportId = Number(req.body.shiftReportId);
-    if (!Number.isInteger(shiftReportId) || shiftReportId <= 0) {
-      res.status(400).json({ error: "shiftReportId is required" });
-      return;
-    }
-
-    const shiftReport = await prisma.shiftReport.findUnique({ where: { id: shiftReportId } });
-    if (!shiftReport) {
-      res.status(404).json({ error: "Shift report not found" });
-      return;
-    }
-    if (shiftReport.authorId !== session.user.id && session.user.role !== Role.Admin) {
-      res.status(403).json({ error: "Only the report's author or an Admin can add photos to it" });
-      return;
+    // No shiftReportId = a standalone photo from the Photos page, which anyone
+    // signed in may upload. With one, only the report's author or an Admin.
+    let shiftReportId: number | null = null;
+    if (req.body.shiftReportId !== undefined && req.body.shiftReportId !== "") {
+      shiftReportId = Number(req.body.shiftReportId);
+      if (!Number.isInteger(shiftReportId) || shiftReportId <= 0) {
+        res.status(400).json({ error: "Invalid shiftReportId" });
+        return;
+      }
+      const shiftReport = await prisma.shiftReport.findUnique({ where: { id: shiftReportId } });
+      if (!shiftReport) {
+        res.status(404).json({ error: "Shift report not found" });
+        return;
+      }
+      if (shiftReport.authorId !== session.user.id && session.user.role !== Role.Admin) {
+        res
+          .status(403)
+          .json({ error: "Only the report's author or an Admin can add photos to it" });
+        return;
+      }
     }
 
     const clientUploadId = parseClientUploadId(req.body.clientUploadId);
@@ -118,6 +124,10 @@ router.post(
 
     let catEntryId: number | undefined;
     if (req.body.catEntryId !== undefined && req.body.catEntryId !== "") {
+      if (shiftReportId === null) {
+        res.status(400).json({ error: "catEntryId requires a shiftReportId" });
+        return;
+      }
       catEntryId = Number(req.body.catEntryId);
       if (!Number.isInteger(catEntryId) || catEntryId <= 0) {
         res.status(400).json({ error: "Invalid catEntryId" });
@@ -149,7 +159,10 @@ router.post(
       }
     }
 
-    const key = buildImageKey(`shift-reports/${shiftReportId}`, req.file.originalname);
+    const key = buildImageKey(
+      shiftReportId === null ? "standalone-photos" : `shift-reports/${shiftReportId}`,
+      req.file.originalname,
+    );
     const thumbnailKey = await storeImage(key, req.file.buffer, contentType, "photos");
 
     let photo;
@@ -191,6 +204,21 @@ const browseInclude = {
   shiftReport: { select: { id: true, date: true, shiftType: true } },
 } as const;
 
+function photoFilename(photo: {
+  shiftReport: { date: Date; shiftType: string | null } | null;
+  uploadedAt: Date;
+  tags: { cat: { name: string } }[];
+  storageKey: string;
+}): string {
+  return buildPhotoFilename({
+    date: photo.shiftReport?.date ?? photo.uploadedAt,
+    shiftType: photo.shiftReport?.shiftType ?? null,
+    standalone: photo.shiftReport === null,
+    catNames: photo.tags.map((t) => t.cat.name),
+    storageKey: photo.storageKey,
+  });
+}
+
 router.get("/", requireAuth, async (req, res: Response) => {
   const where = photoBrowseWhere(req.query);
   if (!where) {
@@ -212,11 +240,11 @@ router.get("/", requireAuth, async (req, res: Response) => {
   res.json({ photos, total });
 });
 
-// Everyone who has a photo on a submitted report, for the browse view's
+// Everyone who has a browsable photo (see visiblePhoto), for the browse view's
 // uploader filter. Includes deactivated users so their photos stay findable.
 router.get("/uploaders", requireAuth, async (_req, res: Response) => {
   const uploaders = await prisma.user.findMany({
-    where: { uploadedPhotos: { some: { shiftReport: submittedOnly } } },
+    where: { uploadedPhotos: { some: visiblePhoto } },
     select: { id: true, name: true },
     orderBy: [{ name: "asc" }, { id: "asc" }],
   });
@@ -252,15 +280,7 @@ router.get("/download-zip", requireAuth, requireAdmin, async (req, res: Response
   for (const photo of photos) {
     const file = await storage.get(photo.storageKey);
     if (!file) continue;
-    const name = uniqueFilename(
-      buildPhotoFilename({
-        date: photo.shiftReport.date,
-        shiftType: photo.shiftReport.shiftType,
-        catNames: photo.tags.map((t) => t.cat.name),
-        storageKey: photo.storageKey,
-      }),
-      used,
-    );
+    const name = uniqueFilename(photoFilename(photo), used);
     archive.append(file.stream, { name });
   }
   await archive.finalize();
@@ -281,12 +301,7 @@ router.get("/:id/download", requireAuth, requireAdmin, async (req, res: Response
     return;
   }
 
-  const name = buildPhotoFilename({
-    date: photo.shiftReport.date,
-    shiftType: photo.shiftReport.shiftType,
-    catNames: photo.tags.map((t) => t.cat.name),
-    storageKey: photo.storageKey,
-  });
+  const name = photoFilename(photo);
   sendImageFile(res, file, `attachment; filename="${name}"`);
 });
 

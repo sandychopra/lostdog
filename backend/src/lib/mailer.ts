@@ -3,6 +3,8 @@ import { Resend } from "resend";
 export interface EmailMessage {
   subject: string;
   text: string;
+  /** Optional HTML copy; mail apps that can't show HTML fall back to `text`. */
+  html?: string;
   /** Overrides the default recipient, e.g. a password-reset email to one user. */
   to?: string;
 }
@@ -20,6 +22,10 @@ export const NO_REPLY_FOOTER =
 
 export function withNoReplyFooter(text: string): string {
   return `${text}\n\n-- \n${NO_REPLY_FOOTER}`;
+}
+
+export function withNoReplyFooterHtml(html: string): string {
+  return `${html}<hr style="margin-top:24px;border:none;border-top:1px solid #e5e7eb"><p style="font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#6b7280">${NO_REPLY_FOOTER}</p>`;
 }
 
 class ConsoleMailer implements Mailer {
@@ -51,6 +57,7 @@ export class ResendMailer implements Mailer {
       from: this.from,
       subject: message.subject,
       text: withNoReplyFooter(message.text),
+      ...(message.html ? { html: withNoReplyFooterHtml(message.html) } : {}),
     });
     if (error) {
       throw new Error(`Resend: ${error.name}: ${error.message}`);

@@ -1,6 +1,6 @@
 import { ChecklistActionType } from "shared/constants/checklistActionType.ts";
 import { NotificationType } from "shared/constants/notificationType.ts";
-import { KennelState } from "shared/constants/kennelState.ts";
+import { KennelState, KENNEL_STATE_LABELS } from "shared/constants/kennelState.ts";
 import { ActivityAction, ActivityEntityType } from "shared/constants/activityLog.ts";
 import type { Prisma } from "../generated/prisma/client.ts";
 import { logActivity, logOccupantMoved } from "./activityLog.ts";
@@ -175,7 +175,7 @@ export async function uncompleteChecklistAction(
     const kennel = await tx.kennel.findUniqueOrThrow({ where: { id: action.kennelId! } });
     if (kennel.state !== KennelState.Ready) {
       throw new InvalidChecklistActionError(
-        `Cannot undo — kennel ${kennel.number} is no longer Ready`,
+        `Cannot undo — kennel ${kennel.number} is no longer empty`,
       );
     }
     // No separate KennelNeedsReset card: the reopened step is the kennel's
@@ -189,7 +189,7 @@ export async function uncompleteChecklistAction(
       entityId: kennel.id,
       action: ActivityAction.Update,
       actorId: args.actorId,
-      description: `State changed from ${KennelState.Ready} to ${KennelState.NeedsReset} (checklist step undone)`,
+      description: `State changed from ${KENNEL_STATE_LABELS.Ready} to ${KENNEL_STATE_LABELS.NeedsReset} (checklist step undone)`,
     });
   }
 

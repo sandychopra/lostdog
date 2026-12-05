@@ -1,7 +1,11 @@
-import { formatFecalScore } from "shared/constants/fecalScore.ts";
 import { NotificationType } from "shared/constants/notificationType.ts";
+import { KENNEL_STATE_LABELS } from "shared/constants/kennelState.ts";
 import { ChecklistActionType } from "shared/constants/checklistActionType.ts";
-import { CatEntryType } from "shared/constants/catEntryType.ts";
+import {
+  foodSummary,
+  litterBoxSummary,
+  type FoodSummary,
+} from "shared/constants/catEntrySummary.ts";
 import type { Prisma } from "../generated/prisma/client.ts";
 import type { EmailMessage } from "./mailer.ts";
 
@@ -201,13 +205,72 @@ export function renderNotificationEmail(notification: NotificationForEmail): Ema
   return { subject, text: lines.join("\n") };
 }
 
-function field(label: string, value: string | number | boolean | null | undefined): string | null {
-  if (value === null || value === undefined || value === "") return null;
-  return `${label}: ${typeof value === "boolean" ? (value ? "Yes" : "No") : value}`;
+interface EmailItem {
+  label?: string;
+  text: string;
+  sub?: { label: string; text: string }[];
 }
 
-function compact(lines: (string | null)[], indent = "  "): string[] {
-  return lines.filter((l): l is string => l !== null).map((l) => `${indent}${l}`);
+interface EmailSection {
+  heading: string;
+  items: EmailItem[];
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function itemText(label: string | undefined, text: string): string {
+  if (!label) return text;
+  return text ? `${label}: ${text}` : label;
+}
+
+function sectionsToText(sections: EmailSection[]): string[] {
+  const lines: string[] = [];
+  for (const section of sections) {
+    lines.push("", `${section.heading}:`);
+    for (const item of section.items) {
+      lines.push(`- ${itemText(item.label, item.text)}`);
+      for (const sub of item.sub ?? []) lines.push(`    ${itemText(sub.label, sub.text)}`);
+    }
+  }
+  return lines;
+}
+
+function itemHtml(label: string | undefined, text: string): string {
+  const body = escapeHtml(text).replace(/\n/g, "<br>");
+  if (!label) return body;
+  return text
+    ? `<strong>${escapeHtml(label)}:</strong> ${body}`
+    : `<strong>${escapeHtml(label)}</strong>`;
+}
+
+function sectionsToHtml(sections: EmailSection[]): string {
+  return sections
+    .map((section) => {
+      const items = section.items
+        .map((item) => {
+          const sub =
+            item.sub && item.sub.length > 0
+              ? `<ul style="margin:2px 0;padding-left:20px">${item.sub
+                  .map((s) => `<li>${itemHtml(s.label, s.text)}</li>`)
+                  .join("")}</ul>`
+              : "";
+          return `<li style="margin:2px 0">${itemHtml(item.label, item.text)}${sub}</li>`;
+        })
+        .join("");
+      return `<p style="margin:16px 0 4px"><strong>${escapeHtml(section.heading)}</strong></p><ul style="margin:0;padding-left:20px">${items}</ul>`;
+    })
+    .join("");
+}
+
+function catListItem(cats: { name: string }[], note: string | null): EmailItem {
+  return { label: names(cats), text: note ?? "" };
 }
 
 export function renderShiftReportEmail(report: ShiftReportForEmail): EmailMessage {
@@ -215,82 +278,76 @@ export function renderShiftReportEmail(report: ShiftReportForEmail): EmailMessag
   const split = report.isSplitShift ? ` (split shift, ${report.splitShiftPosition})` : "";
   const updated = report.resubmitted ? "(Updated) " : "";
   const subject = `${updated}Shift report: ${formatDate(report.date)} ${shift}${split} — ${report.author.name}`;
+  const title = `Shift report — ${formatDate(report.date)}, ${shift}${split}`;
+  const volunteer = `Volunteer: ${report.author.name}`;
 
-  const lines: string[] = [
-    `Shift report — ${formatDate(report.date)}, ${shift}${split}`,
-    `Volunteer: ${report.author.name}`,
-  ];
+  const sections: EmailSection[] = [];
+  const add = (heading: string, items: EmailItem[]) => {
+    if (items.length > 0) sections.push({ heading, items });
+  };
 
-  const sections: [string, string | null][] = [
-    ["Cleaning", report.cleaningNotes],
-    ["Supplies", report.suppliesNotes],
-    ["Other", report.otherNotes],
-  ];
-  for (const [label, notes] of sections) {
-    if (notes) lines.push("", `${label} notes:`, ...compact([notes]));
-  }
-
-  if (report.kennelsStatus.length > 0) {
-    lines.push("", "Kennel status:");
-    const sorted = [...report.kennelsStatus].sort((a, b) => a.kennel.number - b.kennel.number);
-    for (const k of sorted) lines.push(`  Kennel ${k.kennel.number}: ${k.reportedState}`);
-  }
-
-  if (report.catEntries.length > 0) lines.push("", "Cats:");
-  for (const entry of report.catEntries) {
-    const shared = [
-      field("Fecal score", formatFecalScore(entry)),
-      field("Pee", entry.pee),
-      field("Pee/poop notes", entry.peePoopNotes),
-      field("Dry food", entry.dryFoodAmount),
-    ];
-    if (entry.entryType === CatEntryType.Group) {
-      lines.push(`- Kennel mates: ${names(entry.group?.cats ?? [])}`);
-      lines.push(...compact([...shared, field("Food notes", entry.foodNotes)]));
-      for (const detail of entry.groupDetails) {
-        lines.push(
-          `  ${detail.cat.name}:`,
-          ...compact(
-            [field("Wet food", detail.wetFoodAmount), field("Food notes", detail.foodNotes)],
-            "    ",
-          ),
-        );
-      }
-    } else {
-      lines.push(`- ${entry.cat?.name ?? "Unknown cat"}`);
-      lines.push(
-        ...compact([
-          ...shared,
-          field("Wet food", entry.wetFoodAmount),
-          field("Food notes", entry.foodNotes),
-        ]),
-      );
-    }
-  }
-
-  if (report.medicalNotes.length > 0) {
-    lines.push("", "Medical notes:");
-    for (const m of report.medicalNotes) lines.push(`- ${m.cat.name}: ${m.note}`);
-  }
-
-  if (report.meetAndGreets.length > 0) {
-    lines.push("", "Meet & greets:");
-    for (const mg of report.meetAndGreets) {
-      lines.push(`- ${names(mg.cats.map((c) => c.cat))}${mg.note ? `: ${mg.note}` : ""}`);
-    }
-  }
-  if (report.playGroups.length > 0) {
-    lines.push("", "Play groups:");
-    for (const pg of report.playGroups) {
-      lines.push(`- ${names(pg.cats.map((c) => c.cat))}${pg.note ? `: ${pg.note}` : ""}`);
-    }
-  }
-
-  lines.push(
-    "",
-    `Photos are not included; view the full report in the app: ${appLink(`/shift-reports/${report.id}`)}`,
+  add(
+    "Kennel status",
+    [...report.kennelsStatus]
+      .sort((a, b) => a.kennel.number - b.kennel.number)
+      .map((k) => ({
+        label: `Kennel ${k.kennel.number}`,
+        text: KENNEL_STATE_LABELS[k.reportedState],
+      })),
   );
-  return { subject, text: lines.join("\n") };
+  add("Litter box", report.catEntries.map(litterBoxSummary));
+  add(
+    "Food",
+    report.catEntries.map(foodSummary).filter((f): f is FoodSummary => f !== null),
+  );
+  add(
+    "Medical notes",
+    report.medicalNotes.map((m) => ({ label: m.cat.name, text: m.note })),
+  );
+  add(
+    "Meet & greets",
+    report.meetAndGreets.map((mg) =>
+      catListItem(
+        mg.cats.map((c) => c.cat),
+        mg.note,
+      ),
+    ),
+  );
+  add(
+    "Play groups",
+    report.playGroups.map((pg) =>
+      catListItem(
+        pg.cats.map((c) => c.cat),
+        pg.note,
+      ),
+    ),
+  );
+  // Overall notes go last, just before the link to the report's photos.
+  for (const [heading, notes] of [
+    ["Cleaning notes", report.cleaningNotes],
+    ["Supplies notes", report.suppliesNotes],
+    ["Other notes", report.otherNotes],
+  ] as const) {
+    if (notes) add(heading, [{ text: notes }]);
+  }
+
+  const link = appLink(`/shift-reports/${report.id}`);
+  const text = [
+    title,
+    volunteer,
+    ...sectionsToText(sections),
+    "",
+    `Photos are not included; view the full report in the app: ${link}`,
+  ].join("\n");
+  const html = [
+    `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.45;color:#1f2937">`,
+    `<p style="margin:0 0 2px;font-size:16px"><strong>${escapeHtml(title)}</strong></p>`,
+    `<p style="margin:0">${escapeHtml(volunteer)}</p>`,
+    sectionsToHtml(sections),
+    `<p style="margin:16px 0 0">Photos are not included; <a href="${escapeHtml(link)}">view the full report in the app</a>.</p>`,
+    `</div>`,
+  ].join("");
+  return { subject, text, html };
 }
 
 /** Sent to one user (not the Google Group) from Better Auth's sendResetPassword. */

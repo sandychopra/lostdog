@@ -7,6 +7,15 @@ export const KennelState = {
 
 export type KennelState = (typeof KennelState)[keyof typeof KennelState];
 
+// What users see. The stored value stays "Ready"; volunteers know an
+// unoccupied, cleaned kennel as "Empty".
+export const KENNEL_STATE_LABELS: Record<KennelState, string> = {
+  [KennelState.Ready]: "Empty",
+  [KennelState.Occupied]: "Occupied",
+  [KennelState.NeedsReset]: "Needs reset",
+  [KennelState.Planned]: "Planned",
+};
+
 // The subset of KennelState a volunteer can report during a shift — Planned
 // stays admin-only (set from the Kennel edit form for a future arrival).
 export const ReportableKennelState = {

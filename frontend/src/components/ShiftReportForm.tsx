@@ -16,7 +16,7 @@ import { CatStatus } from "shared/constants/catStatus.ts";
 import { SplitShiftPosition } from "shared/constants/splitShiftPosition.ts";
 import { ShiftReportStatus } from "shared/constants/shiftReportStatus.ts";
 import { api } from "../lib/api";
-import { prepareImageForUpload } from "../lib/prepareImage";
+import { uploadPhoto } from "../lib/photoUpload";
 import { shiftReportResolver } from "../lib/shiftReportForm";
 import { Button } from "./ui/button";
 import { Label } from "./ui/label";
@@ -121,20 +121,6 @@ function mapReportToDefaultValues(report: ShiftReport): DraftShiftReportInput {
       reportedState: k.reportedState,
     })),
   };
-}
-
-async function uploadPhoto(args: {
-  file: File;
-  shiftReportId: number;
-  catIds: number[];
-  clientUploadId: string;
-}) {
-  const formData = new FormData();
-  formData.append("clientUploadId", args.clientUploadId);
-  formData.append("photo", await prepareImageForUpload(args.file));
-  formData.append("shiftReportId", String(args.shiftReportId));
-  if (args.catIds.length > 0) formData.append("catIds", JSON.stringify(args.catIds));
-  return api.post("/api/photos", formData);
 }
 
 interface ShiftReportFormProps {

@@ -23,9 +23,20 @@ function scopeFilter(scope: PhotoScope): Prisma.PhotoWhereInput {
 }
 
 /**
+ * Photos anyone may browse: those on a submitted report, plus standalone
+ * photos uploaded from the Photos page (no report at all). Draft reports'
+ * photos stay hidden until the report is submitted.
+ */
+export const visiblePhoto: Prisma.PhotoWhereInput = {
+  OR: [{ shiftReport: submittedOnly }, { shiftReportId: null }],
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
  * The browse/zip filter from query params: `scope`, `catId`, `from`/`to`
- * (YYYY-MM-DD, inclusive, on the report date) and `uploadedById`. Submitted
- * reports only. Returns null if any param is present but invalid.
+ * (YYYY-MM-DD, inclusive: the report date, or the UTC upload day for a
+ * standalone photo) and `uploadedById`. Visible photos only (`visiblePhoto`). Returns null if any param is present but invalid.
  */
 export function photoBrowseWhere(query: Record<string, unknown>): Prisma.PhotoWhereInput | null {
   const rawScope = query.scope === undefined || query.scope === "" ? "current" : query.scope;
@@ -40,10 +51,21 @@ export function photoBrowseWhere(query: Record<string, unknown>): Prisma.PhotoWh
   const uploadedById = query.uploadedById;
   if (uploadedById !== undefined && typeof uploadedById !== "string") return null;
 
-  const and: Prisma.PhotoWhereInput[] = [{ shiftReport: submittedOnly }, scopeFilter(scope)];
+  const and: Prisma.PhotoWhereInput[] = [visiblePhoto, scopeFilter(scope)];
   if (catId !== undefined) and.push({ tags: { some: { catId } } });
   if (from !== undefined || to !== undefined) {
-    and.push({ shiftReport: { date: { ...(from && { gte: from }), ...(to && { lte: to }) } } });
+    and.push({
+      OR: [
+        { shiftReport: { date: { ...(from && { gte: from }), ...(to && { lte: to }) } } },
+        {
+          shiftReportId: null,
+          uploadedAt: {
+            ...(from && { gte: from }),
+            ...(to && { lt: new Date(to.getTime() + DAY_MS) }),
+          },
+        },
+      ],
+    });
   }
   if (uploadedById) and.push({ uploadedById });
   return { AND: and };
