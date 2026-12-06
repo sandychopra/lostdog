@@ -228,32 +228,59 @@ describe("HomePage", () => {
       { id: 3, text: "Never let litter go down the sink drain." },
     ];
 
-    test("shows one reminder and flips through all of them, wrapping around", async () => {
-      reminders = three;
-      const user = userEvent.setup();
-      renderWithQuery(<HomePage />);
-      const reminderCard = within(
-        (await screen.findByRole("heading", { name: "Shift reminder" })).closest(
+    const reminderCard = async () =>
+      within(
+        (await screen.findByRole("heading", { name: "Friendly Shift Reminder" })).closest(
           "[data-slot=card]",
         )! as HTMLElement,
       );
-      const shown = () => three.filter((r) => reminderCard.queryByText(r.text)).map((r) => r.id);
-      const first = shown();
-      expect(first).toHaveLength(1);
-      expect(reminderCard.getByText(`${first[0]} of 3`)).toBeInTheDocument();
 
-      const seen = new Set(first);
-      for (let i = 0; i < 2; i++) {
-        await user.click(reminderCard.getByRole("button", { name: "Next reminder" }));
-        seen.add(shown()[0]!);
+    test("starts with the first reminder and flips through them, wrapping both ways", async () => {
+      reminders = three;
+      const user = userEvent.setup();
+      renderWithQuery(<HomePage />);
+      const card = await reminderCard();
+      expect(card.getByText(three[0]!.text)).toBeInTheDocument();
+      expect(card.getByText("1 of 3")).toBeInTheDocument();
+
+      await user.click(card.getByRole("button", { name: "Next reminder" }));
+      expect(card.getByText(three[1]!.text)).toBeInTheDocument();
+      await user.click(card.getByRole("button", { name: "Next reminder" }));
+      await user.click(card.getByRole("button", { name: "Next reminder" }));
+      expect(card.getByText(three[0]!.text)).toBeInTheDocument();
+      await user.click(card.getByRole("button", { name: "Previous reminder" }));
+      expect(card.getByText(three[2]!.text)).toBeInTheDocument();
+      expect(card.queryByRole("link", { name: "Manage →" })).toBeNull();
+    });
+
+    test("each visit shows the next reminder, wrapping after the last", async () => {
+      reminders = three;
+      for (const expected of [0, 1, 2, 0]) {
+        const { unmount } = renderWithQuery(<HomePage />);
+        expect((await reminderCard()).getByText(three[expected]!.text)).toBeInTheDocument();
+        unmount();
       }
-      expect(seen.size).toBe(3);
+    });
 
-      await user.click(reminderCard.getByRole("button", { name: "Next reminder" }));
-      expect(shown()).toEqual(first);
-      await user.click(reminderCard.getByRole("button", { name: "Previous reminder" }));
-      expect(shown()).not.toEqual(first);
-      expect(reminderCard.queryByRole("link", { name: "Manage →" })).toBeNull();
+    test("the next visit continues after one reached with the arrows", async () => {
+      reminders = three;
+      const user = userEvent.setup();
+      const { unmount } = renderWithQuery(<HomePage />);
+      await user.click((await reminderCard()).getByRole("button", { name: "Next reminder" }));
+      unmount();
+
+      renderWithQuery(<HomePage />);
+      expect((await reminderCard()).getByText(three[2]!.text)).toBeInTheDocument();
+    });
+
+    test("sits below the Medical card", async () => {
+      reminders = three;
+      renderWithQuery(<HomePage />);
+      const reminder = await screen.findByRole("heading", { name: "Friendly Shift Reminder" });
+      const medical = screen.getByRole("heading", { name: "Medical" });
+      expect(
+        medical.compareDocumentPosition(reminder) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
     });
 
     test("Admins get a Manage link", async () => {
@@ -276,7 +303,7 @@ describe("HomePage", () => {
     test("is left out when there are no reminders", async () => {
       renderWithQuery(<HomePage />);
       await waitFor(() => expect(get).toHaveBeenCalledWith("/api/reminders"));
-      expect(screen.queryByRole("heading", { name: "Shift reminder" })).toBeNull();
+      expect(screen.queryByRole("heading", { name: "Friendly Shift Reminder" })).toBeNull();
     });
   });
 });

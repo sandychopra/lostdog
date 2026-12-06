@@ -219,8 +219,8 @@ export default function RemindersPage() {
     <AppLayout width="3xl">
       <h1 className="mb-2 text-3xl font-bold">Shift reminders</h1>
       <p className="mb-6 text-muted-foreground">
-        Home shows one of these at a time, starting with a different one each day. Hide a reminder
-        to take it out of the rotation without losing it.
+        Home shows one of these at a time, showing the next one each time someone opens Home. Hide a
+        reminder to take it out of the rotation without losing it.
       </p>
       <div className="space-y-4">
         <AddReminderForm />

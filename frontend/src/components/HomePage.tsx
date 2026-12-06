@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronLeft, ChevronRight, Lightbulb } from "lucide-react";
@@ -21,7 +21,7 @@ import {
   type Notification,
 } from "../lib/notifications";
 import { useMyDraft } from "../lib/useMyDraft";
-import { useReminders } from "../lib/reminders";
+import { useReminders, type Reminder } from "../lib/reminders";
 import { cn } from "../lib/utils";
 import AppLayout from "./AppLayout";
 import KennelTile from "./KennelTile";
@@ -37,6 +37,7 @@ const NEEDS_ACTION_SHOWN = 3;
 const ANNOUNCEMENTS_SHOWN = 2;
 const ANNOUNCEMENT_DAYS = 14;
 const OVERVIEW_DISMISSED_KEY = "home.overviewDismissed";
+const REMINDER_LAST_SEEN_KEY = "home.reminderLastSeen";
 
 function HomeCard({
   title,
@@ -62,26 +63,51 @@ function HomeCard({
   );
 }
 
-/** Days since the epoch in local time, so the starting reminder changes at midnight. */
-function localDayNumber(now = new Date()): number {
-  return Math.floor((now.getTime() - now.getTimezoneOffset() * 60_000) / 86_400_000);
+function readLastSeenReminder(): number | null {
+  try {
+    const value = Number(localStorage.getItem(REMINDER_LAST_SEEN_KEY));
+    return Number.isInteger(value) && value > 0 ? value : null;
+  } catch {
+    return null;
+  }
 }
 
 function RemindersCard({ isAdmin }: { isAdmin: boolean }) {
   const { data: reminders } = useReminders();
-  // How far the viewer has flipped from today's reminder.
-  const [offset, setOffset] = useState(0);
   if (!reminders || reminders.length === 0) return null;
+  return <ReminderRotator reminders={reminders} isAdmin={isAdmin} />;
+}
+
+/**
+ * Each visit to Home shows the reminder after the one last seen on this
+ * device, so regulars work through all of them instead of one per day.
+ */
+function ReminderRotator({ reminders, isAdmin }: { reminders: Reminder[]; isAdmin: boolean }) {
   const count = reminders.length;
-  const index = (((localDayNumber() + offset) % count) + count) % count;
+  const [position, setPosition] = useState(() => {
+    const lastSeen = reminders.findIndex((r) => r.id === readLastSeenReminder());
+    return lastSeen < 0 ? 0 : lastSeen + 1;
+  });
+  // The list can shrink under us (an Admin hides one), so wrap on every render.
+  const index = ((position % count) + count) % count;
   const reminder = reminders[index]!;
+
+  // Remember what was shown, arrows included. Writing the same id twice is
+  // harmless, so StrictMode's double-run effects don't skip a reminder.
+  useEffect(() => {
+    try {
+      localStorage.setItem(REMINDER_LAST_SEEN_KEY, String(reminder.id));
+    } catch {
+      // Private mode or blocked storage: Home just starts from the first one.
+    }
+  }, [reminder.id]);
 
   return (
     <Card className="gap-2 border-gold/40 bg-gold-wash p-4">
       <div className="flex items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 text-lg font-semibold">
           <Lightbulb className="size-5 text-navy" aria-hidden />
-          Shift reminder
+          Friendly Shift Reminder
         </h2>
         {isAdmin && (
           <Link to="/reminders" className="text-sm font-medium text-blue hover:underline">
@@ -96,7 +122,7 @@ function RemindersCard({ isAdmin }: { isAdmin: boolean }) {
             variant="ghost"
             size="icon"
             aria-label="Previous reminder"
-            onClick={() => setOffset((o) => o - 1)}
+            onClick={() => setPosition(index - 1)}
           >
             <ChevronLeft />
           </Button>
@@ -107,7 +133,7 @@ function RemindersCard({ isAdmin }: { isAdmin: boolean }) {
             variant="ghost"
             size="icon"
             aria-label="Next reminder"
-            onClick={() => setOffset((o) => o + 1)}
+            onClick={() => setPosition(index + 1)}
           >
             <ChevronRight />
           </Button>
@@ -421,10 +447,10 @@ export default function HomePage() {
     <AppLayout width="3xl">
       <h1 className="mb-6 text-3xl font-bold">{firstName ? `Hi ${firstName}` : "Home"}</h1>
       <div className="space-y-4">
-        <RemindersCard isAdmin={session?.user.role === Role.Admin} />
         <ReportCard />
         <NeedsActionCard notifications={notifications ?? []} />
         <MedicalCard notifications={notifications ?? []} />
+        <RemindersCard isAdmin={session?.user.role === Role.Admin} />
         <KennelsCard />
         <LastShiftCard />
         <AnnouncementsCard notifications={recentNotifications ?? []} />
