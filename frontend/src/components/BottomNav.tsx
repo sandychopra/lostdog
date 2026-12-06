@@ -6,6 +6,7 @@ import {
   ClipboardList,
   House,
   LayoutGrid,
+  Lightbulb,
   KeyRound,
   LogOut,
   Megaphone,
@@ -30,6 +31,7 @@ const MORE_ITEMS: {
   { to: "/kennels", label: "Kennels", icon: LayoutGrid },
   { to: "/photos", label: "Photos", icon: Camera },
   { to: "/users", label: "Users", icon: UserCog, adminOnly: true },
+  { to: "/reminders", label: "Reminders", icon: Lightbulb, adminOnly: true },
   { to: "/feedback", label: "Feedback", icon: MessageSquareText },
 ];
 

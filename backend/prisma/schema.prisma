@@ -302,6 +302,19 @@ model Litter {
   @@map("litter")
 }
 
+// Friendly shift reminders shown one at a time on Home ("take toys down from
+// the kennel tops", …). Admins manage the list; hidden ones stay for reuse.
+model Reminder {
+  id        Int      @id @default(autoincrement())
+  text      String
+  active    Boolean  @default(true)
+  sortOrder Int      @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("reminder")
+}
+
 // No occupant column: occupancy is derived from the Cat.kennelId / Group.kennelId
 // reverse relations below, rather than a polymorphic "occupant" column.
 // Kennels are archived (deletedAt set), never hard-deleted: shift reports,
