@@ -1,5 +1,10 @@
 import { Router, type Request, type Response } from "express";
-import { createCatSchema, updateCatSchema, updateGroupedCatSchema } from "shared/schemas/cats.ts";
+import {
+  createCatSchema,
+  readmitCatSchema,
+  updateCatSchema,
+  updateGroupedCatSchema,
+} from "shared/schemas/cats.ts";
 import { changeCatStatusSchema, returnToRccSchema } from "shared/schemas/catStatus.ts";
 import { DewormerStatus } from "shared/constants/dewormerStatus.ts";
 import { Role } from "shared/constants/role.ts";
@@ -16,6 +21,8 @@ import {
   createCatWithArrivalNotification,
   InvalidCatStatusTransitionError,
   InvalidPickupError,
+  InvalidReadmitError,
+  readmitCat,
   returnCatToRcc,
 } from "../lib/catStatus.ts";
 import { markKennelNeedsReset, markKennelOccupied } from "../lib/kennelResets.ts";
@@ -457,6 +464,50 @@ router.patch("/:id/returned-to-rcc", requireAuth, async (req, res: Response) => 
   });
 
   res.json({ cat });
+});
+
+// Admin-only: brings a cat that left (returned to RCC or picked up) back onto
+// the roster as the same record, in the chosen kennel.
+router.patch("/:id/readmit", requireAuth, requireAdmin, async (req, res: Response) => {
+  const id = Number(req.params.id);
+  const data = validate(readmitCatSchema, req.body, res);
+  if (!data) return;
+
+  const existing = Number.isInteger(id) ? await prisma.cat.findUnique({ where: { id } }) : null;
+  if (!existing) {
+    res.status(404).json({ error: "Cat not found" });
+    return;
+  }
+  if (existing.active) {
+    res.status(409).json({ error: "Cat is already at PetSmart" });
+    return;
+  }
+  const kennel = await prisma.kennel.findUnique({
+    where: { id: data.kennelId, deletedAt: null },
+  });
+  if (!kennel) {
+    res.status(404).json({ error: "Kennel not found" });
+    return;
+  }
+  const actorId = (req as AuthedRequest).session.user.id;
+
+  try {
+    const cat = await prisma.$transaction(async (tx) => {
+      await readmitCat(tx, { catId: id, ...data, actorId });
+      return tx.cat.findUniqueOrThrow({ where: { id }, include: catInclude });
+    });
+    res.json({ cat });
+  } catch (err) {
+    if (err instanceof KennelOccupiedError) {
+      res.status(409).json(kennelOccupied);
+      return;
+    }
+    if (err instanceof InvalidReadmitError) {
+      res.status(409).json({ error: err.message });
+      return;
+    }
+    throw err;
+  }
 });
 
 // Completed directly from the Notifications page — any authenticated user.

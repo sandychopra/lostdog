@@ -130,6 +130,9 @@ enum NotificationType {
   // Raised by anyone who spots something wrong with a cat; open until an
   // Admin marks it handled.
   MedicalConcern
+  // An Admin brought a cat that had left (returned to RCC or picked up) back
+  // onto the roster. Informational, created already resolved.
+  Readmitted
 }
 
 // Shared by SignTask and KennelMoveRequest — both are volunteer-completable

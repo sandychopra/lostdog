@@ -49,6 +49,13 @@ function notification(overrides: Partial<NotificationForEmail>): NotificationFor
 }
 
 describe("renderNotificationEmail", () => {
+  test("a cat back at PetSmart names the cat and its kennel", () => {
+    const { subject, text } = renderNotificationEmail(notification({ type: "Readmitted" }));
+    expect(subject).toBe("Back at PetSmart: Pepsi");
+    expect(text).toContain("Pepsi is back at PetSmart");
+    expect(text).toContain("Kennel: 3");
+  });
+
   test("picked up names the cat", () => {
     const { subject, text } = renderNotificationEmail(
       notification({

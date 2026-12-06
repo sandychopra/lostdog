@@ -149,3 +149,81 @@ describe("assigning a cat to a kennel that's already occupied", () => {
     expect(db.where("notification", { type: "KennelNeedsReset" })).toHaveLength(1);
   });
 });
+
+describe("PATCH /api/cats/:id/readmit", () => {
+  const body = (kennelId: number) => ({
+    kennelId,
+    dewormerStatus: "NotNeeded",
+    needsProbiotic: false,
+  });
+
+  function seedLeftCat() {
+    const kennel = db.insert("kennel", { number: 4, state: "Ready" });
+    const cat = db.insert("cat", {
+      name: "Nehi",
+      kennelId: null,
+      groupId: null,
+      active: false,
+      status: "PickedUp",
+      pickedUpById: "vol",
+      pickedUpAt: new Date(),
+    });
+    return { kennel, cat };
+  }
+
+  test("is Admin-only", async () => {
+    const { kennel, cat } = seedLeftCat();
+
+    const res = await server.call(
+      "PATCH",
+      `/${cat.id}/readmit`,
+      { id: "vol", role: "Volunteer" },
+      body(kennel.id),
+    );
+
+    expect(res.status).toBe(403);
+    expect(cat.active).toBe(false);
+  });
+
+  test("puts the cat back on the roster in the chosen kennel", async () => {
+    const { kennel, cat } = seedLeftCat();
+
+    const res = await server.call("PATCH", `/${cat.id}/readmit`, admin, body(kennel.id));
+
+    expect(res.status).toBe(200);
+    expect(cat).toMatchObject({
+      active: true,
+      status: "Available",
+      kennelId: kennel.id,
+      pickedUpById: null,
+    });
+    expect(db.where("notification", { catId: cat.id, type: "Readmitted" })).toHaveLength(1);
+  });
+
+  test("a cat still at PetSmart is a 409", async () => {
+    const { kennel, cat } = seedCat();
+
+    const res = await server.call("PATCH", `/${cat.id}/readmit`, admin, body(kennel.id));
+
+    expect(res.status).toBe(409);
+  });
+
+  test("an occupied kennel without confirming is a 409 KENNEL_OCCUPIED", async () => {
+    const { kennel } = seedCat();
+    const { cat } = seedLeftCat();
+
+    const res = await server.call("PATCH", `/${cat.id}/readmit`, admin, body(kennel.id));
+
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("KENNEL_OCCUPIED");
+  });
+
+  test("an archived kennel is a 404", async () => {
+    const { kennel, cat } = seedLeftCat();
+    kennel.deletedAt = new Date();
+
+    const res = await server.call("PATCH", `/${cat.id}/readmit`, admin, body(kennel.id));
+
+    expect(res.status).toBe(404);
+  });
+});

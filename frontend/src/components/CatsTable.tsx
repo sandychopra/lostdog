@@ -11,6 +11,7 @@ import {
   LogOut,
   ArrowRightLeft,
   MoreVertical,
+  Undo2,
 } from "lucide-react";
 import { Role } from "shared/constants/role.ts";
 import { DewormerStatus } from "shared/constants/dewormerStatus.ts";
@@ -73,6 +74,8 @@ interface CatActionHandlers {
   onManageSiblings: (cat: Cat) => void;
   onChangeStatus: (cat: Cat) => void;
   onReturnToRcc: (cat: Cat) => void;
+  /** Admin-only, for a cat that has left PetSmart. */
+  onReadmit: (cat: Cat) => void;
 }
 
 /**
@@ -256,7 +259,7 @@ function compareCats(a: Cat, b: Cat, sort: CatSort): number {
 }
 
 // A cat that has left shows why instead of its (now frozen) adoption status.
-function statusBadge(cat: Cat): {
+export function statusBadge(cat: Cat): {
   label: string;
   variant: ReturnType<typeof catStatusBadgeVariant>;
 } {
@@ -372,7 +375,11 @@ export default function CatsTable({
                   </Link>
                   <div className="-mt-1 -mr-2 flex shrink-0 items-center gap-1">
                     <Badge variant={statusBadge(cat).variant}>{statusBadge(cat).label}</Badge>
-                    {cat.active && <CatActions cat={cat} canDelete={isAdmin} {...handlers} />}
+                    {cat.active ? (
+                      <CatActions cat={cat} canDelete={isAdmin} {...handlers} />
+                    ) : (
+                      isAdmin && <LeftCatActions cat={cat} onReadmit={handlers.onReadmit} />
+                    )}
                   </div>
                 </div>
                 <p className="text-sm text-muted-foreground">{detailsLabel(cat)}</p>
@@ -416,6 +423,25 @@ function CatFlags({ cat }: { cat: Cat }) {
         </div>
       )}
     </>
+  );
+}
+
+// A cat that has left PetSmart is read-only; an Admin can only bring it back.
+function LeftCatActions({ cat, onReadmit }: { cat: Cat; onReadmit: (cat: Cat) => void }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label={`Actions for ${cat.name}`}>
+          <MoreVertical className="h-4 w-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <DropdownMenuItem onClick={() => onReadmit(cat)}>
+          <Undo2 className="h-4 w-4" />
+          Bring back to PetSmart
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

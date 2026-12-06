@@ -93,3 +93,17 @@ export const updateGroupedCatSchema = z
   .object(catFieldsBase)
   .refine(requireDewormerDueDate, dewormerDueDateRequired);
 export type UpdateGroupedCatInput = z.infer<typeof updateGroupedCatSchema>;
+
+// Bringing a cat that left (returned to RCC or picked up) back to PetSmart:
+// a kennel to put it in (sharing as with Add Cat) and its dewormer/probiotic
+// status afresh, since it's been away.
+export const readmitCatSchema = z
+  .object({
+    ...kennelIdField,
+    ...shareKennelFields,
+    dewormerStatus: catFieldsBase.dewormerStatus,
+    dewormerDueDate: catFieldsBase.dewormerDueDate,
+    needsProbiotic: catFieldsBase.needsProbiotic,
+  })
+  .refine(requireDewormerDueDate, dewormerDueDateRequired);
+export type ReadmitCatInput = z.infer<typeof readmitCatSchema>;

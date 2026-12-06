@@ -7,13 +7,15 @@ import type { CreateCatInput } from "shared/schemas/cats.ts";
 import type { Prisma } from "../generated/prisma/client.ts";
 import { ActivityAction, ActivityEntityType } from "shared/constants/activityLog.ts";
 import { logActivity } from "./activityLog.ts";
-import { markKennelNeedsReset } from "./kennelResets.ts";
+import { markKennelNeedsReset, markKennelOccupied } from "./kennelResets.ts";
 import { syncDewormerNotification, syncProbioticNotification } from "./medicalAlerts.ts";
-import { removeCatFromGroup } from "./groups.ts";
+import { placeCatInKennel, removeCatFromGroup } from "./groups.ts";
+import type { DewormerStatus } from "shared/constants/dewormerStatus.ts";
 
 export class InvalidCatStatusTransitionError extends Error {}
 export class InvalidPickupError extends Error {}
 export class SignTaskConflictError extends Error {}
+export class InvalidReadmitError extends Error {}
 
 type Tx = Prisma.TransactionClient;
 
@@ -76,13 +78,25 @@ async function cancelOpenSignTasks(tx: Tx, catId: number): Promise<void> {
 // physically, so they're skipped — e.g. Pending posted, then an Adopted task
 // that was never checked off, leaves the Pending sign up. SignTask has no
 // createdAt column, so `id desc` is the recency proxy (autoincrement ids are
-// monotonic with insertion).
+// monotonic with insertion). A cat brought back after leaving starts with no
+// sign up: tasks from its earlier stay — attached to notifications older than
+// its latest Readmitted one — are ignored (e.g. a picked-up cat's Adopted sign
+// came down with the kennel reset, not with a remove-sign task).
 async function currentlyPostedSign(
   tx: Tx,
   catId: number,
 ): Promise<(typeof SignAction)["PostPending" | "PostAdopted"] | null> {
+  const readmitted = await tx.notification.findFirst({
+    where: { catId, type: NotificationType.Readmitted },
+    orderBy: { id: "desc" },
+    select: { id: true },
+  });
   const last = await tx.signTask.findFirst({
-    where: { catId, state: TaskState.Done },
+    where: {
+      catId,
+      state: TaskState.Done,
+      ...(readmitted ? { notificationId: { gt: readmitted.id } } : {}),
+    },
     orderBy: { id: "desc" },
   });
   if (last?.action === SignAction.PostPending || last?.action === SignAction.PostAdopted) {
@@ -377,6 +391,73 @@ export async function returnCatToRcc(
     where: { id: args.catId },
     data: { active: false, inactiveReason: args.reason ?? null, kennelId: null, groupId: null },
   });
+}
+
+/**
+ * Admin-only: brings a cat that left (returned to RCC or picked up) back onto
+ * the roster as the same record — Available, in the chosen kennel, with its
+ * dewormer/probiotic status set afresh — and posts an informational Readmitted
+ * notification. Earlier pickup details are cleared from the Cat; the activity
+ * log and the earlier notifications keep that history.
+ */
+export async function readmitCat(
+  tx: Tx,
+  args: {
+    catId: number;
+    kennelId: number;
+    shareKennel?: boolean;
+    bonded?: boolean;
+    dewormerStatus: DewormerStatus;
+    dewormerDueDate?: Date;
+    needsProbiotic: boolean;
+    actorId: string;
+  },
+) {
+  const cat = await tx.cat.findUniqueOrThrow({ where: { id: args.catId } });
+  if (cat.active) {
+    throw new InvalidReadmitError(`Cat ${args.catId} is already at PetSmart`);
+  }
+  const leftAs = cat.status === CatStatus.PickedUp ? "Picked up" : "Returned to RCC";
+
+  await tx.cat.update({
+    where: { id: args.catId },
+    data: {
+      active: true,
+      status: CatStatus.Available,
+      inactiveReason: null,
+      pickupAt: null,
+      pickedUpById: null,
+      pickedUpAt: null,
+      dewormerStatus: args.dewormerStatus,
+      dewormerDueDate: args.dewormerDueDate ?? null,
+      needsProbiotic: args.needsProbiotic,
+    },
+  });
+  await logCatActivity(tx, args.catId, args.actorId, `Back at PetSmart (was: ${leftAs})`);
+
+  await placeCatInKennel(tx, {
+    catId: args.catId,
+    kennelId: args.kennelId,
+    actorId: args.actorId,
+    shareKennel: args.shareKennel,
+    bonded: args.bonded,
+  });
+  await markKennelOccupied(tx, args.kennelId, args.actorId);
+
+  // Nothing to do on it, so it's created already closed (like New Arrival).
+  await tx.notification.create({
+    data: {
+      type: NotificationType.Readmitted,
+      catId: args.catId,
+      resolved: true,
+      resolvedAt: new Date(),
+      resolvedById: args.actorId,
+    },
+  });
+  await syncDewormerNotification(tx, { catId: args.catId, actorId: args.actorId });
+  await syncProbioticNotification(tx, { catId: args.catId, actorId: args.actorId });
+
+  return tx.cat.findUniqueOrThrow({ where: { id: args.catId } });
 }
 
 /** Creates a new Cat (always `Available`) and its NewArrival Notification together,
