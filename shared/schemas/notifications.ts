@@ -55,6 +55,26 @@ export const updateManualNotificationSchema = z.object({
 });
 export type UpdateManualNotificationInput = z.infer<typeof updateManualNotificationSchema>;
 
+// Anyone signed in can raise a medical concern about a cat in care: what's
+// wrong, in their own words. It stays open until an Admin marks it handled.
+export const createMedicalConcernSchema = z.object({
+  catId: z.coerce.number("Pick a cat").int().positive("Pick a cat"),
+  message: z.string().trim().min(1, "Describe what's wrong").max(2000, "Description is too long"),
+});
+export type CreateMedicalConcernInput = z.infer<typeof createMedicalConcernSchema>;
+
+// Marking a notification handled/resolved (Admin). A medical concern can carry
+// a short note on what was done, saved as the card's comment.
+export const resolveNotificationSchema = z.object({
+  note: z
+    .string()
+    .trim()
+    .max(2000, "Note is too long")
+    .optional()
+    .transform((note) => (note ? note : undefined)),
+});
+export type ResolveNotificationInput = z.infer<typeof resolveNotificationSchema>;
+
 // Any Volunteer or Admin can leave one free-text note on any notification type —
 // not gated like the Manual-only create/edit/delete/resolve actions above. An
 // empty string clears the comment.

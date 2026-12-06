@@ -68,3 +68,86 @@ describe("PATCH /api/notifications/:id/comment — not on informational cards", 
     expect((await comment(n.id)).status).toBe(200);
   });
 });
+
+const admin = { id: "admin", role: "Admin" } as const;
+
+describe("medical concerns", () => {
+  test("anyone signed in can raise one about a cat in care", async () => {
+    const cat = db.insert("cat", { name: "Oreo", active: true });
+
+    const res = await server.call("POST", "/medical-concerns", volunteer, {
+      catId: cat.id,
+      message: "  Limping on front left paw  ",
+    });
+
+    expect(res.status).toBe(201);
+    expect(db.rows("notification")).toEqual([
+      expect.objectContaining({
+        type: NotificationType.MedicalConcern,
+        catId: cat.id,
+        message: "Limping on front left paw",
+        createdById: volunteer.id,
+      }),
+    ]);
+  });
+
+  test("needs a description and a cat still in care", async () => {
+    const gone = db.insert("cat", { name: "Pepsi", active: false });
+
+    const blank = await server.call("POST", "/medical-concerns", volunteer, {
+      catId: gone.id,
+      message: " ",
+    });
+    expect(blank.status).toBe(400);
+
+    const departed = await server.call("POST", "/medical-concerns", volunteer, {
+      catId: gone.id,
+      message: "Sneezing",
+    });
+    expect(departed.status).toBe(404);
+    expect(db.rows("notification")).toHaveLength(0);
+  });
+
+  test("a volunteer can't close one; an Admin marks it handled with a note", async () => {
+    const n = db.insert("notification", {
+      type: NotificationType.MedicalConcern,
+      catId: 1,
+      resolved: false,
+    });
+
+    const dismissed = await server.call("PATCH", `/${n.id}/dismiss`, volunteer, {});
+    expect(dismissed.status).toBe(403);
+    const resolved = await server.call("PATCH", `/${n.id}/resolve`, volunteer, {});
+    expect(resolved.status).toBe(403);
+
+    const handled = await server.call("PATCH", `/${n.id}/resolve`, admin, {
+      note: "Vet checked, sprain",
+    });
+    expect(handled.status).toBe(200);
+    expect(db.get("notification", n.id)).toMatchObject({
+      resolved: true,
+      resolvedById: admin.id,
+      comment: "Vet checked, sprain",
+      commentedById: admin.id,
+    });
+  });
+
+  test("an Admin can still mark one not relevant", async () => {
+    const n = db.insert("notification", {
+      type: NotificationType.MedicalConcern,
+      catId: 1,
+      resolved: false,
+    });
+
+    const res = await server.call("PATCH", `/${n.id}/dismiss`, admin, { note: "Duplicate" });
+
+    expect(res.status).toBe(200);
+    expect(db.get("notification", n.id).dismissed).toBe(true);
+  });
+
+  test("takes comments (it isn't informational)", async () => {
+    const n = db.insert("notification", { type: NotificationType.MedicalConcern, catId: 1 });
+
+    expect((await comment(n.id)).status).toBe(200);
+  });
+});

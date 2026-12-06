@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes as RouterRoutes } from "react-router";
+import { Route, Routes as RouterRoutes } from "react-router";
 import { withSentryReactRouterV7Routing } from "@sentry/react";
 import LoginPage from "./components/LoginPage";
 import ForgotPasswordPage from "./components/ForgotPasswordPage";
@@ -14,6 +14,7 @@ import CatDetailPage from "./components/CatDetailPage";
 import KennelDetailPage from "./components/KennelDetailPage";
 import PhotosPage from "./components/PhotosPage";
 import NotificationsPage from "./components/NotificationsPage";
+import HomePage from "./components/HomePage";
 import FeedbackPage from "./components/FeedbackPage";
 import FeedbackFormPage from "./components/FeedbackFormPage";
 import FeedbackDetailPage from "./components/FeedbackDetailPage";
@@ -44,7 +45,7 @@ export default function App() {
           path="/"
           element={
             <RequireAuth>
-              <Navigate to="/notifications" replace />
+              <HomePage />
             </RequireAuth>
           }
         />

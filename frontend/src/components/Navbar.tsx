@@ -14,6 +14,7 @@ import {
 } from "./ui/dropdown-menu";
 
 export const NAV_ITEMS = [
+  { to: "/", label: "Home" },
   { to: "/notifications", label: "Notifications" },
   { to: "/shift-reports", label: "Shift Reports" },
   { to: "/cats", label: "Cats" },
@@ -63,7 +64,7 @@ export default function Navbar() {
       <EnvironmentBanner />
       <nav className="mx-auto flex h-16 max-w-6xl items-center gap-4 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] sm:px-6">
         <Link
-          to="/notifications"
+          to="/"
           className="flex shrink-0 items-center gap-3 rounded-md focus-visible:ring-2 focus-visible:ring-gold focus-visible:outline-none"
         >
           <img src="/logo.png" alt="" className="h-11 w-11" />
@@ -80,7 +81,7 @@ export default function Navbar() {
             <NavLink
               key={item.to}
               to={item.to}
-              end={item.to === "/shift-reports"}
+              end={item.to === "/" || item.to === "/shift-reports"}
               className={({ isActive }) =>
                 cn(
                   "rounded-full px-3 py-1.5 text-sm whitespace-nowrap text-white/80 hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-gold focus-visible:outline-none",

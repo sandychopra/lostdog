@@ -22,7 +22,7 @@ describe("BottomNav", () => {
     role = "Volunteer";
     renderWithQuery(<BottomNav />);
     const nav = within(screen.getByRole("navigation", { name: "Main" }));
-    expect(nav.getByRole("link", { name: "Updates" })).toHaveAttribute("href", "/notifications");
+    expect(nav.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
     expect(nav.getByRole("link", { name: "Cats" })).toBeInTheDocument();
     expect(nav.getByRole("link", { name: "New Report" })).toHaveAttribute(
       "href",
@@ -44,6 +44,10 @@ describe("BottomNav", () => {
       "/account/password",
     );
     expect(sheet.queryByRole("link", { name: "Users" })).not.toBeInTheDocument();
+    expect(sheet.getByRole("link", { name: "Notifications" })).toHaveAttribute(
+      "href",
+      "/notifications",
+    );
 
     await user.click(sheet.getByRole("link", { name: "Kennels" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());

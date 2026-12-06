@@ -1,0 +1,218 @@
+import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { renderWithQuery } from "../test/render";
+
+const blankNotification = {
+  title: null,
+  message: null,
+  cat: null,
+  kennel: null,
+  checklist: null,
+  signTasks: [],
+  kennelMoveRequests: [],
+  doses: [],
+  lastProbioticGivenAt: null,
+  resolved: false,
+  resolvedAt: null,
+  resolvedBy: null,
+  dismissed: false,
+  dismissNote: null,
+  createdBy: null,
+  comment: null,
+  commentedAt: null,
+  commentedBy: null,
+  createdAt: "2026-12-04T10:00:00.000Z",
+};
+const resetKennel = (id: number, number: number) => ({
+  ...blankNotification,
+  id,
+  type: "KennelNeedsReset",
+  kennel: { id: number, number },
+});
+// A plain announcement: nothing to do, so it never counts as needing action.
+const announcement = {
+  ...blankNotification,
+  id: 90,
+  type: "Manual",
+  title: "Vet visit Tuesday",
+  message: "Please leave Oreo's kennel unlocked.",
+  resolved: true,
+};
+
+let myDraft: unknown = null;
+let latestReport: unknown = null;
+let openNotifications: unknown[] = [];
+let kennels: unknown[] = [];
+
+const get = mock(async (url: string, config?: { params?: Record<string, string> }) => {
+  if (url === "/api/shift-reports/my-draft") return { data: { shiftReport: myDraft } };
+  if (url === "/api/shift-reports/latest") return { data: { shiftReport: latestReport } };
+  if (url === "/api/kennels") return { data: { kennels } };
+  if (url === "/api/notifications") {
+    return {
+      data: {
+        notifications: config?.params?.activeOnly ? openNotifications : [announcement],
+      },
+    };
+  }
+  return { data: {} };
+});
+mock.module("../lib/api", () => ({ api: { get, post: mock(async () => ({ data: {} })) } }));
+mock.module("../lib/auth-client", () => ({
+  authClient: {
+    useSession: () => ({
+      data: { user: { id: "u-me", name: "Vera Lynn", role: "Volunteer" } },
+      isPending: false,
+    }),
+    signOut: mock(async () => {}),
+  },
+}));
+
+const { default: HomePage } = await import("./HomePage");
+
+function card(title: string) {
+  return within(screen.getByRole("heading", { name: title }).closest("[data-slot=card]")!);
+}
+
+describe("HomePage", () => {
+  beforeEach(() => {
+    myDraft = null;
+    latestReport = null;
+    openNotifications = [];
+    kennels = [];
+    localStorage.clear();
+  });
+
+  test("greets by first name and offers a new report when there's no draft", async () => {
+    renderWithQuery(<HomePage />);
+    expect(screen.getByRole("heading", { name: "Hi Vera" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Start a shift report" })).toHaveAttribute(
+      "href",
+      "/shift-reports/new",
+    );
+  });
+
+  test("offers to continue an open draft", async () => {
+    myDraft = { id: 12, date: "2026-12-05T00:00:00.000Z", shiftType: "Morning" };
+    renderWithQuery(<HomePage />);
+    expect(await screen.findByRole("link", { name: "Continue your draft" })).toHaveAttribute(
+      "href",
+      "/shift-reports/12/edit",
+    );
+  });
+
+  test("shows the needs-action count and the first three", async () => {
+    openNotifications = [1, 2, 3, 4].map((n) => resetKennel(n, n));
+    renderWithQuery(<HomePage />);
+    await screen.findByRole("heading", { name: /Needs action/ });
+    const needsAction = card("Needs action 4");
+    expect(needsAction.getAllByRole("listitem")).toHaveLength(3);
+    expect(needsAction.getByRole("link", { name: "See all →" })).toHaveAttribute(
+      "href",
+      "/notifications?kind=action",
+    );
+  });
+
+  test("the Medical card lists open medical concerns, apart from Needs action", async () => {
+    openNotifications = [
+      resetKennel(1, 1),
+      {
+        ...blankNotification,
+        id: 30,
+        type: "MedicalConcern",
+        message: "Limping on front left paw",
+        cat: {
+          id: 5,
+          name: "Oreo",
+          active: true,
+          kennel: { id: 4, number: 4 },
+          group: null,
+          dewormerStatus: "NotNeeded",
+          dewormerDueDate: null,
+        },
+      },
+    ];
+    renderWithQuery(<HomePage />);
+    await screen.findByRole("heading", { name: "Medical 1" });
+    const medical = card("Medical 1");
+    expect(medical.getByText("Oreo")).toBeInTheDocument();
+    expect(medical.getByText("Limping on front left paw")).toBeInTheDocument();
+    expect(medical.getByRole("link", { name: "See all →" })).toHaveAttribute(
+      "href",
+      "/notifications?kind=medical",
+    );
+    expect(medical.getByRole("button", { name: "Report medical concern" })).toBeInTheDocument();
+    expect(card("Needs action 1").queryByText("Oreo")).toBeNull();
+  });
+
+  test("the Medical card says when nothing is open", async () => {
+    renderWithQuery(<HomePage />);
+    expect(card("Medical").getByText("Nothing open.")).toBeInTheDocument();
+  });
+
+  test("lists only Empty and Needs reset kennels", async () => {
+    kennels = [
+      { id: 1, number: 1, state: "Ready" },
+      { id: 2, number: 2, state: "Occupied" },
+      { id: 3, number: 3, state: "NeedsReset" },
+    ];
+    renderWithQuery(<HomePage />);
+    await screen.findByRole("heading", { name: "Kennels to check" });
+    const kennelCard = card("Kennels to check");
+    expect(kennelCard.getByRole("link", { name: "Kennel 1: Empty" })).toHaveAttribute(
+      "href",
+      "/kennels/1",
+    );
+    expect(kennelCard.getByRole("link", { name: "Kennel 3: Needs reset" })).toBeInTheDocument();
+    expect(kennelCard.queryByRole("link", { name: /Kennel 2/ })).toBeNull();
+  });
+
+  test("hands off the last shift's notes and shows recent announcements", async () => {
+    latestReport = {
+      id: 7,
+      date: "2026-12-04T00:00:00.000Z",
+      shiftType: "Evening",
+      author: { id: "u-sam", name: "Sam" },
+      medicalNotes: [{ id: 1, note: "Sneezing", cat: { id: 1, name: "Oreo" } }],
+      suppliesNotes: "Low on litter",
+      otherNotes: null,
+    };
+    renderWithQuery(<HomePage />);
+    await screen.findByRole("heading", { name: "Last shift" });
+    const lastShift = card("Last shift");
+    expect(lastShift.getByText(/by Sam/)).toBeInTheDocument();
+    expect(lastShift.getByText("Sneezing")).toBeInTheDocument();
+    expect(lastShift.getByText("Low on litter")).toBeInTheDocument();
+    expect(lastShift.getByRole("link", { name: "Full report →" })).toHaveAttribute(
+      "href",
+      "/shift-reports/7",
+    );
+
+    await screen.findByRole("heading", { name: "Announcements" });
+    expect(card("Announcements").getByText("Vet visit Tuesday")).toBeInTheDocument();
+  });
+
+  test("leaves out sections with nothing to show", async () => {
+    renderWithQuery(<HomePage />);
+    await screen.findByRole("link", { name: "Start a shift report" });
+    await waitFor(() => expect(get).toHaveBeenCalledWith("/api/shift-reports/latest"));
+    expect(screen.queryByRole("heading", { name: /Needs action/ })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Kennels to check" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Last shift" })).toBeNull();
+  });
+
+  test("the overview starts open and stays closed after Got it", async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderWithQuery(<HomePage />);
+    expect(screen.getByRole("link", { name: "Shift reports" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Got it" }));
+    expect(screen.queryByRole("link", { name: "Shift reports" })).toBeNull();
+    unmount();
+
+    renderWithQuery(<HomePage />);
+    expect(screen.getByRole("heading", { name: "How this app works" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Shift reports" })).toBeNull();
+  });
+});
