@@ -1,13 +1,14 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Lightbulb } from "lucide-react";
 import {
   KENNEL_STATE_LABELS,
   isKennelStateWorthReporting,
   type KennelState,
 } from "shared/constants/kennelState.ts";
 import { NotificationType } from "shared/constants/notificationType.ts";
+import { Role } from "shared/constants/role.ts";
 import { shiftTypeLabel } from "shared/constants/shiftType.ts";
 import { api } from "../lib/api";
 import { authClient } from "../lib/auth-client";
@@ -20,6 +21,7 @@ import {
   type Notification,
 } from "../lib/notifications";
 import { useMyDraft } from "../lib/useMyDraft";
+import { useReminders } from "../lib/reminders";
 import { cn } from "../lib/utils";
 import AppLayout from "./AppLayout";
 import KennelTile from "./KennelTile";
@@ -56,6 +58,61 @@ function HomeCard({
         )}
       </div>
       {children}
+    </Card>
+  );
+}
+
+/** Days since the epoch in local time, so the starting reminder changes at midnight. */
+function localDayNumber(now = new Date()): number {
+  return Math.floor((now.getTime() - now.getTimezoneOffset() * 60_000) / 86_400_000);
+}
+
+function RemindersCard({ isAdmin }: { isAdmin: boolean }) {
+  const { data: reminders } = useReminders();
+  // How far the viewer has flipped from today's reminder.
+  const [offset, setOffset] = useState(0);
+  if (!reminders || reminders.length === 0) return null;
+  const count = reminders.length;
+  const index = (((localDayNumber() + offset) % count) + count) % count;
+  const reminder = reminders[index]!;
+
+  return (
+    <Card className="gap-2 border-gold/40 bg-gold-wash p-4">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="flex items-center gap-2 text-lg font-semibold">
+          <Lightbulb className="size-5 text-navy" aria-hidden />
+          Shift reminder
+        </h2>
+        {isAdmin && (
+          <Link to="/reminders" className="text-sm font-medium text-blue hover:underline">
+            Manage →
+          </Link>
+        )}
+      </div>
+      <p aria-live="polite">{reminder.text}</p>
+      {count > 1 && (
+        <div className="flex items-center justify-end gap-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Previous reminder"
+            onClick={() => setOffset((o) => o - 1)}
+          >
+            <ChevronLeft />
+          </Button>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {index + 1} of {count}
+          </span>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Next reminder"
+            onClick={() => setOffset((o) => o + 1)}
+          >
+            <ChevronRight />
+          </Button>
+        </div>
+      )}
     </Card>
   );
 }
@@ -364,6 +421,7 @@ export default function HomePage() {
     <AppLayout width="3xl">
       <h1 className="mb-6 text-3xl font-bold">{firstName ? `Hi ${firstName}` : "Home"}</h1>
       <div className="space-y-4">
+        <RemindersCard isAdmin={session?.user.role === Role.Admin} />
         <ReportCard />
         <NeedsActionCard notifications={notifications ?? []} />
         <MedicalCard notifications={notifications ?? []} />

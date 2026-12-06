@@ -44,11 +44,14 @@ let myDraft: unknown = null;
 let latestReport: unknown = null;
 let openNotifications: unknown[] = [];
 let kennels: unknown[] = [];
+let reminders: { id: number; text: string }[] = [];
+let role = "Volunteer";
 
 const get = mock(async (url: string, config?: { params?: Record<string, string> }) => {
   if (url === "/api/shift-reports/my-draft") return { data: { shiftReport: myDraft } };
   if (url === "/api/shift-reports/latest") return { data: { shiftReport: latestReport } };
   if (url === "/api/kennels") return { data: { kennels } };
+  if (url === "/api/reminders") return { data: { reminders } };
   if (url === "/api/notifications") {
     return {
       data: {
@@ -62,7 +65,7 @@ mock.module("../lib/api", () => ({ api: { get, post: mock(async () => ({ data: {
 mock.module("../lib/auth-client", () => ({
   authClient: {
     useSession: () => ({
-      data: { user: { id: "u-me", name: "Vera Lynn", role: "Volunteer" } },
+      data: { user: { id: "u-me", name: "Vera Lynn", role } },
       isPending: false,
     }),
     signOut: mock(async () => {}),
@@ -81,6 +84,8 @@ describe("HomePage", () => {
     latestReport = null;
     openNotifications = [];
     kennels = [];
+    reminders = [];
+    role = "Volunteer";
     localStorage.clear();
   });
 
@@ -214,5 +219,64 @@ describe("HomePage", () => {
     renderWithQuery(<HomePage />);
     expect(screen.getByRole("heading", { name: "How this app works" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Shift reports" })).toBeNull();
+  });
+
+  describe("shift reminder", () => {
+    const three = [
+      { id: 1, text: "Take toys down from the kennel tops." },
+      { id: 2, text: "Clean the sink and the pooper scoopers." },
+      { id: 3, text: "Never let litter go down the sink drain." },
+    ];
+
+    test("shows one reminder and flips through all of them, wrapping around", async () => {
+      reminders = three;
+      const user = userEvent.setup();
+      renderWithQuery(<HomePage />);
+      const reminderCard = within(
+        (await screen.findByRole("heading", { name: "Shift reminder" })).closest(
+          "[data-slot=card]",
+        )! as HTMLElement,
+      );
+      const shown = () => three.filter((r) => reminderCard.queryByText(r.text)).map((r) => r.id);
+      const first = shown();
+      expect(first).toHaveLength(1);
+      expect(reminderCard.getByText(`${first[0]} of 3`)).toBeInTheDocument();
+
+      const seen = new Set(first);
+      for (let i = 0; i < 2; i++) {
+        await user.click(reminderCard.getByRole("button", { name: "Next reminder" }));
+        seen.add(shown()[0]!);
+      }
+      expect(seen.size).toBe(3);
+
+      await user.click(reminderCard.getByRole("button", { name: "Next reminder" }));
+      expect(shown()).toEqual(first);
+      await user.click(reminderCard.getByRole("button", { name: "Previous reminder" }));
+      expect(shown()).not.toEqual(first);
+      expect(reminderCard.queryByRole("link", { name: "Manage →" })).toBeNull();
+    });
+
+    test("Admins get a Manage link", async () => {
+      reminders = three;
+      role = "Admin";
+      renderWithQuery(<HomePage />);
+      expect(await screen.findByRole("link", { name: "Manage →" })).toHaveAttribute(
+        "href",
+        "/reminders",
+      );
+    });
+
+    test("a single reminder has no arrows", async () => {
+      reminders = [three[0]!];
+      renderWithQuery(<HomePage />);
+      await screen.findByText(three[0]!.text);
+      expect(screen.queryByRole("button", { name: "Next reminder" })).toBeNull();
+    });
+
+    test("is left out when there are no reminders", async () => {
+      renderWithQuery(<HomePage />);
+      await waitFor(() => expect(get).toHaveBeenCalledWith("/api/reminders"));
+      expect(screen.queryByRole("heading", { name: "Shift reminder" })).toBeNull();
+    });
   });
 });
