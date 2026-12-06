@@ -103,7 +103,7 @@ function ReminderRotator({ reminders, isAdmin }: { reminders: Reminder[]; isAdmi
   }, [reminder.id]);
 
   return (
-    <Card className="gap-2 border-gold/40 bg-gold-wash p-4">
+    <Card className="gap-3 p-4">
       <div className="flex items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 text-lg font-semibold">
           <Lightbulb className="size-5 text-navy" aria-hidden />
