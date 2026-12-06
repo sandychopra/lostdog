@@ -147,6 +147,27 @@ describe("GET /api/shift-reports — Submitted by filter", () => {
   });
 });
 
+describe("GET /api/shift-reports/latest", () => {
+  test("returns the newest submitted report from anyone, skipping drafts", async () => {
+    seedReport(alice.id, ShiftReportStatus.Submitted, { date: new Date("2026-11-20T00:00:00Z") });
+    const newest = seedReport(bob.id, ShiftReportStatus.Submitted);
+    seedReport(alice.id, ShiftReportStatus.Draft, { date: new Date("2026-12-01T00:00:00Z") });
+
+    const res = await server.call("GET", "/latest", alice);
+
+    expect(res.status).toBe(200);
+    expect(res.body.shiftReport.id).toBe(newest.id);
+  });
+
+  test("returns null when nothing has been submitted", async () => {
+    seedReport(alice.id, ShiftReportStatus.Draft);
+
+    const res = await server.call("GET", "/latest", alice);
+
+    expect(res.body).toEqual({ shiftReport: null });
+  });
+});
+
 describe("GET /api/shift-reports/my-draft", () => {
   test("returns the caller's own most recently edited draft", async () => {
     seedReport(alice.id, ShiftReportStatus.Draft, { updatedAt: new Date("2026-11-20T00:00:00Z") });

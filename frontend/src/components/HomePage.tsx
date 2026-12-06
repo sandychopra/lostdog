@@ -1,0 +1,377 @@
+import { useState, type ReactNode } from "react";
+import { Link } from "react-router";
+import { useQuery } from "@tanstack/react-query";
+import { ChevronDown } from "lucide-react";
+import {
+  KENNEL_STATE_LABELS,
+  isKennelStateWorthReporting,
+  type KennelState,
+} from "shared/constants/kennelState.ts";
+import { NotificationType } from "shared/constants/notificationType.ts";
+import { shiftTypeLabel } from "shared/constants/shiftType.ts";
+import { api } from "../lib/api";
+import { authClient } from "../lib/auth-client";
+import {
+  NOTIFICATION_TYPE_LABELS,
+  isAboutDepartedCat,
+  isNotYetDue,
+  kindOf,
+  notificationHeadline,
+  type Notification,
+} from "../lib/notifications";
+import { useMyDraft } from "../lib/useMyDraft";
+import { cn } from "../lib/utils";
+import AppLayout from "./AppLayout";
+import KennelTile from "./KennelTile";
+import { ReportMedicalConcernButton } from "./MedicalConcernDialog";
+import { formatReportDate, type ShiftReport } from "./ShiftReportsTable";
+import { Badge } from "./ui/badge";
+import { Button, buttonVariants } from "./ui/button";
+import { Card } from "./ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
+import { Skeleton } from "./ui/skeleton";
+
+const NEEDS_ACTION_SHOWN = 3;
+const ANNOUNCEMENTS_SHOWN = 2;
+const ANNOUNCEMENT_DAYS = 14;
+const OVERVIEW_DISMISSED_KEY = "home.overviewDismissed";
+
+function HomeCard({
+  title,
+  seeAll,
+  children,
+}: {
+  title: ReactNode;
+  seeAll?: { to: string; label?: string };
+  children: ReactNode;
+}) {
+  return (
+    <Card className="gap-3 p-4">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-lg font-semibold">{title}</h2>
+        {seeAll && (
+          <Link to={seeAll.to} className="text-sm font-medium text-blue hover:underline">
+            {seeAll.label ?? "See all"} →
+          </Link>
+        )}
+      </div>
+      {children}
+    </Card>
+  );
+}
+
+function ReportCard() {
+  const { data: draft, isLoading } = useMyDraft();
+  if (isLoading) return <Skeleton className="h-28 w-full" />;
+  return (
+    <HomeCard title="Your shift report">
+      {draft ? (
+        <>
+          <p className="text-sm text-muted-foreground">
+            You have a draft for {formatReportDate(draft.date)}
+            {draft.shiftType && ` — ${shiftTypeLabel(draft.shiftType)}`}.
+          </p>
+          <Link to={`/shift-reports/${draft.id}/edit`} className={cn(buttonVariants(), "w-fit")}>
+            Continue your draft
+          </Link>
+        </>
+      ) : (
+        <>
+          <p className="text-sm text-muted-foreground">
+            Starting a shift? Your report saves as a draft as you go.
+          </p>
+          <Link to="/shift-reports/new" className={cn(buttonVariants(), "w-fit")}>
+            Start a shift report
+          </Link>
+        </>
+      )}
+    </HomeCard>
+  );
+}
+
+function NeedsActionCard({ notifications }: { notifications: Notification[] }) {
+  // Same rule as the Notifications page's "Needs action" chip, so the count
+  // matches what "See all" shows.
+  const open = notifications.filter(
+    (n) => !isNotYetDue(n) && !isAboutDepartedCat(n) && kindOf(n) === "action",
+  );
+  if (open.length === 0) return null;
+  return (
+    <HomeCard
+      title={
+        <>
+          Needs action <Badge variant="warning">{open.length}</Badge>
+        </>
+      }
+      seeAll={{ to: "/notifications?kind=action" }}
+    >
+      <ul className="divide-y">
+        {open.slice(0, NEEDS_ACTION_SHOWN).map((n) => (
+          <li key={n.id} className="py-2 first:pt-0 last:pb-0">
+            <span className="text-xs text-muted-foreground">
+              {NOTIFICATION_TYPE_LABELS[n.type]}
+            </span>
+            <p className="font-medium">{notificationHeadline(n)}</p>
+          </li>
+        ))}
+      </ul>
+    </HomeCard>
+  );
+}
+
+function MedicalCard({ notifications }: { notifications: Notification[] }) {
+  // Same rule as the Notifications page's "Medical" chip: open medical
+  // concerns, dewormer and probiotic reminders.
+  const open = notifications.filter(
+    (n) => !isNotYetDue(n) && !isAboutDepartedCat(n) && kindOf(n) === "medical",
+  );
+  return (
+    <HomeCard
+      title={<>Medical {open.length > 0 && <Badge variant="warning">{open.length}</Badge>}</>}
+      seeAll={open.length > 0 ? { to: "/notifications?kind=medical" } : undefined}
+    >
+      {open.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nothing open.</p>
+      ) : (
+        <ul className="divide-y">
+          {open.slice(0, NEEDS_ACTION_SHOWN).map((n) => (
+            <li key={n.id} className="py-2 first:pt-0 last:pb-0">
+              <span className="text-xs text-muted-foreground">
+                {NOTIFICATION_TYPE_LABELS[n.type]}
+              </span>
+              <p className="font-medium">{notificationHeadline(n)}</p>
+              {n.type === NotificationType.MedicalConcern && n.message && (
+                <p className="line-clamp-2 text-sm text-muted-foreground">{n.message}</p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div>
+        <ReportMedicalConcernButton size="sm" />
+      </div>
+    </HomeCard>
+  );
+}
+
+function KennelsCard() {
+  const { data: kennels } = useQuery({
+    queryKey: ["kennels"],
+    queryFn: async () => {
+      const { data } = await api.get<{
+        kennels: { id: number; number: number; state: KennelState }[];
+      }>("/api/kennels");
+      return data.kennels;
+    },
+  });
+  const toCheck = (kennels ?? [])
+    .filter((k) => isKennelStateWorthReporting(k.state))
+    .sort((a, b) => a.number - b.number);
+  if (toCheck.length === 0) return null;
+  return (
+    <HomeCard title="Kennels to check" seeAll={{ to: "/kennels" }}>
+      <ul className="flex flex-wrap gap-3">
+        {toCheck.map((k) => (
+          <li key={k.id}>
+            <Link
+              to={`/kennels/${k.id}`}
+              className="flex flex-col items-center gap-1 rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              aria-label={`Kennel ${k.number}: ${KENNEL_STATE_LABELS[k.state]}`}
+            >
+              <KennelTile number={k.number} state={k.state} />
+              <span className="text-xs text-muted-foreground">{KENNEL_STATE_LABELS[k.state]}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </HomeCard>
+  );
+}
+
+function LastShiftCard() {
+  const { data: report } = useQuery({
+    queryKey: ["shiftReports", "latest"],
+    queryFn: async () => {
+      const { data } = await api.get<{ shiftReport: ShiftReport | null }>(
+        "/api/shift-reports/latest",
+      );
+      return data.shiftReport;
+    },
+  });
+  if (!report) return null;
+  const notes = [
+    ...report.medicalNotes.map((m) => ({ label: m.cat.name, text: m.note })),
+    ...(report.suppliesNotes ? [{ label: "Supplies", text: report.suppliesNotes }] : []),
+    ...(report.otherNotes ? [{ label: "Other", text: report.otherNotes }] : []),
+  ];
+  return (
+    <HomeCard
+      title="Last shift"
+      seeAll={{ to: `/shift-reports/${report.id}`, label: "Full report" }}
+    >
+      <p className="text-sm text-muted-foreground">
+        {formatReportDate(report.date)} — {shiftTypeLabel(report.shiftType)}, by{" "}
+        {report.author.name}
+      </p>
+      {notes.length > 0 ? (
+        <dl className="space-y-1 text-sm">
+          {notes.map((note, i) => (
+            <div key={i}>
+              <dt className="inline font-semibold">{note.label}: </dt>
+              <dd className="inline">{note.text}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <p className="text-sm">No medical, supplies or other notes.</p>
+      )}
+    </HomeCard>
+  );
+}
+
+function AnnouncementsCard({ notifications }: { notifications: Notification[] }) {
+  // The query already covers only the last ANNOUNCEMENT_DAYS days.
+  const recent = notifications
+    .filter((n) => n.type === NotificationType.Manual)
+    .slice(0, ANNOUNCEMENTS_SHOWN);
+  if (recent.length === 0) return null;
+  return (
+    <HomeCard title="Announcements" seeAll={{ to: "/notifications" }}>
+      <ul className="divide-y">
+        {recent.map((n) => (
+          <li key={n.id} className="py-2 first:pt-0 last:pb-0">
+            <p className="font-medium">{n.title ?? "Announcement"}</p>
+            {n.message && <p className="line-clamp-2 text-sm text-muted-foreground">{n.message}</p>}
+          </li>
+        ))}
+      </ul>
+    </HomeCard>
+  );
+}
+
+const OVERVIEW = [
+  {
+    to: "/shift-reports",
+    label: "Shift reports",
+    text: "Write up each shift, and look back at past ones.",
+  },
+  {
+    to: "/notifications",
+    label: "Notifications",
+    text: "Tasks to tick off, medical reminders and announcements.",
+  },
+  { to: "/cats", label: "Cats", text: "Every cat, its kennel, status and history." },
+  { to: "/kennels", label: "Kennels", text: "Which kennels are occupied, empty or need a reset." },
+  { to: "/photos", label: "Photos", text: "Browse and upload cat photos." },
+  { to: "/feedback", label: "Feedback", text: "Report a problem or suggest an improvement." },
+];
+
+const TIPS = [
+  "Your report saves as a draft as you go, so you can finish it later.",
+  "Tag photos with the cats in them so they show up on each cat's page.",
+  "Spotted something wrong with a cat? Use Report medical concern so staff hear about it.",
+  "Something not working? Tell us through Feedback.",
+];
+
+function readDismissed(): boolean {
+  try {
+    return localStorage.getItem(OVERVIEW_DISMISSED_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function OverviewCard() {
+  // Open for newcomers; remembered on this device once they've read it.
+  const [open, setOpen] = useState(() => !readDismissed());
+
+  function dismiss() {
+    setOpen(false);
+    try {
+      localStorage.setItem(OVERVIEW_DISMISSED_KEY, "true");
+    } catch {
+      // Private mode or blocked storage: it just opens again next time.
+    }
+  }
+
+  return (
+    <Card className="gap-3 p-4">
+      <Collapsible open={open} onOpenChange={setOpen}>
+        <CollapsibleTrigger className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-md text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+          <h2 className="text-lg font-semibold">How this app works</h2>
+          <ChevronDown
+            className={cn("size-5 shrink-0 transition-transform", open && "rotate-180")}
+          />
+        </CollapsibleTrigger>
+        <CollapsibleContent className="space-y-4 pt-3">
+          <ul className="space-y-2 text-sm">
+            {OVERVIEW.map((item) => (
+              <li key={item.to}>
+                <Link to={item.to} className="font-semibold text-blue hover:underline">
+                  {item.label}
+                </Link>{" "}
+                — {item.text}
+              </li>
+            ))}
+          </ul>
+          <div>
+            <h3 className="text-sm font-semibold">Tips</h3>
+            <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+              {TIPS.map((tip) => (
+                <li key={tip}>{tip}</li>
+              ))}
+            </ul>
+          </div>
+          <Button variant="secondary" size="sm" onClick={dismiss}>
+            Got it
+          </Button>
+        </CollapsibleContent>
+      </Collapsible>
+    </Card>
+  );
+}
+
+/**
+ * Where sign-in lands: what needs doing this shift, each section linking to
+ * its full page. Sections with nothing to show are left out.
+ */
+export default function HomePage() {
+  const { data: session } = authClient.useSession();
+  const firstName = session?.user.name.trim().split(/\s+/)[0];
+  const { data: notifications } = useQuery({
+    queryKey: ["notifications", "open"],
+    queryFn: async () => {
+      const { data } = await api.get<{ notifications: Notification[] }>("/api/notifications", {
+        params: { activeOnly: "true" },
+      });
+      return data.notifications;
+    },
+  });
+  // Announcements are usually created already resolved, so they need the
+  // full recent list rather than the open-only one.
+  const { data: recentNotifications } = useQuery({
+    queryKey: ["notifications", "recentAnnouncements"],
+    queryFn: async () => {
+      const from = new Date(Date.now() - ANNOUNCEMENT_DAYS * 24 * 60 * 60 * 1000);
+      const { data } = await api.get<{ notifications: Notification[] }>("/api/notifications", {
+        params: { from: from.toISOString() },
+      });
+      return data.notifications;
+    },
+  });
+
+  return (
+    <AppLayout width="3xl">
+      <h1 className="mb-6 text-3xl font-bold">{firstName ? `Hi ${firstName}` : "Home"}</h1>
+      <div className="space-y-4">
+        <ReportCard />
+        <NeedsActionCard notifications={notifications ?? []} />
+        <MedicalCard notifications={notifications ?? []} />
+        <KennelsCard />
+        <LastShiftCard />
+        <AnnouncementsCard notifications={recentNotifications ?? []} />
+        <OverviewCard />
+      </div>
+    </AppLayout>
+  );
+}

@@ -6,7 +6,10 @@ import {
   updateManualNotificationSchema,
   notificationCommentSchema,
   dismissNotificationSchema,
+  createMedicalConcernSchema,
+  resolveNotificationSchema,
 } from "shared/schemas/notifications.ts";
+import { Role } from "shared/constants/role.ts";
 import { TaskState } from "shared/constants/taskState.ts";
 import { requireAuth, type AuthedRequest } from "../middleware/requireAuth.ts";
 import { requireAdmin } from "../middleware/requireAdmin.ts";
@@ -198,6 +201,32 @@ router.post("/", requireAuth, requireAdmin, async (req, res: Response) => {
   res.status(201).json({ notification });
 });
 
+// Anyone signed in can flag something wrong with a cat. Emailed like an
+// announcement, and open (under Medical) until an Admin marks it handled.
+router.post("/medical-concerns", requireAuth, async (req, res: Response) => {
+  const data = validate(createMedicalConcernSchema, req.body, res);
+  if (!data) return;
+
+  const cat = await prisma.cat.findFirst({ where: { id: data.catId, active: true } });
+  if (!cat) {
+    res.status(404).json({ error: "Cat not found" });
+    return;
+  }
+
+  const notification = await prisma.notification.create({
+    data: {
+      type: NotificationType.MedicalConcern,
+      catId: cat.id,
+      message: data.message,
+      createdById: (req as AuthedRequest).session.user.id,
+    },
+    include: notificationInclude,
+    omit: outboxOmit,
+  });
+
+  res.status(201).json({ notification });
+});
+
 router.put("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
   const id = Number(req.params.id);
 
@@ -255,7 +284,8 @@ router.patch("/:id/resolve", requireAuth, requireAdmin, async (req, res: Respons
     res.status(404).json({ error: "Notification not found" });
     return;
   }
-  if (existing.type !== NotificationType.Manual) {
+  const isMedicalConcern = existing.type === NotificationType.MedicalConcern;
+  if (existing.type !== NotificationType.Manual && !isMedicalConcern) {
     res.status(409).json({ error: "Only manual notifications can be manually resolved" });
     return;
   }
@@ -264,11 +294,22 @@ router.patch("/:id/resolve", requireAuth, requireAdmin, async (req, res: Respons
     return;
   }
 
+  const data = validate(resolveNotificationSchema, req.body ?? {}, res);
+  if (!data) return;
+
   const resolvedById = (req as AuthedRequest).session.user.id;
+  const now = new Date();
 
   const notification = await prisma.notification.update({
     where: { id },
-    data: { resolved: true, resolvedAt: new Date(), resolvedById },
+    data: {
+      resolved: true,
+      resolvedAt: now,
+      resolvedById,
+      // What was done for a medical concern goes on the card as its comment.
+      ...(isMedicalConcern &&
+        data.note && { comment: data.note, commentedAt: now, commentedById: resolvedById }),
+    },
     include: notificationInclude,
     omit: outboxOmit,
   });
@@ -277,6 +318,7 @@ router.patch("/:id/resolve", requireAuth, requireAdmin, async (req, res: Respons
 });
 
 // "Not relevant": any Volunteer or Admin can close any open notification
+// (except a medical concern, which only an Admin can close)
 // without doing it, with an optional note. Its open sign tasks and kennel move
 // request are cancelled with it; the cat/kennel itself is left unchanged
 // (dewormer/probiotic flags, status, kennel state).
@@ -294,6 +336,14 @@ router.patch("/:id/dismiss", requireAuth, async (req, res: Response) => {
 
   if (existing.resolved) {
     res.status(409).json({ error: "Notification is already resolved" });
+    return;
+  }
+  // A medical concern is closed by an Admin, not waved off by a volunteer.
+  if (
+    existing.type === NotificationType.MedicalConcern &&
+    (req as AuthedRequest).session.user.role !== Role.Admin
+  ) {
+    res.status(403).json({ error: "Only an Admin can close a medical concern" });
     return;
   }
 
@@ -393,6 +443,16 @@ router.patch("/:id/comment", requireAuth, async (req, res: Response) => {
   }
   if (isInformational(existing)) {
     res.status(400).json({ error: "Informational notifications can't be commented on" });
+    return;
+  }
+  // Once an Admin has closed a medical concern, its comment holds what was
+  // done, so only an Admin can change it.
+  if (
+    existing.type === NotificationType.MedicalConcern &&
+    (existing.resolved || existing.dismissed) &&
+    (req as AuthedRequest).session.user.role !== Role.Admin
+  ) {
+    res.status(403).json({ error: "Only an Admin can change a handled medical concern" });
     return;
   }
 

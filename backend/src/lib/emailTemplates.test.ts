@@ -60,6 +60,18 @@ describe("renderNotificationEmail", () => {
     expect(text).toContain("Pepsi has been picked up");
   });
 
+  test("medical concern gives the cat, what's wrong, kennel and reporter", () => {
+    const { subject, text } = renderNotificationEmail(
+      notification({
+        type: "MedicalConcern",
+        message: "Limping on front left paw",
+        createdBy: { name: "Vera" },
+      }),
+    );
+    expect(subject).toBe("Medical concern: Pepsi");
+    expect(text).toContain("Limping on front left paw\nKennel: 3\nReported by: Vera");
+  });
+
   test("new arrival names the cat and kennel", () => {
     const { subject, text } = renderNotificationEmail(notification({}));
     expect(subject).toBe("New arrival: Pepsi");

@@ -86,6 +86,7 @@ export const EMAILED_NOTIFICATION_TYPES = [
   NotificationType.KennelMoveRequested,
   NotificationType.KennelNeedsReset,
   NotificationType.Manual,
+  NotificationType.MedicalConcern,
 ] as const;
 
 const SHIFT_LABELS: Record<string, string> = {
@@ -200,6 +201,12 @@ export function renderNotificationEmail(notification: NotificationForEmail): Ema
       if (notification.checklist && notification.checklist.actions.length > 0) {
         lines.push("", "Tasks:", ...notification.checklist.actions.map(checklistLine));
       }
+      break;
+    case NotificationType.MedicalConcern:
+      subject = `Medical concern: ${catName}`;
+      if (notification.message) lines.push(notification.message);
+      if (kennelNumber !== undefined) lines.push(`Kennel: ${kennelNumber}`);
+      if (notification.createdBy) lines.push(`Reported by: ${notification.createdBy.name}`);
       break;
     default:
       throw new Error(`No email template for notification type ${notification.type}`);

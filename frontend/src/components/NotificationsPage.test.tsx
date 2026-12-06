@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router";
 import userEvent from "@testing-library/user-event";
 import { renderWithQuery } from "../test/render";
 
@@ -72,6 +74,7 @@ const notifications = [
 ];
 
 let current = notifications;
+let role = "Volunteer";
 const get = mock(async () => ({ data: { notifications: current } }));
 const patch = mock(async (_url: string) => ({ data: {} }));
 
@@ -81,7 +84,7 @@ mock.module("../lib/api", () => ({
 mock.module("../lib/auth-client", () => ({
   authClient: {
     useSession: () => ({
-      data: { user: { id: "u1", name: "Vera", role: "Volunteer" } },
+      data: { user: { id: "u1", name: "Vera", role } },
       isPending: false,
     }),
     signOut: mock(async () => {}),
@@ -206,6 +209,22 @@ describe("NotificationsPage filters", () => {
     await user.click(screen.getByRole("radio", { name: "Informational" }));
     // The dismissed post is Done, not Informational.
     expect(headlines().sort()).toEqual(["Biscuit", "Clementine", "Pepsi"]);
+  });
+
+  test("?kind=action (Home's See all) opens on Needs action across all dates", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/notifications?kind=action"]}>
+          <NotificationsPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await screen.findByRole("heading", { name: "Kennel 7" });
+    expect(screen.getByRole("radio", { name: "Needs action" })).toBeChecked();
+    expect(headlines()).toEqual(["Kennel 7"]);
+    expect(screen.getByLabelText("From")).toHaveValue("");
   });
 
   test("a cat's name links to its cat page", async () => {
@@ -443,5 +462,70 @@ describe("NotificationsPage pagination", () => {
     expect(cards()).toHaveLength(12);
     expect(screen.queryByText(/Page \d of/)).toBeNull();
     expect(localStorage.getItem("notifications.pageSize")).toBe("25");
+  });
+});
+
+describe("medical concerns", () => {
+  const concern = notification(20, "MedicalConcern", {
+    cat: pepsi,
+    message: "Limping on front left paw",
+    createdBy: { id: "u2", name: "Sam" },
+  });
+
+  beforeEach(() => {
+    patch.mockClear();
+    current = [concern];
+  });
+
+  test("a volunteer sees it under Medical but can't close it", async () => {
+    role = "Volunteer";
+    const user = userEvent.setup();
+    await renderPage();
+
+    await user.click(screen.getByRole("radio", { name: "Medical" }));
+    expect(headlines()).toEqual(["Pepsi"]);
+    expect(typeLabels()).toEqual(["Medical concern"]);
+    expect(screen.getByText("Limping on front left paw")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "No action needed" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mark handled" })).toBeNull();
+  });
+
+  test("an Admin marks it handled with a note", async () => {
+    role = "Admin";
+    const user = userEvent.setup();
+    await renderPage();
+
+    await user.click(screen.getByRole("button", { name: "Mark handled" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText("What was done (optional)"), "Vet checked, sprain");
+    await user.click(dialog.getByRole("button", { name: "Mark handled" }));
+
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith("/api/notifications/20/resolve", {
+        note: "Vet checked, sprain",
+      }),
+    );
+    role = "Volunteer";
+  });
+
+  test("once handled, only an Admin can edit its note", async () => {
+    current = [
+      notification(20, "MedicalConcern", {
+        cat: pepsi,
+        resolved: true,
+        comment: "Vet checked, sprain",
+        commentedBy: { id: "a", name: "Ana" },
+      }),
+    ];
+    role = "Volunteer";
+    await renderPage();
+    expect(await screen.findByText("Vet checked, sprain")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit comment" })).toBeNull();
+    cleanup();
+
+    role = "Admin";
+    await renderPage();
+    expect(await screen.findByRole("button", { name: "Edit comment" })).toBeInTheDocument();
+    role = "Volunteer";
   });
 });

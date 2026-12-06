@@ -118,6 +118,9 @@ enum NotificationType {
   ProbioticNeeded
   PickedUp
   Manual
+  // Raised by anyone who spots something wrong with a cat; open until an
+  // Admin marks it handled.
+  MedicalConcern
 }
 
 // Shared by SignTask and KennelMoveRequest — both are volunteer-completable

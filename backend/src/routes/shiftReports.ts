@@ -281,6 +281,19 @@ router.get("/my-draft", requireAuth, async (req, res: Response) => {
   res.json({ shiftReport });
 });
 
+// The most recent submitted report from anyone, for Home's "Last shift" card.
+// Newest shift date first; between reports for the same date, the one
+// submitted last.
+router.get("/latest", requireAuth, async (_req, res: Response) => {
+  const shiftReport = await prisma.shiftReport.findFirst({
+    where: submittedOnly,
+    include: shiftReportInclude,
+    omit: outboxOmit,
+    orderBy: [{ date: "desc" }, { submittedAt: "desc" }, { id: "desc" }],
+  });
+  res.json({ shiftReport });
+});
+
 router.get("/:id", requireAuth, async (req, res: Response) => {
   const id = Number(req.params.id);
 

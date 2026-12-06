@@ -4,6 +4,7 @@ import {
   Camera,
   Cat,
   ClipboardList,
+  House,
   LayoutGrid,
   KeyRound,
   LogOut,
@@ -25,6 +26,7 @@ const MORE_ITEMS: {
   icon: ComponentType<{ className?: string }>;
   adminOnly?: boolean;
 }[] = [
+  { to: "/notifications", label: "Notifications", icon: Megaphone },
   { to: "/kennels", label: "Kennels", icon: LayoutGrid },
   { to: "/photos", label: "Photos", icon: Camera },
   { to: "/users", label: "Users", icon: UserCog, adminOnly: true },
@@ -62,11 +64,12 @@ export default function BottomNav() {
       >
         <div className="mx-auto grid max-w-md grid-cols-5 items-end px-1 pt-1 pb-1">
           <NavLink
-            to="/notifications"
+            to="/"
+            end
             className={({ isActive }) => cn(tabClass, isActive && activeTabClass)}
           >
-            <Megaphone className="size-6" />
-            Updates
+            <House className="size-6" />
+            Home
           </NavLink>
           <NavLink
             to="/cats"
