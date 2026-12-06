@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useFieldArray, useWatch } from "react-hook-form";
-import { MoreVertical, Pencil, Trash2 } from "lucide-react";
+import { MoreVertical, Pencil, Stethoscope, Trash2 } from "lucide-react";
 import { Button } from "./ui/button";
 import { Label } from "./ui/label";
 import { Textarea } from "./ui/textarea";
@@ -27,6 +27,7 @@ import ErrorMessage from "./ErrorMessage";
 import CollarDot from "./CollarDot";
 import KennelTile from "./KennelTile";
 import FormSection from "./FormSection";
+import MedicalConcernDialog from "./MedicalConcernDialog";
 import type { Cat } from "./CatsTable";
 import type { ShiftReportFormApi } from "../lib/shiftReportForm";
 import { cn } from "../lib/utils";
@@ -69,6 +70,10 @@ function MedicalNoteCard({
   onRemove: () => void;
 }) {
   const [confirmingRemove, setConfirmingRemove] = useState(false);
+  // Raising the note as a medical concern happens right away (not on submit),
+  // so staff hear about it during the shift.
+  const [raisingConcern, setRaisingConcern] = useState(false);
+  const [concernRaised, setConcernRaised] = useState(false);
   const base = `medicalNotes.${index}` as const;
   const rawCatId = useWatch({ control: form.control, name: `${base}.catId` as const });
   const note = useWatch({ control: form.control, name: `${base}.note` as const }) ?? "";
@@ -116,6 +121,9 @@ function MedicalNoteCard({
           {cat && <CollarDot color={cat.collarColor} />}
         </div>
         {note.trim() && <p className="line-clamp-2 text-sm text-muted-foreground">{note.trim()}</p>}
+        {concernRaised && (
+          <p className="text-xs font-medium text-navy">Reported as a medical concern</p>
+        )}
         <ErrorMessage message={error} />
       </button>
 
@@ -135,6 +143,10 @@ function MedicalNoteCard({
           <DropdownMenuItem onClick={onOpenEditor}>
             <Pencil className="h-4 w-4" />
             Edit
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setRaisingConcern(true)}>
+            <Stethoscope className="h-4 w-4" />
+            Report as medical concern
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onClick={() => setConfirmingRemove(true)}>
@@ -193,6 +205,14 @@ function MedicalNoteCard({
           </div>
         </DialogContent>
       </Dialog>
+
+      <MedicalConcernDialog
+        open={raisingConcern}
+        onOpenChange={setRaisingConcern}
+        initialCatId={catId ?? null}
+        initialMessage={note.trim()}
+        onRaised={() => setConcernRaised(true)}
+      />
 
       <AlertDialog open={confirmingRemove} onOpenChange={setConfirmingRemove}>
         <AlertDialogContent>
