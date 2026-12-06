@@ -103,6 +103,7 @@ export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
   [NotificationType.PickedUp]: "Picked Up",
   [NotificationType.Manual]: "Announcement",
   [NotificationType.MedicalConcern]: "Urgent medical or behavior concern",
+  [NotificationType.Readmitted]: "Back at PetSmart",
 };
 
 export const SIGN_ACTION_LABELS: Record<SignAction, string> = {

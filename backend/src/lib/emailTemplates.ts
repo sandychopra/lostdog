@@ -87,6 +87,7 @@ export const EMAILED_NOTIFICATION_TYPES = [
   NotificationType.KennelNeedsReset,
   NotificationType.Manual,
   NotificationType.MedicalConcern,
+  NotificationType.Readmitted,
 ] as const;
 
 const SHIFT_LABELS: Record<string, string> = {
@@ -153,6 +154,11 @@ export function renderNotificationEmail(notification: NotificationForEmail): Ema
     case NotificationType.NewArrival:
       subject = `New arrival: ${catName}`;
       lines.push(`${catName} has arrived.`);
+      if (kennelNumber !== undefined) lines.push(`Kennel: ${kennelNumber}`);
+      break;
+    case NotificationType.Readmitted:
+      subject = `Back at PetSmart: ${catName}`;
+      lines.push(`${catName} is back at PetSmart and available for adoption.`);
       if (kennelNumber !== undefined) lines.push(`Kennel: ${kennelNumber}`);
       break;
     case NotificationType.PendingAdoption:
