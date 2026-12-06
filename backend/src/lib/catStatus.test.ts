@@ -7,6 +7,7 @@ import { TaskState } from "shared/constants/taskState.ts";
 import { DewormerStatus } from "shared/constants/dewormerStatus.ts";
 import type { CreateCatInput } from "shared/schemas/cats.ts";
 import { createFakeDb, type FakeDb, type Row } from "../test/fakeDb.ts";
+import { KennelOccupiedError } from "./groups.ts";
 import {
   changeCatStatus,
   completeSignTask,
@@ -14,6 +15,8 @@ import {
   createCatWithArrivalNotification,
   InvalidCatStatusTransitionError,
   InvalidPickupError,
+  InvalidReadmitError,
+  readmitCat,
   returnCatToRcc,
   SignTaskConflictError,
   uncompleteSignTask,
@@ -843,5 +846,142 @@ describe("completeSignTask / uncompleteSignTask", () => {
     await expect(
       uncompleteSignTask(db.tx, { signTaskId: posted.id, actorId: VOLUNTEER }),
     ).rejects.toBeInstanceOf(SignTaskConflictError);
+  });
+});
+
+describe("readmitCat", () => {
+  const readmitArgs = (catId: number, kennelId: number) => ({
+    catId,
+    kennelId,
+    dewormerStatus: DewormerStatus.NotNeeded,
+    needsProbiotic: false,
+    actorId: ADMIN,
+  });
+
+  test("brings a cat returned to RCC back as Available in the chosen kennel", async () => {
+    const cat = seedCat();
+    await returnCatToRcc(db.tx, { catId: cat.id, reason: "for observation", actorId: ADMIN });
+    const empty = db.insert("kennel", { number: 5, state: KennelState.Ready });
+
+    await readmitCat(db.tx, readmitArgs(cat.id, empty.id));
+
+    expect(cat).toMatchObject({
+      active: true,
+      status: CatStatus.Available,
+      inactiveReason: null,
+      kennelId: empty.id,
+    });
+    expect(empty.state).toBe(KennelState.Occupied);
+    expect(db.where("notification", { catId: cat.id, type: NotificationType.Readmitted })).toEqual([
+      expect.objectContaining({ resolved: true, resolvedById: ADMIN }),
+    ]);
+    expect(openNotifications(cat.id)).toEqual([]);
+    expect(
+      activity("Cat", cat.id).some(
+        (a) => a.description === "Back at PetSmart (was: Returned to RCC)",
+      ),
+    ).toBe(true);
+  });
+
+  test("clears a picked-up cat's pickup details", async () => {
+    const cat = seedCat();
+    await changeCatStatus(db.tx, {
+      catId: cat.id,
+      targetStatus: CatStatus.Adopted,
+      pickupAt: new Date("2026-12-05T17:00:00Z"),
+      actorId: ADMIN,
+    });
+    await confirmPickup(db.tx, { catId: cat.id, actorId: VOLUNTEER });
+
+    await readmitCat(db.tx, readmitArgs(cat.id, kennel.id));
+
+    expect(cat).toMatchObject({
+      active: true,
+      status: CatStatus.Available,
+      pickupAt: null,
+      pickedUpById: null,
+      pickedUpAt: null,
+      kennelId: kennel.id,
+    });
+    expect(
+      activity("Cat", cat.id).some((a) => a.description === "Back at PetSmart (was: Picked up)"),
+    ).toBe(true);
+  });
+
+  test("ignores the Adopted sign from its earlier stay (it came down with the kennel reset)", async () => {
+    const cat = seedCat();
+    await changeAndPostSign(cat.id, CatStatus.Adopted);
+    await changeCatStatus(db.tx, {
+      catId: cat.id,
+      targetStatus: CatStatus.Adopted,
+      pickupAt: new Date("2026-12-05T17:00:00Z"),
+      actorId: ADMIN,
+    });
+    await confirmPickup(db.tx, { catId: cat.id, actorId: VOLUNTEER });
+    await readmitCat(db.tx, readmitArgs(cat.id, kennel.id));
+
+    // Pending, then a fallthrough before its sign went up: nothing to take down.
+    await changeCatStatus(db.tx, {
+      catId: cat.id,
+      targetStatus: CatStatus.PendingAdoption,
+      actorId: ADMIN,
+    });
+    await changeCatStatus(db.tx, {
+      catId: cat.id,
+      targetStatus: CatStatus.Available,
+      actorId: ADMIN,
+    });
+
+    expect(openRemoveTasks(cat.id, SignAction.RemoveAdopted)).toEqual([]);
+    expect(openRemoveTasks(cat.id, SignAction.RemovePending)).toEqual([]);
+  });
+
+  test("still tracks signs posted after it came back", async () => {
+    const cat = seedCat();
+    await returnCatToRcc(db.tx, { catId: cat.id, actorId: ADMIN });
+    await readmitCat(db.tx, readmitArgs(cat.id, kennel.id));
+    await changeAndPostSign(cat.id, CatStatus.PendingAdoption);
+
+    await changeCatStatus(db.tx, {
+      catId: cat.id,
+      targetStatus: CatStatus.Available,
+      actorId: ADMIN,
+    });
+
+    expect(openRemoveTasks(cat.id, SignAction.RemovePending)).toHaveLength(1);
+  });
+
+  test("posts a dewormer reminder when it comes back with the dewormer due", async () => {
+    const cat = seedCat();
+    await returnCatToRcc(db.tx, { catId: cat.id, actorId: ADMIN });
+
+    await readmitCat(db.tx, {
+      ...readmitArgs(cat.id, kennel.id),
+      dewormerStatus: DewormerStatus.Due,
+      dewormerDueDate: new Date("2026-12-10"),
+    });
+
+    expect(cat.dewormerStatus).toBe(DewormerStatus.Due);
+    expect(
+      db.where("notification", { catId: cat.id, type: NotificationType.DewormerDue }),
+    ).toHaveLength(1);
+  });
+
+  test("rejects a cat that is still at PetSmart", async () => {
+    const cat = seedCat();
+
+    await expect(readmitCat(db.tx, readmitArgs(cat.id, kennel.id))).rejects.toBeInstanceOf(
+      InvalidReadmitError,
+    );
+  });
+
+  test("rejects an occupied kennel unless sharing was confirmed", async () => {
+    const cat = seedCat();
+    await returnCatToRcc(db.tx, { catId: cat.id, actorId: ADMIN });
+    seedCat({ name: "Sprite" });
+
+    await expect(readmitCat(db.tx, readmitArgs(cat.id, kennel.id))).rejects.toBeInstanceOf(
+      KennelOccupiedError,
+    );
   });
 });

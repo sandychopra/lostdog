@@ -440,7 +440,12 @@ function isInformational(notification: {
   checklistId: number | null;
   signTasks: unknown[];
 }): boolean {
-  if (notification.type === NotificationType.NewArrival) return true;
+  if (
+    notification.type === NotificationType.NewArrival ||
+    notification.type === NotificationType.Readmitted
+  ) {
+    return true;
+  }
   if (notification.type === NotificationType.Manual) return notification.checklistId === null;
   return SIGN_ONLY_TYPES.includes(notification.type) && notification.signTasks.length === 0;
 }

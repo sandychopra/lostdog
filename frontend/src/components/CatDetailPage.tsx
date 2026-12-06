@@ -12,7 +12,12 @@ import ErrorAlert from "./ErrorAlert";
 import AppLayout from "./AppLayout";
 import CollarDot from "./CollarDot";
 import PhotoViewer from "./PhotoViewer";
-import { CAT_STATUS_LABELS, catStatusBadgeVariant, type Cat } from "./CatsTable";
+import { statusBadge, type Cat } from "./CatsTable";
+import ReadmitCatForm from "./ReadmitCatForm";
+import { Role } from "shared/constants/role.ts";
+import { authClient } from "../lib/auth-client";
+import { Button } from "./ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./ui/dialog";
 import { formatReportDate } from "./ShiftReportsTable";
 import { Badge } from "./ui/badge";
 import { Skeleton } from "./ui/skeleton";
@@ -157,6 +162,9 @@ export default function CatDetailPage() {
   });
 
   const cat = catQuery.data;
+  const { data: session } = authClient.useSession();
+  const isAdmin = session?.user.role === Role.Admin;
+  const [readmitting, setReadmitting] = useState(false);
 
   return (
     <AppLayout width="4xl" className="space-y-8">
@@ -171,11 +179,22 @@ export default function CatDetailPage() {
               <CollarDot color={cat.collarColor} className="size-5 border-4" />
               {cat.name}
             </h1>
-            <Badge variant={catStatusBadgeVariant(cat.status)}>
-              {CAT_STATUS_LABELS[cat.status]}
-            </Badge>
-            {!cat.active && <Badge variant="outline">Inactive (returned to RCC)</Badge>}
+            <Badge variant={statusBadge(cat).variant}>{statusBadge(cat).label}</Badge>
+            {!cat.active && <Badge variant="outline">Left PetSmart</Badge>}
+            {!cat.active && isAdmin && (
+              <Button size="sm" variant="outline" onClick={() => setReadmitting(true)}>
+                Bring back to PetSmart
+              </Button>
+            )}
           </div>
+          <Dialog open={readmitting} onOpenChange={setReadmitting}>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Bring Back — {cat.name}</DialogTitle>
+              </DialogHeader>
+              <ReadmitCatForm cat={cat} onSuccess={() => setReadmitting(false)} />
+            </DialogContent>
+          </Dialog>
           <div className="grid gap-x-8 gap-y-1 text-sm sm:grid-cols-2">
             <Detail label="Age" value={ageLabel(cat)} />
             <Detail label="Sex" value={cat.sex} />

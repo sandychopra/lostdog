@@ -37,10 +37,11 @@ const get = mock(async (url: string, config?: { params?: Record<string, string> 
 });
 
 mock.module("../lib/api", () => ({ api: { get } }));
+let role = "Volunteer";
 mock.module("../lib/auth-client", () => ({
   authClient: {
     useSession: () => ({
-      data: { user: { id: "u1", name: "Vera", role: "Volunteer" } },
+      data: { user: { id: "u1", name: "Vera", role } },
       isPending: false,
     }),
     signOut: mock(async () => {}),
@@ -67,6 +68,7 @@ describe("CatsPage sorting and filtering", () => {
   beforeEach(() => {
     localStorage.clear();
     get.mockClear();
+    role = "Volunteer";
     roster = [
       cat(3, "Apple"),
       cat(1, "Pepsi", { status: "PendingAdoption" }),
@@ -87,6 +89,35 @@ describe("CatsPage sorting and filtering", () => {
       expect(within(menu).getByRole("menuitem", { name: item })).toBeInTheDocument();
     }
     expect(within(menu).queryByRole("menuitem", { name: /Delete/ })).toBeNull();
+  });
+
+  test("a cat that left has no actions for a Volunteer", async () => {
+    const user = userEvent.setup();
+    await renderPage();
+    await user.click(screen.getByRole("radio", { name: "Left PetSmart" }));
+
+    await screen.findByText("Clementine");
+    expect(screen.queryByRole("button", { name: "Actions for Clementine" })).toBeNull();
+  });
+
+  test("an Admin can bring a cat that left back to PetSmart", async () => {
+    role = "Admin";
+    const user = userEvent.setup();
+    await renderPage();
+    await user.click(screen.getByRole("radio", { name: "Left PetSmart" }));
+
+    await user.click(await screen.findByRole("button", { name: "Actions for Clementine" }));
+    const menu = await screen.findByRole("menu");
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Bring back to PetSmart"]);
+    await user.click(within(menu).getByRole("menuitem", { name: "Bring back to PetSmart" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Bring Back — Clementine")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Kennel")).toBeInTheDocument();
   });
 
   test("a cat with no collar says so on its card", async () => {

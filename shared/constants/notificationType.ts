@@ -11,6 +11,7 @@ export const NotificationType = {
   PickedUp: "PickedUp",
   Manual: "Manual",
   MedicalConcern: "MedicalConcern",
+  Readmitted: "Readmitted",
 } as const;
 
 export type NotificationType = (typeof NotificationType)[keyof typeof NotificationType];

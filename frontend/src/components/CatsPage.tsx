@@ -25,6 +25,7 @@ import EditGroupForm from "./EditGroupForm";
 import SiblingsForm from "./SiblingsForm";
 import CatStatusForm from "./CatStatusForm";
 import ReturnToRccForm from "./ReturnToRccForm";
+import ReadmitCatForm from "./ReadmitCatForm";
 import CatsTable, {
   CAT_SORT_COLUMNS,
   removeFromKennelMatesText,
@@ -44,6 +45,7 @@ type DialogState =
   | { mode: "siblings"; cat: Cat }
   | { mode: "status"; cat: Cat }
   | { mode: "returned-to-rcc"; cat: Cat }
+  | { mode: "readmit"; cat: Cat }
   | null;
 
 const STATUS_FILTERS: [CatStatusFilter, string][] = [
@@ -181,6 +183,7 @@ export default function CatsPage() {
         onManageSiblings={(cat) => setDialog({ mode: "siblings", cat })}
         onChangeStatus={(cat) => setDialog({ mode: "status", cat })}
         onReturnToRcc={(cat) => setDialog({ mode: "returned-to-rcc", cat })}
+        onReadmit={(cat) => setDialog({ mode: "readmit", cat })}
       />
       <>
         <Dialog
@@ -202,7 +205,9 @@ export default function CatsPage() {
                         ? `Change Status — ${dialog.cat.name}`
                         : dialog?.mode === "returned-to-rcc"
                           ? `Return to RCC — ${dialog.cat.name}`
-                          : "Create Cat"}
+                          : dialog?.mode === "readmit"
+                            ? `Bring Back — ${dialog.cat.name}`
+                            : "Create Cat"}
               </DialogTitle>
             </DialogHeader>
             {dialog?.mode === "edit-group" ? (
@@ -213,6 +218,8 @@ export default function CatsPage() {
               <CatStatusForm cat={dialog.cat} onSuccess={close} />
             ) : dialog?.mode === "returned-to-rcc" ? (
               <ReturnToRccForm cat={dialog.cat} onSuccess={close} />
+            ) : dialog?.mode === "readmit" ? (
+              <ReadmitCatForm cat={dialog.cat} onSuccess={close} />
             ) : (
               <CatForm
                 key={dialog?.mode === "edit" ? dialog.cat.id : "create"}
