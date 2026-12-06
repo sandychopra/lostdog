@@ -445,6 +445,16 @@ router.patch("/:id/comment", requireAuth, async (req, res: Response) => {
     res.status(400).json({ error: "Informational notifications can't be commented on" });
     return;
   }
+  // Once an Admin has closed a medical concern, its comment holds what was
+  // done, so only an Admin can change it.
+  if (
+    existing.type === NotificationType.MedicalConcern &&
+    (existing.resolved || existing.dismissed) &&
+    (req as AuthedRequest).session.user.role !== Role.Admin
+  ) {
+    res.status(403).json({ error: "Only an Admin can change a handled medical concern" });
+    return;
+  }
 
   const data = validate(notificationCommentSchema, req.body, res);
   if (!data) return;
