@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { useFieldArray, useWatch } from "react-hook-form";
-import { MoreVertical, Pencil, Stethoscope, Trash2 } from "lucide-react";
+import { Controller, useFieldArray, useWatch } from "react-hook-form";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { MoreVertical, Pencil, Trash2 } from "lucide-react";
+import { api } from "../lib/api";
+import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
+import { Checkbox } from "./ui/checkbox";
 import { Label } from "./ui/label";
 import { Textarea } from "./ui/textarea";
 import { NativeSelect, NativeSelectOption } from "./ui/native-select";
@@ -27,7 +31,8 @@ import ErrorMessage from "./ErrorMessage";
 import CollarDot from "./CollarDot";
 import KennelTile from "./KennelTile";
 import FormSection from "./FormSection";
-import MedicalConcernDialog from "./MedicalConcernDialog";
+import ErrorAlert from "./ErrorAlert";
+import { alreadyReportedLabel, type RaisedConcern } from "./MedicalConcernDialog";
 import type { Cat } from "./CatsTable";
 import type { ShiftReportFormApi } from "../lib/shiftReportForm";
 import { cn } from "../lib/utils";
@@ -70,11 +75,33 @@ function MedicalNoteCard({
   onRemove: () => void;
 }) {
   const [confirmingRemove, setConfirmingRemove] = useState(false);
-  // Raising the note as a medical concern happens right away (not on submit),
-  // so staff hear about it during the shift.
-  const [raisingConcern, setRaisingConcern] = useState(false);
-  const [concernRaised, setConcernRaised] = useState(false);
+  const queryClient = useQueryClient();
   const base = `medicalNotes.${index}` as const;
+  const urgent = useWatch({ control: form.control, name: `${base}.urgent` as const }) === true;
+  const concernId = useWatch({
+    control: form.control,
+    name: `${base}.concernNotificationId` as const,
+  });
+  // An urgent note raises an urgent medical or behavior concern as soon as its
+  // editor closes (not on submit), so staff hear about it during the shift. Its
+  // id is kept on the note so reopening and closing the note doesn't raise
+  // another. If the cat was already reported (from Home, or another report),
+  // the server returns that open concern instead and the note links to it.
+  const [alreadyReported, setAlreadyReported] = useState<string | null>(null);
+  const raiseConcern = useMutation({
+    mutationFn: async (body: { catId: number; message: string }) => {
+      const { data } = await api.post<RaisedConcern>("/api/notifications/medical-concerns", body);
+      return data;
+    },
+    onSuccess: ({ notification, alreadyReported: already }) => {
+      setAlreadyReported(already ? alreadyReportedLabel(notification) : null);
+      form.setValue(`${base}.concernNotificationId` as const, notification.id, {
+        shouldDirty: true,
+      });
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      onCloseEditor(false);
+    },
+  });
   const rawCatId = useWatch({ control: form.control, name: `${base}.catId` as const });
   const note = useWatch({ control: form.control, name: `${base}.note` as const }) ?? "";
   // Native <select> values are strings until parsed.
@@ -100,10 +127,13 @@ function MedicalNoteCard({
       form.setError(`${base}.note` as const, { message: "Write the note" });
       ok = false;
     }
-    if (ok) {
-      form.clearErrors(base);
-      onCloseEditor(false);
+    if (!ok) return;
+    form.clearErrors(base);
+    if (urgent && !concernId && catId) {
+      raiseConcern.mutate({ catId, message: note.trim() });
+      return;
     }
+    onCloseEditor(false);
   }
 
   return (
@@ -119,10 +149,19 @@ function MedicalNoteCard({
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="font-semibold">{title}</span>
           {cat && <CollarDot color={cat.collarColor} />}
+          {urgent && <Badge variant="destructive">Urgent</Badge>}
         </div>
         {note.trim() && <p className="line-clamp-2 text-sm text-muted-foreground">{note.trim()}</p>}
-        {concernRaised && (
-          <p className="text-xs font-medium text-navy">Reported as a medical concern</p>
+        {concernId ? (
+          <p className="text-xs font-medium text-navy">
+            {alreadyReported ? `${alreadyReported} — staff alerted` : "Staff alerted"}
+          </p>
+        ) : (
+          urgent && (
+            <p className="text-xs font-medium text-destructive">
+              Alert not sent yet — open the note and click Done
+            </p>
+          )
         )}
         <ErrorMessage message={error} />
       </button>
@@ -144,10 +183,6 @@ function MedicalNoteCard({
             <Pencil className="h-4 w-4" />
             Edit
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => setRaisingConcern(true)}>
-            <Stethoscope className="h-4 w-4" />
-            Report as medical concern
-          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onClick={() => setConfirmingRemove(true)}>
             <Trash2 className="h-4 w-4" />
@@ -158,7 +193,13 @@ function MedicalNoteCard({
 
       <Dialog
         open={editing}
-        onOpenChange={(open) => (open ? onOpenEditor() : onCloseEditor(isNew))}
+        onOpenChange={(open) => {
+          if (open) onOpenEditor();
+          else {
+            raiseConcern.reset();
+            onCloseEditor(isNew);
+          }
+        }}
       >
         <DialogContent className="max-w-lg">
           <DialogHeader>
@@ -197,22 +238,38 @@ function MedicalNoteCard({
               />
               <ErrorMessage message={errors?.note?.message} />
             </div>
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <Controller
+                  control={form.control}
+                  name={`${base}.urgent` as const}
+                  render={({ field }) => (
+                    <Checkbox
+                      id={`${base}.urgent`}
+                      checked={field.value === true}
+                      onCheckedChange={(c) => field.onChange(c === true)}
+                    />
+                  )}
+                />
+                <Label htmlFor={`${base}.urgent`}>Urgent — alert staff now</Label>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {concernId
+                  ? "Staff were alerted. An Admin closes the urgent medical or behavior concern on Notifications."
+                  : "Alerts staff once when you click Done. If this cat was already reported, it links to that report instead."}
+              </p>
+            </div>
+            {raiseConcern.isError && (
+              <ErrorAlert message="Couldn't send the alert. Please try again." />
+            )}
           </div>
           <div className="mt-4 flex shrink-0 justify-end">
-            <Button type="button" onClick={handleDone}>
-              Done
+            <Button type="button" onClick={handleDone} disabled={raiseConcern.isPending}>
+              {raiseConcern.isPending ? "Sending…" : "Done"}
             </Button>
           </div>
         </DialogContent>
       </Dialog>
-
-      <MedicalConcernDialog
-        open={raisingConcern}
-        onOpenChange={setRaisingConcern}
-        initialCatId={catId ?? null}
-        initialMessage={note.trim()}
-        onRaised={() => setConcernRaised(true)}
-      />
 
       <AlertDialog open={confirmingRemove} onOpenChange={setConfirmingRemove}>
         <AlertDialogContent>
@@ -288,7 +345,7 @@ export default function MedicalNotesList({
           disabled={allNoted}
           onClick={() => {
             openNewRef.current = true;
-            fieldArray.append({ catId: "" as unknown as number, note: "" });
+            fieldArray.append({ catId: "" as unknown as number, note: "", urgent: false });
           }}
         >
           Add Medical Note

@@ -1,14 +1,13 @@
 import { Router, type Response } from "express";
 import { createLitterSchema, addLitterCatSchema } from "shared/schemas/litters.ts";
 import { requireAuth, type AuthedRequest } from "../middleware/requireAuth.ts";
-import { requireAdmin } from "../middleware/requireAdmin.ts";
 import { validate } from "../lib/validate.ts";
 import { prisma } from "../lib/prisma.ts";
 import { logActivity } from "../lib/activityLog.ts";
 
 const router = Router();
 
-router.post("/", requireAuth, requireAdmin, async (req, res: Response) => {
+router.post("/", requireAuth, async (req, res: Response) => {
   const actorId = (req as AuthedRequest).session.user.id;
   const data = validate(createLitterSchema, req.body, res);
   if (!data) return;
@@ -44,7 +43,7 @@ router.post("/", requireAuth, requireAdmin, async (req, res: Response) => {
   res.status(201).json({ litter });
 });
 
-router.post("/:id/cats", requireAuth, requireAdmin, async (req, res: Response) => {
+router.post("/:id/cats", requireAuth, async (req, res: Response) => {
   const id = Number(req.params.id);
   const actorId = (req as AuthedRequest).session.user.id;
 
@@ -81,7 +80,7 @@ router.post("/:id/cats", requireAuth, requireAdmin, async (req, res: Response) =
   res.json({ message: "Cat added to litter" });
 });
 
-router.delete("/:id/cats/:catId", requireAuth, requireAdmin, async (req, res: Response) => {
+router.delete("/:id/cats/:catId", requireAuth, async (req, res: Response) => {
   const litterId = Number(req.params.id);
   const catId = Number(req.params.catId);
   const actorId = (req as AuthedRequest).session.user.id;

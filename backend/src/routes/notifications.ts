@@ -213,18 +213,35 @@ router.post("/medical-concerns", requireAuth, async (req, res: Response) => {
     return;
   }
 
-  const notification = await prisma.notification.create({
-    data: {
-      type: NotificationType.MedicalConcern,
-      catId: cat.id,
-      message: data.message,
-      createdById: (req as AuthedRequest).session.user.id,
-    },
-    include: notificationInclude,
-    omit: outboxOmit,
+  // One open concern per cat: whether it's raised from Home/Notifications or
+  // from an Urgent medical note in a shift report, a cat that's already been
+  // reported (and not yet handled) isn't reported again, so staff get one
+  // alert per problem. The lock stops two people reporting at the same moment
+  // from both getting past the check.
+  const result = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`medical-concern:${cat.id}`}))`;
+    const open = await tx.notification.findFirst({
+      where: { type: NotificationType.MedicalConcern, catId: cat.id, resolved: false },
+      orderBy: { createdAt: "asc" },
+      include: notificationInclude,
+      omit: outboxOmit,
+    });
+    if (open) return { notification: open, alreadyReported: true };
+
+    const created = await tx.notification.create({
+      data: {
+        type: NotificationType.MedicalConcern,
+        catId: cat.id,
+        message: data.message,
+        createdById: (req as AuthedRequest).session.user.id,
+      },
+      include: notificationInclude,
+      omit: outboxOmit,
+    });
+    return { notification: created, alreadyReported: false };
   });
 
-  res.status(201).json({ notification });
+  res.status(result.alreadyReported ? 200 : 201).json(result);
 });
 
 router.put("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
@@ -343,7 +360,7 @@ router.patch("/:id/dismiss", requireAuth, async (req, res: Response) => {
     existing.type === NotificationType.MedicalConcern &&
     (req as AuthedRequest).session.user.role !== Role.Admin
   ) {
-    res.status(403).json({ error: "Only an Admin can close a medical concern" });
+    res.status(403).json({ error: "Only an Admin can close a medical or behavior concern" });
     return;
   }
 
@@ -452,7 +469,9 @@ router.patch("/:id/comment", requireAuth, async (req, res: Response) => {
     (existing.resolved || existing.dismissed) &&
     (req as AuthedRequest).session.user.role !== Role.Admin
   ) {
-    res.status(403).json({ error: "Only an Admin can change a handled medical concern" });
+    res
+      .status(403)
+      .json({ error: "Only an Admin can change a handled medical or behavior concern" });
     return;
   }
 

@@ -91,6 +91,51 @@ describe("medical concerns", () => {
     ]);
   });
 
+  test("a cat with an open concern isn't reported twice; the open one comes back", async () => {
+    const cat = db.insert("cat", { name: "Oreo", active: true });
+    const first = await server.call("POST", "/medical-concerns", volunteer, {
+      catId: cat.id,
+      message: "Limping",
+    });
+    expect(first.status).toBe(201);
+    expect(first.body.alreadyReported).toBe(false);
+
+    const again = await server.call("POST", "/medical-concerns", admin, {
+      catId: cat.id,
+      message: "Still limping",
+    });
+
+    expect(again.status).toBe(200);
+    expect(again.body.alreadyReported).toBe(true);
+    expect(again.body.notification.id).toBe(first.body.notification.id);
+    expect(db.rows("notification")).toHaveLength(1);
+  });
+
+  test("once the concern is handled, or for another cat, a new one is raised", async () => {
+    const oreo = db.insert("cat", { name: "Oreo", active: true });
+    const pepsi = db.insert("cat", { name: "Pepsi", active: true });
+    db.insert("notification", {
+      type: NotificationType.MedicalConcern,
+      catId: oreo.id,
+      message: "Old",
+      resolved: true,
+    });
+    db.insert("notification", {
+      type: NotificationType.MedicalConcern,
+      catId: pepsi.id,
+      message: "Sneezing",
+      resolved: false,
+    });
+
+    const res = await server.call("POST", "/medical-concerns", volunteer, {
+      catId: oreo.id,
+      message: "New problem",
+    });
+
+    expect(res.status).toBe(201);
+    expect(db.rows("notification")).toHaveLength(3);
+  });
+
   test("needs a description and a cat still in care", async () => {
     const gone = db.insert("cat", { name: "Pepsi", active: false });
 

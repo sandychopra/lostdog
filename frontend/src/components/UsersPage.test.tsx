@@ -4,14 +4,22 @@ import userEvent from "@testing-library/user-event";
 import { renderWithQuery } from "../test/render";
 
 const base = {
+  categories: [] as string[],
   createdAt: new Date().toISOString(),
-  deletedAt: null,
+  deactivatedAt: null,
   lastLoginAt: null,
   lastActiveAt: null,
   invitePending: false,
 };
 const users = [
-  { ...base, id: "1", name: "Vera Volunteer", email: "vera@example.com", role: "Volunteer" },
+  {
+    ...base,
+    id: "1",
+    name: "Vera Volunteer",
+    email: "vera@example.com",
+    role: "Volunteer",
+    categories: ["Student", "Trainer"],
+  },
   { ...base, id: "2", name: "Ann Admin", email: "ann@example.com", role: "Admin" },
   {
     ...base,
@@ -22,23 +30,22 @@ const users = [
     invitePending: true,
   },
 ];
-const deleted = {
+const inactive = {
   ...base,
   id: "3",
   name: "Gina Gone",
   email: "gina@example.com",
   role: "Volunteer",
-  deletedAt: new Date().toISOString(),
+  deactivatedAt: new Date().toISOString(),
 };
 
 const get = mock(async (_url: string, config?: { params?: Record<string, string> }) => ({
-  data: { users: config?.params?.includeDeleted ? [...users, deleted] : users },
+  data: { users: config?.params?.includeInactive ? [...users, inactive] : users },
 }));
-const del = mock(async () => ({ data: { message: "User deleted" } }));
-const post = mock(async () => ({ data: { user: { ...deleted, deletedAt: null } } }));
+const post = mock(async () => ({ data: { user: { ...inactive, deactivatedAt: null } } }));
 
 mock.module("../lib/api", () => ({
-  api: { get, delete: del, post },
+  api: { get, post },
 }));
 
 mock.module("../lib/auth-client", () => ({
@@ -60,28 +67,44 @@ describe("UsersPage", () => {
     expect(screen.getByRole("heading", { name: "Create User" })).toBeInTheDocument();
   });
 
-  test("confirms and sends a delete request for the selected user", async () => {
+  test("confirms and deactivates the selected user", async () => {
+    post.mockClear();
     const user = userEvent.setup();
     renderWithQuery(<UsersPage />);
 
     await user.click(
-      within(await screen.findByRole("table")).getByLabelText("Delete Vera Volunteer"),
+      within(await screen.findByRole("table")).getByLabelText("Deactivate Vera Volunteer"),
     );
-    expect(screen.getByText(/Are you sure you want to delete Vera Volunteer/)).toBeInTheDocument();
+    expect(screen.getByText(/Vera Volunteer won.t be able to sign in/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Confirm" }));
+    await user.click(screen.getByRole("button", { name: "Deactivate" }));
 
-    await waitFor(() => expect(del).toHaveBeenCalledWith("/api/users/1"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/users/1/deactivate"));
   });
 
-  test("the Role chips and search narrow the list", async () => {
+  test("the Category filter shows users with that category", async () => {
+    const user = userEvent.setup();
+    renderWithQuery(<UsersPage />);
+
+    const table = within(await screen.findByRole("table"));
+    expect(table.getByText("Trainer")).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Category"), "Trainer");
+    await waitFor(() => expect(table.queryByText("Ann Admin")).not.toBeInTheDocument());
+    expect(table.getByText("Vera Volunteer")).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Category"), "Military");
+    expect(await screen.findByText("No users match")).toBeInTheDocument();
+  });
+
+  test("the Role filter and search narrow the list", async () => {
     const user = userEvent.setup();
     renderWithQuery(<UsersPage />);
 
     const table = within(await screen.findByRole("table"));
     await table.findByText("Ann Admin");
 
-    await user.click(screen.getByRole("radio", { name: "Volunteer" }));
+    await user.selectOptions(screen.getByLabelText("Role"), "Volunteer");
     await waitFor(() => expect(table.queryByText("Ann Admin")).not.toBeInTheDocument());
     expect(table.getByText("Vera Volunteer")).toBeInTheDocument();
 
@@ -91,18 +114,20 @@ describe("UsersPage", () => {
     expect(table.getByText("Ann Admin")).toBeInTheDocument();
   });
 
-  test("restores a deleted user from the Deleted filter", async () => {
+  test("reactivates a user from the Inactive filter", async () => {
     const user = userEvent.setup();
     renderWithQuery(<UsersPage />);
 
     await screen.findByRole("table");
-    await user.click(screen.getByRole("radio", { name: "Deleted" }));
-    await user.click(await within(screen.getByRole("table")).findByLabelText("Restore Gina Gone"));
-    expect(screen.getByText(/Restore Gina Gone\?/)).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Status"), "Inactive");
+    await user.click(
+      await within(screen.getByRole("table")).findByLabelText("Reactivate Gina Gone"),
+    );
+    expect(screen.getByText(/Reactivate Gina Gone\?/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Restore" }));
+    await user.click(screen.getByRole("button", { name: "Reactivate" }));
 
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/users/3/restore"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/users/3/reactivate"));
   });
 
   test("resends an invite to a user who hasn't set a password yet", async () => {

@@ -41,7 +41,7 @@ const input = parsed.data;
 
 try {
   const existingAdmin = await prisma.user.findFirst({
-    where: { role: Role.Admin, deletedAt: null },
+    where: { role: Role.Admin, deactivatedAt: null },
     select: { email: true },
   });
   if (existingAdmin) {

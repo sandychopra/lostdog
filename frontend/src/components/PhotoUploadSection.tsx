@@ -3,6 +3,7 @@ import { X, Pencil, Image as ImageIcon, Camera } from "lucide-react";
 import AuthenticatedImage from "./AuthenticatedImage";
 import CatMultiSelect, { type CatOption } from "./CatMultiSelect";
 import PhotoTagEditor from "./PhotoTagEditor";
+import PhotoViewer, { type PhotoViewerItem } from "./PhotoViewer";
 import DeletePhotoButton from "./DeletePhotoButton";
 import { buttonVariants } from "./ui/button";
 import { Role } from "shared/constants/role.ts";
@@ -49,12 +50,14 @@ function QueuedThumb({
   onTagsChange,
   catOptions,
   showTagPicker,
+  onOpen,
 }: {
   photo: QueuedPhoto;
   onRemove: () => void;
   onTagsChange: (catIds: number[]) => void;
   catOptions: CatOption[];
   showTagPicker?: boolean;
+  onOpen: () => void;
 }) {
   const [editingTags, setEditingTags] = useState(false);
   const [previewFailed, setPreviewFailed] = useState(false);
@@ -80,12 +83,19 @@ function QueuedThumb({
           <span className="w-full truncate text-xs text-muted-foreground">{photo.file.name}</span>
         </div>
       ) : (
-        <img
-          src={previewUrl}
-          alt="Queued upload"
-          className="h-24 w-full rounded object-cover"
-          onError={() => setPreviewFailed(true)}
-        />
+        <button
+          type="button"
+          className="block w-full cursor-zoom-in rounded"
+          aria-label="View photo"
+          onClick={onOpen}
+        >
+          <img
+            src={previewUrl}
+            alt="Queued upload"
+            className="h-24 w-full rounded object-cover"
+            onError={() => setPreviewFailed(true)}
+          />
+        </button>
       )}
       {showTagPicker && (
         <div className="mt-1">
@@ -111,12 +121,14 @@ function UploadedThumb({
   showTagPicker,
   onDeleted,
   onTagsSaved,
+  onOpen,
 }: {
   photo: UploadedPhotoSummary;
   catOptions: CatOption[];
   showTagPicker?: boolean;
   onDeleted?: () => void;
   onTagsSaved?: (photo: UploadedPhotoSummary) => void;
+  onOpen: () => void;
 }) {
   const [editingTags, setEditingTags] = useState(false);
   const { data: session } = authClient.useSession();
@@ -131,11 +143,18 @@ function UploadedThumb({
           className="absolute -top-2 -right-2 flex h-7 w-7 items-center justify-center rounded-full bg-destructive text-white [&_svg]:h-4 [&_svg]:w-4"
         />
       )}
-      <AuthenticatedImage
-        photoId={photo.id}
-        alt="Shift report photo"
-        className="h-24 w-full rounded object-cover"
-      />
+      <button
+        type="button"
+        className="block w-full cursor-zoom-in rounded"
+        aria-label="View photo"
+        onClick={onOpen}
+      >
+        <AuthenticatedImage
+          photoId={photo.id}
+          alt="Shift report photo"
+          className="h-24 w-full rounded object-cover"
+        />
+      </button>
       <div className="mt-1 flex items-center justify-between gap-1">
         <span className="truncate text-xs text-muted-foreground">
           {photo.tags.length > 0 ? photo.tags.map((t) => t.cat.name).join(", ") : "Unassigned"}
@@ -155,6 +174,7 @@ function UploadedThumb({
         <PhotoTagEditor
           photoId={photo.id}
           initialCatIds={photo.tags.map((t) => t.catId)}
+          initialTags={photo.tags}
           catOptions={catOptions}
           onSaved={onTagsSaved}
           onDone={() => setEditingTags(false)}
@@ -173,6 +193,27 @@ export default function PhotoUploadSection({
   catOptions,
   showTagPicker = true,
 }: PhotoUploadSectionProps) {
+  const [viewing, setViewing] = useState<number | null>(null);
+  // Uploaded photos first, then queued ones, matching the thumbnail order.
+  const untaggedLabel = showTagPicker ? "Unassigned" : "Photo";
+  const catNames = new Map(catOptions.map((cat) => [cat.id, cat.name]));
+  const viewerItems: PhotoViewerItem[] = [
+    ...uploaded.map((photo) => ({
+      key: `u${photo.id}`,
+      photoId: photo.id,
+      caption: photo.tags.length > 0 ? photo.tags.map((t) => t.cat.name).join(", ") : untaggedLabel,
+    })),
+    ...queued.map((photo) => {
+      const names = photo.catIds.flatMap((id) => catNames.get(id) ?? []);
+      return {
+        key: `q${photo.clientUploadId}`,
+        file: photo.file,
+        caption: names.length > 0 ? names.join(", ") : untaggedLabel,
+        detail: "Not uploaded yet",
+      };
+    }),
+  ];
+
   function handleFiles(files: FileList | null) {
     if (!files || files.length === 0) return;
     onQueuedChange([
@@ -188,10 +229,11 @@ export default function PhotoUploadSection({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
-        {uploaded.map((photo) => (
+        {uploaded.map((photo, index) => (
           <UploadedThumb
             key={photo.id}
             photo={photo}
+            onOpen={() => setViewing(index)}
             catOptions={catOptions}
             showTagPicker={showTagPicker}
             onDeleted={() => onUploadedDeleted?.(photo.id)}
@@ -204,6 +246,7 @@ export default function PhotoUploadSection({
             photo={photo}
             catOptions={catOptions}
             showTagPicker={showTagPicker}
+            onOpen={() => setViewing(uploaded.length + index)}
             onRemove={() => onQueuedChange(queued.filter((_, i) => i !== index))}
             onTagsChange={(catIds) =>
               onQueuedChange(queued.map((p, i) => (i === index ? { ...p, catIds } : p)))
@@ -211,6 +254,12 @@ export default function PhotoUploadSection({
           />
         ))}
       </div>
+      <PhotoViewer
+        items={viewerItems}
+        index={viewing}
+        onIndexChange={setViewing}
+        onClose={() => setViewing(null)}
+      />
       <div className="flex flex-wrap gap-2">
         <label className={cn(buttonVariants({ variant: "outline" }), "flex-1 sm:flex-none")}>
           <input

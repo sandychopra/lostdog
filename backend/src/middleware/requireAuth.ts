@@ -15,7 +15,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     return;
   }
 
-  if (session.user.deletedAt) {
+  if (session.user.deactivatedAt) {
     res.status(401).json({ error: "Not authenticated" });
     return;
   }

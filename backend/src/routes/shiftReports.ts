@@ -7,6 +7,7 @@ import {
   type GroupEntryCatDetailInput,
 } from "shared/schemas/shiftReports.ts";
 import { CatEntryType } from "shared/constants/catEntryType.ts";
+import { NotificationType } from "shared/constants/notificationType.ts";
 import { Role } from "shared/constants/role.ts";
 import { ShiftReportStatus } from "shared/constants/shiftReportStatus.ts";
 import { ShiftType } from "shared/constants/shiftType.ts";
@@ -153,6 +154,34 @@ function collectReferencedCatIds(data: CreateShiftReportInput): number[] {
   }
   for (const medicalNote of data.medicalNotes) ids.add(medicalNote.catId);
   return [...ids];
+}
+
+/**
+ * The medical note rows to save. A note keeps its link to the urgent medical
+ * concern raised for it only if that really is a medical concern about the
+ * same cat, so a client can't attach an unrelated notification.
+ */
+export async function medicalNoteRows(
+  db: Pick<typeof prisma, "notification">,
+  notes: CreateShiftReportInput["medicalNotes"],
+) {
+  const ids = notes.flatMap((m) => (m.concernNotificationId ? [m.concernNotificationId] : []));
+  const concerns = ids.length
+    ? await db.notification.findMany({
+        where: { id: { in: ids }, type: NotificationType.MedicalConcern },
+        select: { id: true, catId: true },
+      })
+    : [];
+  const catOfConcern = new Map(concerns.map((c) => [c.id, c.catId]));
+  return notes.map((m) => ({
+    catId: m.catId,
+    note: m.note,
+    urgent: m.urgent,
+    concernNotificationId:
+      m.concernNotificationId && catOfConcern.get(m.concernNotificationId) === m.catId
+        ? m.concernNotificationId
+        : null,
+  }));
 }
 
 function collectReferencedGroupIds(data: CreateShiftReportInput): number[] {
@@ -360,7 +389,7 @@ router.post("/", requireAuth, async (req, res: Response) => {
           })),
         },
         medicalNotes: {
-          create: data.medicalNotes.map((m) => ({ catId: m.catId, note: m.note })),
+          create: await medicalNoteRows(prisma, data.medicalNotes),
         },
         kennelsStatus: {
           create: data.kennelsStatus.map((k) => ({
@@ -539,7 +568,10 @@ router.put("/:id", requireAuth, async (req, res: Response) => {
       await tx.medicalNote.deleteMany({ where: { shiftReportId: id } });
       if (data.medicalNotes.length > 0) {
         await tx.medicalNote.createMany({
-          data: data.medicalNotes.map((m) => ({ shiftReportId: id, catId: m.catId, note: m.note })),
+          data: (await medicalNoteRows(tx, data.medicalNotes)).map((m) => ({
+            ...m,
+            shiftReportId: id,
+          })),
         });
       }
 

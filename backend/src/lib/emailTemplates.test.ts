@@ -68,7 +68,7 @@ describe("renderNotificationEmail", () => {
         createdBy: { name: "Vera" },
       }),
     );
-    expect(subject).toBe("Medical concern: Pepsi");
+    expect(subject).toBe("Urgent medical or behavior concern: Pepsi");
     expect(text).toContain("Limping on front left paw\nKennel: 3\nReported by: Vera");
   });
 
@@ -190,7 +190,10 @@ describe("renderShiftReportEmail", () => {
           foodNotes: null,
         },
       ],
-      medicalNotes: [{ note: "Sneezing", cat: { id: 1, name: "Pepsi" } }],
+      medicalNotes: [
+        { note: "Sneezing", urgent: false, cat: { id: 1, name: "Pepsi" } },
+        { note: "Not eating", urgent: true, cat: { id: 2, name: "Sprite" } },
+      ],
       meetAndGreets: [{ note: "Went well", cats: [{ cat: { id: 1, name: "Pepsi" } }] }],
       playGroups: [{ note: null, cats: [{ cat: { id: 1, name: "Pepsi" } }] }],
     } as unknown as ShiftReportForEmail;
@@ -202,7 +205,7 @@ describe("renderShiftReportEmail", () => {
     expect(text).not.toContain("Occupied");
     expect(text).toMatch(/Litter box:\n- Pepsi: Fecal 3 · Pee: Yes$/m);
     expect(text).toMatch(/Food:\n- Pepsi: Dry All · Wet Some$/m);
-    expect(text).toMatch(/Medical notes:\n- Pepsi: Sneezing$/m);
+    expect(text).toMatch(/Medical notes:\n- Pepsi: Sneezing\n- Sprite \(URGENT\): Not eating$/m);
     expect(text).toContain("Pepsi: Went well");
     // A blank play group note leaves no dangling colon.
     expect(text).toMatch(/Play groups:\n- Pepsi$/m);

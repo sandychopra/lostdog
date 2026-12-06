@@ -203,7 +203,7 @@ export function renderNotificationEmail(notification: NotificationForEmail): Ema
       }
       break;
     case NotificationType.MedicalConcern:
-      subject = `Medical concern: ${catName}`;
+      subject = `Urgent medical or behavior concern: ${catName}`;
       if (notification.message) lines.push(notification.message);
       if (kennelNumber !== undefined) lines.push(`Kennel: ${kennelNumber}`);
       if (notification.createdBy) lines.push(`Reported by: ${notification.createdBy.name}`);
@@ -318,7 +318,10 @@ export function renderShiftReportEmail(report: ShiftReportForEmail): EmailMessag
   );
   add(
     "Medical notes",
-    report.medicalNotes.map((m) => ({ label: m.cat.name, text: m.note })),
+    report.medicalNotes.map((m) => ({
+      label: m.urgent ? `${m.cat.name} (URGENT)` : m.cat.name,
+      text: m.note,
+    })),
   );
   add(
     "Meet & greets",

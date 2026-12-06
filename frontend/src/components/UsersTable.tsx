@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Mail, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { Mail, Pencil, RotateCcw, UserX } from "lucide-react";
 import { Role } from "shared/constants/role.ts";
+import type { UserCategory } from "shared/constants/userCategory.ts";
 import { api } from "../lib/api";
 import { authClient } from "../lib/auth-client";
 import { useClientPagination } from "../lib/usePagination";
@@ -21,15 +22,17 @@ export interface User {
   email: string;
   role: Role;
   createdAt: string;
-  deletedAt: string | null;
+  deactivatedAt: string | null;
+  categories: UserCategory[];
   lastLoginAt: string | null;
   lastActiveAt: string | null;
   /** Hasn't used their invite link to set a password yet. */
   invitePending: boolean;
 }
 
-export type UserStatusFilter = "active" | "deleted" | "all";
+export type UserStatusFilter = "active" | "inactive" | "all";
 export type UserRoleFilter = "all" | Role;
+export type UserCategoryFilter = "all" | UserCategory;
 
 export type UserSortColumn = "name" | "email" | "role" | "created" | "lastLogin" | "lastActive";
 
@@ -51,8 +54,8 @@ export const USER_SORT_COLUMNS: [UserSortColumn, string][] = [
 
 interface UserActionHandlers {
   onEdit: (user: User) => void;
-  onDelete: (user: User) => void;
-  onRestore?: (user: User) => void;
+  onDeactivate: (user: User) => void;
+  onReactivate?: (user: User) => void;
   /** Email a fresh invite (no password yet) or a password reset link. */
   onSendPasswordLink?: (user: User) => void;
 }
@@ -60,6 +63,7 @@ interface UserActionHandlers {
 interface UsersTableProps extends UserActionHandlers {
   status?: UserStatusFilter;
   role?: UserRoleFilter;
+  category?: UserCategoryFilter;
   search?: string;
   sort?: UserSort;
   /** Shown as a button when filters hide every user. */
@@ -100,7 +104,7 @@ function compareUsers(a: User, b: User, sort: UserSort): number {
 
 function matchesStatus(user: User, status: UserStatusFilter): boolean {
   if (status === "all") return true;
-  return status === "deleted" ? user.deletedAt !== null : user.deletedAt === null;
+  return status === "inactive" ? user.deactivatedAt !== null : user.deactivatedAt === null;
 }
 
 function formatDateTime(value: string | null): string {
@@ -111,24 +115,25 @@ function formatDateTime(value: string | null): string {
 export default function UsersTable({
   status = "active",
   role = "all",
+  category = "all",
   search = "",
   sort = DEFAULT_USER_SORT,
   onClearFilters,
   ...handlers
 }: UsersTableProps) {
   const { data: session } = authClient.useSession();
-  // Deleted users only come back when asked for.
-  const includeDeleted = status !== "active";
+  // Deactivated users only come back when asked for.
+  const includeInactive = status !== "active";
 
   const {
     data: users,
     isLoading,
     error,
   } = useQuery({
-    queryKey: ["users", { includeDeleted }],
+    queryKey: ["users", { includeInactive }],
     queryFn: async () => {
       const { data } = await api.get<{ users: User[] }>("/api/users", {
-        params: includeDeleted ? { includeDeleted: "true" } : {},
+        params: includeInactive ? { includeInactive: "true" } : {},
       });
       return data.users;
     },
@@ -141,20 +146,22 @@ export default function UsersTable({
         (user) =>
           matchesStatus(user, status) &&
           (role === "all" || user.role === role) &&
+          (category === "all" || (user.categories ?? []).includes(category)) &&
           (!query ||
             user.name.toLocaleLowerCase().includes(query) ||
             user.email.toLocaleLowerCase().includes(query)),
       )
       .sort((a, b) => compareUsers(a, b, sort));
-  }, [users, status, role, search, sort]);
+  }, [users, status, role, category, search, sort]);
 
   // Any filter or sort change goes back to page 1.
   const paging = useClientPagination(
     shown,
     "users.pageSize",
-    JSON.stringify([status, role, search, sort]),
+    JSON.stringify([status, role, category, search, sort]),
   );
-  const filtersActive = status !== "active" || role !== "all" || search.trim() !== "";
+  const filtersActive =
+    status !== "active" || role !== "all" || category !== "all" || search.trim() !== "";
 
   if (error) {
     return <ErrorAlert message="Failed to fetch users" />;
@@ -169,7 +176,7 @@ export default function UsersTable({
         {filtersActive && (
           <>
             <p className="text-sm text-muted-foreground">
-              Try a different name, email, role or status.
+              Try a different name, email, role, category or status.
             </p>
             {onClearFilters && (
               <Button variant="outline" size="sm" className="mt-2" onClick={onClearFilters}>
@@ -192,7 +199,7 @@ export default function UsersTable({
             key={user.id}
             className={cn(
               "flex-row items-start justify-between gap-3 px-4",
-              user.deletedAt && "opacity-60",
+              user.deactivatedAt && "opacity-60",
             )}
           >
             <div className="min-w-0 space-y-1">
@@ -201,6 +208,7 @@ export default function UsersTable({
               <div className="flex flex-wrap gap-1">
                 <RoleBadge role={user.role} />
                 <StatusBadges user={user} />
+                <CategoryBadges categories={user.categories} />
               </div>
               <p className="text-sm text-muted-foreground">
                 Last sign-in: {formatDateTime(user.lastLoginAt)}
@@ -220,6 +228,7 @@ export default function UsersTable({
               <TableHead>Name</TableHead>
               <TableHead>Email</TableHead>
               <TableHead>Role</TableHead>
+              <TableHead>Categories</TableHead>
               <TableHead>Created</TableHead>
               <TableHead>Last sign-in</TableHead>
               <TableHead>Last active</TableHead>
@@ -240,6 +249,9 @@ export default function UsersTable({
                       <Skeleton className="h-5 w-14 rounded-full" />
                     </TableCell>
                     <TableCell>
+                      <Skeleton className="h-5 w-16 rounded-full" />
+                    </TableCell>
+                    <TableCell>
                       <Skeleton className="h-4 w-20" />
                     </TableCell>
                     <TableCell>
@@ -254,7 +266,7 @@ export default function UsersTable({
                   </TableRow>
                 ))
               : paging.pageItems.map((user) => (
-                  <TableRow key={user.id} className={cn(user.deletedAt && "opacity-60")}>
+                  <TableRow key={user.id} className={cn(user.deactivatedAt && "opacity-60")}>
                     <TableCell>{user.name}</TableCell>
                     <TableCell>{user.email}</TableCell>
                     <TableCell>
@@ -262,6 +274,15 @@ export default function UsersTable({
                         <RoleBadge role={user.role} />
                         <StatusBadges user={user} />
                       </div>
+                    </TableCell>
+                    <TableCell>
+                      {user.categories?.length ? (
+                        <div className="flex flex-wrap gap-1">
+                          <CategoryBadges categories={user.categories} />
+                        </div>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
                     </TableCell>
                     <TableCell>{new Date(user.createdAt).toLocaleDateString()}</TableCell>
                     <TableCell className="whitespace-nowrap">
@@ -293,7 +314,7 @@ export default function UsersTable({
 }
 
 function StatusBadges({ user }: { user: User }) {
-  if (user.deletedAt) return <Badge variant="outline">Deleted</Badge>;
+  if (user.deactivatedAt) return <Badge variant="outline">Inactive</Badge>;
   if (user.invitePending) return <Badge variant="outline">Invite pending</Badge>;
   return null;
 }
@@ -301,6 +322,14 @@ function StatusBadges({ user }: { user: User }) {
 /** "Resend invite" until they've set a password, then "Send password reset link". */
 export function passwordLinkLabel(user: User): string {
   return user.invitePending ? "Resend invite" : "Send password reset link";
+}
+
+function CategoryBadges({ categories = [] }: { categories?: UserCategory[] }) {
+  return categories.map((category) => (
+    <Badge key={category} variant="outline">
+      {category}
+    </Badge>
+  ));
 }
 
 function RoleBadge({ role }: { role: Role }) {
@@ -311,21 +340,22 @@ function UserActions({
   user,
   isSelf,
   onEdit,
-  onDelete,
-  onRestore,
+  onDeactivate,
+  onReactivate,
   onSendPasswordLink,
   className,
 }: UserActionHandlers & { user: User; isSelf: boolean; className?: string }) {
-  // A deleted user can only be restored; editing them waits until then.
-  if (user.deletedAt) {
+  // A deactivated user can only be reactivated; editing them waits until then.
+  if (user.deactivatedAt) {
     return (
       <div className={className}>
-        {onRestore && (
+        {onReactivate && (
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => onRestore(user)}
-            aria-label={`Restore ${user.name}`}
+            onClick={() => onReactivate(user)}
+            aria-label={`Reactivate ${user.name}`}
+            title="Reactivate"
           >
             <RotateCcw className="h-4 w-4" />
           </Button>
@@ -360,10 +390,11 @@ function UserActions({
         <Button
           variant="ghost"
           size="icon"
-          onClick={() => onDelete(user)}
-          aria-label={`Delete ${user.name}`}
+          onClick={() => onDeactivate(user)}
+          aria-label={`Deactivate ${user.name}`}
+          title="Deactivate"
         >
-          <Trash2 className="h-4 w-4" />
+          <UserX className="h-4 w-4" />
         </Button>
       )}
     </div>

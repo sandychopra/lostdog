@@ -17,7 +17,7 @@ const server = await serveRouter("/api/protected", router);
 afterAll(() => server.close());
 
 function signIn(user: Record<string, unknown>) {
-  currentSession = { user: { id: "u1", deletedAt: null, ...user }, session: { id: "s1" } };
+  currentSession = { user: { id: "u1", deactivatedAt: null, ...user }, session: { id: "s1" } };
 }
 
 describe("requireAuth", () => {
@@ -42,7 +42,7 @@ describe("requireAuth", () => {
     currentSession = null;
     expect((await server.call("GET", "/", null)).status).toBe(401);
 
-    signIn({ deletedAt: new Date().toISOString(), mustChangePassword: false });
+    signIn({ deactivatedAt: new Date().toISOString(), mustChangePassword: false });
     expect((await server.call("GET", "/", null)).status).toBe(401);
   });
 });

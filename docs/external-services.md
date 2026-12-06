@@ -473,8 +473,8 @@ Handles email/password sign-in, sessions, and the user's role. Unlike everything
 - `backend/src/lib/auth.ts` — server config:
   - Prisma adapter
   - Email/password with **sign-up disabled**: only an Admin creates accounts, from the Users page
-  - The extra `role` (`Volunteer` | `Admin`) and `deletedAt` user fields
-  - A hook that blocks sign-in for soft-deleted users
+  - The extra `role` (`Volunteer` | `Admin`) and `deactivatedAt` user fields
+  - A hook that blocks sign-in for deactivated users
   - `trustedOrigins` (`FRONTEND_URL`, plus `TUNNEL_URL` for ngrok)
 - `backend/src/index.ts` — mounts it at `/api/auth/*`. It must stay **before** `express.json()`, because Better Auth reads the raw request body itself.
 - `backend/src/middleware/requireAuth.ts` / `requireAdmin.ts` — protect API routes using the session
@@ -493,6 +493,6 @@ Handles email/password sign-in, sessions, and the user's role. Unlike everything
 - "Invalid origin" / `403` on sign-in — the page's origin isn't `FRONTEND_URL` or `TUNNEL_URL`. Restart the backend after changing either.
 - Signed in but every API call returns `401` — the session cookie isn't being sent. Usually the frontend and backend are on different sites (e.g. the tunnel without a blank `PUBLIC_API_URL`); see the ngrok gotchas above.
 - `429 Too Many Requests` on sign-in — the sign-in rate limit (20 attempts per 15 minutes, `signInLimiter` in `index.ts`). It only applies in production; in dev it's skipped.
-- "This account has been deactivated." — the user is soft-deleted (`user.deleted_at` is set). An Admin can't undo this from the UI yet.
+- "This account has been deactivated." — the user is deactivated (`user.deactivated_at` is set). An Admin can reactivate them from the Users page (Inactive filter).
 - Locked out of every Admin account in dev — `bun run seed` resets the seeded admin from `SEED_ADMIN_EMAIL`/`SEED_ADMIN_PASSWORD`
 - Docs: [better-auth.com/docs](https://www.better-auth.com/docs). Check the docs for the version in `package.json` before changing config, since options move between releases.

@@ -115,7 +115,13 @@ function mapReportToDefaultValues(report: ShiftReport): DraftShiftReportInput {
       note: playGroup.note ?? "",
       catIds: playGroup.cats.map((c) => c.catId),
     })),
-    medicalNotes: report.medicalNotes.map((m) => ({ id: m.id, catId: m.catId, note: m.note })),
+    medicalNotes: report.medicalNotes.map((m) => ({
+      id: m.id,
+      catId: m.catId,
+      note: m.note,
+      urgent: m.urgent,
+      concernNotificationId: m.concernNotificationId ?? undefined,
+    })),
     kennelsStatus: report.kennelsStatus.map((k) => ({
       kennelId: k.kennelId,
       reportedState: k.reportedState,

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithQuery } from "../test/render";
 
@@ -74,6 +74,19 @@ describe("CatsPage sorting and filtering", () => {
       cat(9, "Noodle", { kennel: null, kennelId: null }),
       cat(4, "Clementine", { active: false, status: "PickedUp", kennel: null, kennelId: null }),
     ];
+  });
+
+  test("a Volunteer can add and manage cats, but not delete them", async () => {
+    const user = userEvent.setup();
+    await renderPage();
+
+    expect(screen.getByRole("button", { name: /New Cat/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Actions for Apple" }));
+    const menu = await screen.findByRole("menu");
+    for (const item of ["Edit", "Manage Siblings", "Change Status", "Return to RCC"]) {
+      expect(within(menu).getByRole("menuitem", { name: item })).toBeInTheDocument();
+    }
+    expect(within(menu).queryByRole("menuitem", { name: /Delete/ })).toBeNull();
   });
 
   test("a cat with no collar says so on its card", async () => {

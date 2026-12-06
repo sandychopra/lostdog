@@ -15,7 +15,8 @@ const userSelect = {
   email: true,
   role: true,
   createdAt: true,
-  deletedAt: true,
+  deactivatedAt: true,
+  categories: true,
   lastLoginAt: true,
   lastActiveAt: true,
 } as const;
@@ -39,11 +40,11 @@ async function findUser(id: string) {
   return user ? (await withInviteStatus([user]))[0] : null;
 }
 
-// Deleted (soft-deleted) users are left out unless ?includeDeleted=true.
+// Deactivated users are left out unless ?includeInactive=true.
 router.get("/", requireAuth, requireAdmin, async (req, res: Response) => {
-  const includeDeleted = req.query.includeDeleted === "true";
+  const includeInactive = req.query.includeInactive === "true";
   const users = await prisma.user.findMany({
-    where: includeDeleted ? {} : { deletedAt: null },
+    where: includeInactive ? {} : { deactivatedAt: null },
     select: userSelect,
     orderBy: { createdAt: "asc" },
   });
@@ -74,15 +75,15 @@ router.put("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
   const data = validate(updateUserSchema, req.body, res);
   if (!data) return;
 
-  const { name, email, role } = data;
+  const { name, email, role, categories } = data;
 
-  const target = await prisma.user.findUnique({ where: { id }, select: { deletedAt: true } });
+  const target = await prisma.user.findUnique({ where: { id }, select: { deactivatedAt: true } });
   if (!target) {
     res.status(404).json({ error: "User not found" });
     return;
   }
-  if (target.deletedAt) {
-    res.status(409).json({ error: "Restore this user before editing them" });
+  if (target.deactivatedAt) {
+    res.status(409).json({ error: "Reactivate this user before editing them" });
     return;
   }
 
@@ -94,7 +95,7 @@ router.put("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
 
   await prisma.user.update({
     where: { id },
-    data: { name, email, role, updatedAt: new Date() },
+    data: { name, email, role, categories, updatedAt: new Date() },
   });
 
   res.json({ user: await findUser(id) });
@@ -109,14 +110,14 @@ router.post("/:id/password-link", requireAuth, requireAdmin, async (req, res: Re
 
   const user = await prisma.user.findUnique({
     where: { id },
-    select: { id: true, name: true, email: true, deletedAt: true },
+    select: { id: true, name: true, email: true, deactivatedAt: true },
   });
   if (!user) {
     res.status(404).json({ error: "User not found" });
     return;
   }
-  if (user.deletedAt) {
-    res.status(409).json({ error: "Restore this user before sending them a link" });
+  if (user.deactivatedAt) {
+    res.status(409).json({ error: "Reactivate this user before sending them a link" });
     return;
   }
 
@@ -129,7 +130,9 @@ router.post("/:id/password-link", requireAuth, requireAdmin, async (req, res: Re
   res.json({ kind });
 });
 
-router.delete("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
+// Deactivating keeps the user and everything they recorded; they just can't
+// sign in (auth.ts, requireAuth) until reactivated.
+router.post("/:id/deactivate", requireAuth, requireAdmin, async (req, res: Response) => {
   const id = req.params.id as string;
 
   const user = await prisma.user.findUnique({ where: { id } });
@@ -139,34 +142,39 @@ router.delete("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
   }
 
   if (user.id === (req as AuthedRequest).session.user.id) {
-    res.status(403).json({ error: "You cannot delete your own account" });
+    res.status(403).json({ error: "You cannot deactivate your own account" });
     return;
   }
 
-  await prisma.user.update({ where: { id }, data: { deletedAt: new Date() } });
+  if (user.deactivatedAt) {
+    res.status(409).json({ error: "User is already deactivated" });
+    return;
+  }
+
+  await prisma.user.update({ where: { id }, data: { deactivatedAt: new Date() } });
   await prisma.session.deleteMany({ where: { userId: id } });
 
-  res.json({ message: "User deleted" });
+  res.json({ message: "User deactivated" });
 });
 
-// Undoes a delete: the user can sign in again with their previous password
+// Undoes a deactivation: the user can sign in again with their previous password
 // (or, if they never set one, be sent a fresh invite).
-router.post("/:id/restore", requireAuth, requireAdmin, async (req, res: Response) => {
+router.post("/:id/reactivate", requireAuth, requireAdmin, async (req, res: Response) => {
   const id = req.params.id as string;
 
-  const existing = await prisma.user.findUnique({ where: { id }, select: { deletedAt: true } });
+  const existing = await prisma.user.findUnique({ where: { id }, select: { deactivatedAt: true } });
   if (!existing) {
     res.status(404).json({ error: "User not found" });
     return;
   }
-  if (!existing.deletedAt) {
-    res.status(409).json({ error: "User is not deleted" });
+  if (!existing.deactivatedAt) {
+    res.status(409).json({ error: "User is not deactivated" });
     return;
   }
 
   await prisma.user.update({
     where: { id },
-    data: { deletedAt: null, updatedAt: new Date() },
+    data: { deactivatedAt: null, updatedAt: new Date() },
   });
 
   res.json({ user: await findUser(id) });

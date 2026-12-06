@@ -134,7 +134,32 @@ const get = mock(async (url: string) => {
 });
 // Lets a test hold the report save open to line up a race.
 let reportSaveGate: Promise<void> | null = null;
+let concernFails = false;
+// The cat already has an open concern (raised from Home, say).
+let concernAlreadyOpen = false;
 const post = mock(async (url: string, _payload: unknown) => {
+  if (url === "/api/notifications/medical-concerns") {
+    if (concernFails) throw new Error("network down");
+    if (concernAlreadyOpen) {
+      return {
+        data: {
+          alreadyReported: true,
+          notification: {
+            id: 41,
+            message: "Limping",
+            createdAt: "2026-12-06T22:15:00.000Z",
+            createdBy: { id: "v2", name: "Vera" },
+          },
+        },
+      };
+    }
+    return {
+      data: {
+        alreadyReported: false,
+        notification: { id: 55, message: null, createdAt: "", createdBy: null },
+      },
+    };
+  }
   if (url === "/api/photos")
     return {
       data: { photo: { id: 99, tags: [], uploadedBy: { id: "u1", name: "Volunteer" } } },
@@ -556,6 +581,98 @@ describe("ShiftReportForm", () => {
     };
     expect(payload.medicalNotes).toEqual([expect.objectContaining({ catId: 1, note: "Sneezing" })]);
     expect(payload.catEntries.every((e) => !("medicalNotes" in e))).toBe(true);
+  });
+
+  test("an Urgent medical note alerts staff once, on Done, and is saved as urgent", async () => {
+    catsInCare = true;
+    concernFails = false;
+    const user = userEvent.setup();
+    renderWithQuery(<ShiftReportForm onSuccess={() => {}} />);
+    await pickShift(user);
+
+    await user.click(screen.getByRole("button", { name: "Add Medical Note" }));
+    const dialog = await screen.findByRole("dialog", { name: "New medical note" });
+    await user.selectOptions(within(dialog).getByLabelText("Cat"), "Pepsi");
+    await user.type(within(dialog).getByLabelText("Note"), "Not breathing well");
+    await user.click(within(dialog).getByLabelText("Urgent — alert staff now"));
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/api/notifications/medical-concerns", {
+        catId: 1,
+        message: "Not breathing well",
+      }),
+    );
+    const card = await screen.findByTestId("medical-note-card");
+    expect(within(card).getByText("Urgent")).toBeInTheDocument();
+    expect(within(card).getByText("Staff alerted")).toBeInTheDocument();
+
+    // Reopening and closing the note doesn't raise a second concern.
+    await user.click(within(card).getByText("Not breathing well"));
+    const again = await screen.findByRole("dialog", { name: "Edit medical note" });
+    await user.click(within(again).getByRole("button", { name: "Done" }));
+    const concernPosts = () =>
+      post.mock.calls.filter(([url]) => url === "/api/notifications/medical-concerns").length;
+    expect(concernPosts()).toBe(1);
+
+    await waitFor(() => expect(put).toHaveBeenCalled());
+    const payload = put.mock.calls.at(-1)?.[1] as { medicalNotes: unknown[] };
+    expect(payload.medicalNotes).toEqual([
+      expect.objectContaining({ catId: 1, urgent: true, concernNotificationId: 55 }),
+    ]);
+  });
+
+  test("Urgent on a cat that was already reported links to that concern", async () => {
+    catsInCare = true;
+    concernAlreadyOpen = true;
+    try {
+      const user = userEvent.setup();
+      renderWithQuery(<ShiftReportForm onSuccess={() => {}} />);
+      await pickShift(user);
+
+      await user.click(screen.getByRole("button", { name: "Add Medical Note" }));
+      const dialog = await screen.findByRole("dialog", { name: "New medical note" });
+      await user.selectOptions(within(dialog).getByLabelText("Cat"), "Pepsi");
+      await user.type(within(dialog).getByLabelText("Note"), "Still limping");
+      await user.click(within(dialog).getByLabelText("Urgent — alert staff now"));
+      await user.click(within(dialog).getByRole("button", { name: "Done" }));
+
+      const card = await screen.findByTestId("medical-note-card");
+      expect(
+        await within(card).findByText(/Already reported by Vera .* — staff alerted/),
+      ).toBeInTheDocument();
+      await waitFor(() => expect(put).toHaveBeenCalled());
+      const payload = put.mock.calls.at(-1)?.[1] as { medicalNotes: unknown[] };
+      expect(payload.medicalNotes).toEqual([
+        expect.objectContaining({ urgent: true, concernNotificationId: 41 }),
+      ]);
+    } finally {
+      concernAlreadyOpen = false;
+    }
+  });
+
+  test("if the urgent alert fails, the note stays open to try again", async () => {
+    catsInCare = true;
+    concernFails = true;
+    try {
+      const user = userEvent.setup();
+      renderWithQuery(<ShiftReportForm onSuccess={() => {}} />);
+      await pickShift(user);
+
+      await user.click(screen.getByRole("button", { name: "Add Medical Note" }));
+      const dialog = await screen.findByRole("dialog", { name: "New medical note" });
+      await user.selectOptions(within(dialog).getByLabelText("Cat"), "Pepsi");
+      await user.type(within(dialog).getByLabelText("Note"), "Limping");
+      await user.click(within(dialog).getByLabelText("Urgent — alert staff now"));
+      await user.click(within(dialog).getByRole("button", { name: "Done" }));
+
+      expect(
+        await within(dialog).findByText("Couldn't send the alert. Please try again."),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("dialog", { name: "New medical note" })).toBeInTheDocument();
+    } finally {
+      concernFails = false;
+    }
   });
 
   test("there's no Kennel Notes field; Other Notes covers it", async () => {

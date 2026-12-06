@@ -163,7 +163,7 @@ const kennelOccupied = {
   code: "KENNEL_OCCUPIED",
 } as const;
 
-router.post("/", requireAuth, requireAdmin, async (req, res: Response) => {
+router.post("/", requireAuth, async (req, res: Response) => {
   const data = validate(createCatSchema, req.body, res);
   if (!data) return;
   const { kennelId, shareKennel, bonded, ...fields } = data;
@@ -202,7 +202,7 @@ router.post("/", requireAuth, requireAdmin, async (req, res: Response) => {
   }
 });
 
-router.put("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
+router.put("/:id", requireAuth, async (req, res: Response) => {
   const id = Number(req.params.id);
 
   const existing = await prisma.cat.findUnique({ where: { id } });
@@ -277,6 +277,8 @@ router.put("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
   }
 });
 
+// Any signed-in user can add, edit, change status and return cats; only an
+// Admin can delete one (meant for a cat added by mistake).
 router.delete("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
   const id = Number(req.params.id);
   const actorId = (req as AuthedRequest).session.user.id;
@@ -399,7 +401,7 @@ router.post("/:id/probiotic-dose", requireAuth, async (req, res: Response) => {
   res.status(201).json({ message: "Dose logged" });
 });
 
-router.patch("/:id/status", requireAuth, requireAdmin, async (req, res: Response) => {
+router.patch("/:id/status", requireAuth, async (req, res: Response) => {
   const id = Number(req.params.id);
 
   const data = validate(changeCatStatusSchema, req.body, res);
@@ -432,7 +434,7 @@ router.patch("/:id/status", requireAuth, requireAdmin, async (req, res: Response
   }
 });
 
-router.patch("/:id/returned-to-rcc", requireAuth, requireAdmin, async (req, res: Response) => {
+router.patch("/:id/returned-to-rcc", requireAuth, async (req, res: Response) => {
   const id = Number(req.params.id);
 
   const data = validate(returnToRccSchema, req.body, res);

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { shiftTypeLabel } from "shared/constants/shiftType.ts";
 import { formatFecalScore } from "shared/constants/fecalScore.ts";
@@ -10,6 +11,7 @@ import AuthenticatedImage from "./AuthenticatedImage";
 import ErrorAlert from "./ErrorAlert";
 import AppLayout from "./AppLayout";
 import CollarDot from "./CollarDot";
+import PhotoViewer from "./PhotoViewer";
 import { CAT_STATUS_LABELS, catStatusBadgeVariant, type Cat } from "./CatsTable";
 import { formatReportDate } from "./ShiftReportsTable";
 import { Badge } from "./ui/badge";
@@ -86,6 +88,48 @@ function EntryDetails({ entry, catId }: { entry: HistoryEntry; catId: number }) 
       <Detail label="Dry food" value={entry.dryFoodAmount} />
       <Detail label="Wet food" value={own?.wetFoodAmount} />
       <Detail label="Food notes" value={own?.foodNotes ?? entry.foodNotes} />
+    </div>
+  );
+}
+
+function ReportPhotos({
+  photos,
+  catName,
+  detail,
+}: {
+  photos: { id: number }[];
+  catName: string;
+  detail: string;
+}) {
+  const [viewing, setViewing] = useState<number | null>(null);
+  return (
+    <div className="flex flex-wrap gap-2">
+      {photos.map((photo, index) => (
+        <button
+          key={photo.id}
+          type="button"
+          className="cursor-zoom-in rounded"
+          aria-label="View photo"
+          onClick={() => setViewing(index)}
+        >
+          <AuthenticatedImage
+            photoId={photo.id}
+            alt={`Photo of ${catName}`}
+            className="h-24 w-24 rounded object-cover"
+          />
+        </button>
+      ))}
+      <PhotoViewer
+        items={photos.map((photo) => ({
+          key: String(photo.id),
+          photoId: photo.id,
+          caption: catName,
+          detail,
+        }))}
+        index={viewing}
+        onIndexChange={setViewing}
+        onClose={() => setViewing(null)}
+      />
     </div>
   );
 }
@@ -233,16 +277,11 @@ export default function CatDetailPage() {
                 </p>
               ))}
               {report.photos.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {report.photos.map((photo) => (
-                    <AuthenticatedImage
-                      key={photo.id}
-                      photoId={photo.id}
-                      alt={`Photo of ${cat?.name ?? "cat"}`}
-                      className="h-24 w-24 rounded object-cover"
-                    />
-                  ))}
-                </div>
+                <ReportPhotos
+                  photos={report.photos}
+                  catName={cat?.name ?? "Cat"}
+                  detail={`${formatReportDate(report.date)} · ${shiftTypeLabel(report.shiftType)}`}
+                />
               )}
             </Card>
           ))
