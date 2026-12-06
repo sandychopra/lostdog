@@ -21,6 +21,7 @@ export const NAV_ITEMS = [
   { to: "/kennels", label: "Kennels" },
   { to: "/photos", label: "Photos" },
   { to: "/users", label: "Users", adminOnly: true },
+  { to: "/reminders", label: "Reminders", adminOnly: true },
 ];
 
 export function initialsOf(name: string | undefined): string {

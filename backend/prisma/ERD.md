@@ -97,6 +97,16 @@ erDiagram
     }
   
 
+  "reminder" {
+    Int id "🗝️"
+    String text 
+    Boolean active 
+    Int sort_order 
+    DateTime created_at 
+    DateTime updated_at 
+    }
+  
+
   "kennel" {
     Int id "🗝️"
     Int number 

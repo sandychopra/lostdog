@@ -27,6 +27,7 @@ import signTasksRouter from "./routes/signTasks.ts";
 import kennelMoveRequestsRouter from "./routes/kennelMoveRequests.ts";
 import kennelPrepChecklistsRouter from "./routes/kennelPrepChecklists.ts";
 import activityLogRouter from "./routes/activityLog.ts";
+import remindersRouter from "./routes/reminders.ts";
 
 const app = express();
 const PORT = process.env.PORT ? Number(process.env.PORT) : 4000;
@@ -126,6 +127,7 @@ app.use("/api/sign-tasks", signTasksRouter);
 app.use("/api/kennel-move-requests", kennelMoveRequestsRouter);
 app.use("/api/kennel-prep-checklists", kennelPrepChecklistsRouter);
 app.use("/api/feedback", feedbackRouter);
+app.use("/api/reminders", remindersRouter);
 
 app.get("/api/health", async (_req, res) => {
   try {
