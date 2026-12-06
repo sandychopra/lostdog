@@ -244,7 +244,6 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
             <NativeSelectOption value="">Optional</NativeSelectOption>
             <NativeSelectOption value={CatSex.Male}>Male</NativeSelectOption>
             <NativeSelectOption value={CatSex.Female}>Female</NativeSelectOption>
-            <NativeSelectOption value={CatSex.Unknown}>Unknown</NativeSelectOption>
           </NativeSelect>
           <ErrorMessage message={form.formState.errors.sex?.message} />
         </div>

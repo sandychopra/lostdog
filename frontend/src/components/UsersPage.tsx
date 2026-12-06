@@ -6,7 +6,6 @@ import { Button, buttonVariants } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { NativeSelect, NativeSelectOption } from "./ui/native-select";
-import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./ui/dialog";
 import {
   AlertDialog,
@@ -25,12 +24,14 @@ import UsersTable, {
   passwordLinkLabel,
   USER_SORT_COLUMNS,
   type User,
+  type UserCategoryFilter,
   type UserRoleFilter,
   type UserSort,
   type UserSortColumn,
   type UserStatusFilter,
 } from "./UsersTable";
 import { Role } from "shared/constants/role.ts";
+import { USER_CATEGORIES, type UserCategory } from "shared/constants/userCategory.ts";
 import AppLayout from "./AppLayout";
 
 interface EditingUser {
@@ -38,6 +39,7 @@ interface EditingUser {
   name: string;
   email: string;
   role: Role;
+  categories: UserCategory[];
 }
 
 type DialogState = { mode: "create" } | { mode: "edit"; user: EditingUser } | null;
@@ -50,22 +52,58 @@ const ROLE_FILTERS: [UserRoleFilter, string][] = [
 
 const STATUS_FILTERS: [UserStatusFilter, string][] = [
   ["active", "Active"],
-  ["deleted", "Deleted"],
+  ["inactive", "Inactive"],
   ["all", "All"],
 ];
 
-const CHIP_CLASS =
-  "h-9 rounded-full bg-white px-3 text-foreground data-[state=on]:border-navy data-[state=on]:bg-navy data-[state=on]:text-white data-[state=on]:hover:bg-navy data-[state=on]:hover:text-white";
+const CATEGORY_FILTERS: [UserCategoryFilter, string][] = [
+  ["all", "All categories"],
+  ...USER_CATEGORIES.map((category): [UserCategoryFilter, string] => [category, category]),
+];
+
+/** A labelled dropdown for one of the list filters. */
+function FilterSelect<T extends string>({
+  id,
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: T;
+  options: [T, string][];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div className="min-w-0 flex-1 space-y-1 sm:flex-none">
+      <Label htmlFor={id}>{label}</Label>
+      <NativeSelect
+        id={id}
+        className="w-full sm:w-fit"
+        value={value}
+        onChange={(e) => onChange(e.target.value as T)}
+      >
+        {options.map(([optionValue, optionLabel]) => (
+          <NativeSelectOption key={optionValue} value={optionValue}>
+            {optionLabel}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+    </div>
+  );
+}
 
 export default function UsersPage() {
   const [dialog, setDialog] = useState<DialogState>(null);
-  const [deletingUser, setDeletingUser] = useState<User | null>(null);
-  const [restoringUser, setRestoringUser] = useState<User | null>(null);
+  const [deactivatingUser, setDeactivatingUser] = useState<User | null>(null);
+  const [reactivatingUser, setReactivatingUser] = useState<User | null>(null);
   const [linkUser, setLinkUser] = useState<User | null>(null);
   // Outcome of the last invite/reset email, shown above the list.
   const [notice, setNotice] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [role, setRole] = useState<UserRoleFilter>("all");
+  const [category, setCategory] = useState<UserCategoryFilter>("all");
   const [status, setStatus] = useState<UserStatusFilter>("active");
   const [sort, setSort] = useState<UserSort>(DEFAULT_USER_SORT);
   const queryClient = useQueryClient();
@@ -74,26 +112,28 @@ export default function UsersPage() {
     setDialog(null);
     if (message) setNotice(message);
   };
-  const filtersActive = status !== "active" || role !== "all" || search.trim() !== "";
+  const filtersActive =
+    status !== "active" || role !== "all" || category !== "all" || search.trim() !== "";
   function clearFilters() {
     setSearch("");
     setRole("all");
+    setCategory("all");
     setStatus("active");
   }
 
-  const deleteMutation = useMutation({
-    mutationFn: (id: string) => api.delete(`/api/users/${id}`),
+  const deactivateMutation = useMutation({
+    mutationFn: (id: string) => api.post(`/api/users/${id}/deactivate`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["users"] });
-      setDeletingUser(null);
+      setDeactivatingUser(null);
     },
   });
 
-  const restoreMutation = useMutation({
-    mutationFn: (id: string) => api.post(`/api/users/${id}/restore`),
+  const reactivateMutation = useMutation({
+    mutationFn: (id: string) => api.post(`/api/users/${id}/reactivate`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["users"] });
-      setRestoringUser(null);
+      setReactivatingUser(null);
     },
   });
 
@@ -163,36 +203,28 @@ export default function UsersPage() {
             {sort.direction === "asc" ? "Ascending" : "Descending"}
           </Button>
         </div>
-        <div className="flex w-full flex-wrap items-center gap-3">
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            aria-label="Role"
-            className="flex-wrap"
+        <div className="flex w-full flex-wrap items-end gap-3">
+          <FilterSelect
+            id="userRole"
+            label="Role"
             value={role}
-            // Re-clicking the selected chip yields "": go back to the default.
-            onValueChange={(next) => setRole(next === "" ? "all" : (next as UserRoleFilter))}
-          >
-            {ROLE_FILTERS.map(([value, label]) => (
-              <ToggleGroupItem key={value} value={value} className={CHIP_CLASS}>
-                {label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            aria-label="Status"
-            className="flex-wrap"
+            options={ROLE_FILTERS}
+            onChange={setRole}
+          />
+          <FilterSelect
+            id="userStatus"
+            label="Status"
             value={status}
-            onValueChange={(next) => setStatus(next === "" ? "active" : (next as UserStatusFilter))}
-          >
-            {STATUS_FILTERS.map(([value, label]) => (
-              <ToggleGroupItem key={value} value={value} className={CHIP_CLASS}>
-                {label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+            options={STATUS_FILTERS}
+            onChange={setStatus}
+          />
+          <FilterSelect
+            id="userCategory"
+            label="Category"
+            value={category}
+            options={CATEGORY_FILTERS}
+            onChange={setCategory}
+          />
           {filtersActive && (
             <Button variant="ghost" size="sm" onClick={clearFilters}>
               Clear filters
@@ -208,12 +240,13 @@ export default function UsersPage() {
       <UsersTable
         status={status}
         role={role}
+        category={category}
         search={search}
         sort={sort}
         onClearFilters={clearFilters}
         onEdit={(user) => setDialog({ mode: "edit", user })}
-        onDelete={(user) => setDeletingUser(user)}
-        onRestore={(user) => setRestoringUser(user)}
+        onDeactivate={(user) => setDeactivatingUser(user)}
+        onReactivate={(user) => setReactivatingUser(user)}
         onSendPasswordLink={(user) => setLinkUser(user)}
       />
       <Dialog
@@ -234,51 +267,56 @@ export default function UsersPage() {
         </DialogContent>
       </Dialog>
       <AlertDialog
-        open={deletingUser !== null}
+        open={deactivatingUser !== null}
         onOpenChange={(open) => {
           if (!open) {
-            setDeletingUser(null);
-            deleteMutation.reset();
+            setDeactivatingUser(null);
+            deactivateMutation.reset();
           }
         }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete User</AlertDialogTitle>
+            <AlertDialogTitle>Deactivate User</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to delete {deletingUser?.name}? They will no longer be able to
-              log in, but their account and past shift reports will be kept.
+              {deactivatingUser?.name} won&apos;t be able to sign in. Their shift reports and photos
+              stay, and you can reactivate them later.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {deleteMutation.isError && <ErrorAlert message="Failed to delete user" />}
+          {deactivateMutation.isError && <ErrorAlert message="Failed to deactivate user" />}
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => deletingUser && deleteMutation.mutate(deletingUser.id)}
+              onClick={(e) => {
+                // Stay open until the request succeeds, so a failure can be shown.
+                e.preventDefault();
+                if (deactivatingUser) deactivateMutation.mutate(deactivatingUser.id);
+              }}
+              disabled={deactivateMutation.isPending}
             >
-              Confirm
+              Deactivate
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
       <AlertDialog
-        open={restoringUser !== null}
+        open={reactivatingUser !== null}
         onOpenChange={(open) => {
           if (!open) {
-            setRestoringUser(null);
-            restoreMutation.reset();
+            setReactivatingUser(null);
+            reactivateMutation.reset();
           }
         }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Restore User</AlertDialogTitle>
+            <AlertDialogTitle>Reactivate User</AlertDialogTitle>
             <AlertDialogDescription>
-              Restore {restoringUser?.name}? They will be able to sign in again with their previous
-              password (if they never set one, resend their invite).
+              Reactivate {reactivatingUser?.name}? They will be able to sign in again with their
+              previous password (if they never set one, resend their invite).
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {restoreMutation.isError && <ErrorAlert message="Failed to restore user" />}
+          {reactivateMutation.isError && <ErrorAlert message="Failed to reactivate user" />}
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
@@ -287,11 +325,11 @@ export default function UsersPage() {
               onClick={(e) => {
                 // Stay open until the request succeeds, so a failure can be shown.
                 e.preventDefault();
-                if (restoringUser) restoreMutation.mutate(restoringUser.id);
+                if (reactivatingUser) reactivateMutation.mutate(reactivatingUser.id);
               }}
-              disabled={restoreMutation.isPending}
+              disabled={reactivateMutation.isPending}
             >
-              Restore
+              Reactivate
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

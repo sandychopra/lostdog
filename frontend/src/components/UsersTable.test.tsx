@@ -6,7 +6,8 @@ import type { UserSort } from "./UsersTable";
 
 const user = (fields: Record<string, unknown>) => ({
   createdAt: "2026-01-01T00:00:00.000Z",
-  deletedAt: null,
+  deactivatedAt: null,
+  categories: [],
   lastLoginAt: null,
   lastActiveAt: null,
   invitePending: false,
@@ -40,17 +41,17 @@ const activeUsers = [
     createdAt: "2026-02-01T00:00:00.000Z",
   }),
 ];
-const deletedUser = user({
+const inactiveUser = user({
   id: "4",
   name: "Gina Gone",
   email: "gina@example.com",
   role: "Volunteer",
-  deletedAt: "2026-10-01T00:00:00.000Z",
+  deactivatedAt: "2026-10-01T00:00:00.000Z",
 });
 
 const get = mock(async (_url: string, config?: { params?: Record<string, string> }) => ({
   data: {
-    users: config?.params?.includeDeleted ? [...activeUsers, deletedUser] : activeUsers,
+    users: config?.params?.includeInactive ? [...activeUsers, inactiveUser] : activeUsers,
   },
 }));
 
@@ -87,8 +88,8 @@ beforeEach(() => {
 });
 
 describe("UsersTable", () => {
-  test("lists users, allows deleting other Admins, and hides delete on your own row", async () => {
-    renderWithQuery(<UsersTable onEdit={noop} onDelete={noop} />);
+  test("lists users, allows deactivating other Admins, and hides it on your own row", async () => {
+    renderWithQuery(<UsersTable onEdit={noop} onDeactivate={noop} />);
 
     // Phone cards and the desktop table both render (CSS picks one); check the table.
     const table = within(await screen.findByRole("table"));
@@ -96,10 +97,10 @@ describe("UsersTable", () => {
     expect(table.getByText("Ann Admin")).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(table.getByLabelText("Delete Vera Volunteer")).toBeInTheDocument();
+      expect(table.getByLabelText("Deactivate Vera Volunteer")).toBeInTheDocument();
     });
-    expect(table.getByLabelText("Delete Otto Otheradmin")).toBeInTheDocument();
-    expect(table.queryByLabelText("Delete Ann Admin")).not.toBeInTheDocument();
+    expect(table.getByLabelText("Deactivate Otto Otheradmin")).toBeInTheDocument();
+    expect(table.queryByLabelText("Deactivate Ann Admin")).not.toBeInTheDocument();
     expect(table.getByLabelText("Edit Ann Admin")).toBeInTheDocument();
   });
 
@@ -118,7 +119,7 @@ describe("UsersTable", () => {
         ],
       },
     }));
-    renderWithQuery(<UsersTable onEdit={noop} onDelete={noop} onSendPasswordLink={noop} />);
+    renderWithQuery(<UsersTable onEdit={noop} onDeactivate={noop} onSendPasswordLink={noop} />);
 
     const table = within(await screen.findByRole("table"));
     expect(await table.findByLabelText("Resend invite to Nina New")).toBeInTheDocument();
@@ -128,15 +129,15 @@ describe("UsersTable", () => {
   });
 
   test("renders the same per-user actions on the phone cards", async () => {
-    renderWithQuery(<UsersTable onEdit={noop} onDelete={noop} />);
+    renderWithQuery(<UsersTable onEdit={noop} onDeactivate={noop} />);
 
     await screen.findAllByText("Vera Volunteer");
-    expect(screen.getAllByLabelText("Delete Vera Volunteer")).toHaveLength(2);
-    expect(screen.queryAllByLabelText("Delete Ann Admin")).toHaveLength(0);
+    expect(screen.getAllByLabelText("Deactivate Vera Volunteer")).toHaveLength(2);
+    expect(screen.queryAllByLabelText("Deactivate Ann Admin")).toHaveLength(0);
   });
 
   test("shows Never for users who haven't signed in or been active", async () => {
-    renderWithQuery(<UsersTable onEdit={noop} onDelete={noop} />);
+    renderWithQuery(<UsersTable onEdit={noop} onDeactivate={noop} />);
 
     const table = within(await screen.findByRole("table"));
     const otto = (await table.findByText("Otto Otheradmin")).closest("tr")!;
@@ -144,25 +145,29 @@ describe("UsersTable", () => {
   });
 
   test("sorts by name by default", async () => {
-    renderWithQuery(<UsersTable onEdit={noop} onDelete={noop} />);
+    renderWithQuery(<UsersTable onEdit={noop} onDeactivate={noop} />);
     expect(await tableNames()).toEqual(["Ann Admin", "Otto Otheradmin", "Vera Volunteer"]);
   });
 
   test("sorts by email descending", async () => {
     const sort: UserSort = { column: "email", direction: "desc" };
-    renderWithQuery(<UsersTable onEdit={noop} onDelete={noop} sort={sort} />);
+    renderWithQuery(<UsersTable onEdit={noop} onDeactivate={noop} sort={sort} />);
     expect(await tableNames()).toEqual(["Otto Otheradmin", "Vera Volunteer", "Ann Admin"]);
   });
 
   test("sorts by created date", async () => {
     const sort: UserSort = { column: "created", direction: "asc" };
-    renderWithQuery(<UsersTable onEdit={noop} onDelete={noop} sort={sort} />);
+    renderWithQuery(<UsersTable onEdit={noop} onDeactivate={noop} sort={sort} />);
     expect(await tableNames()).toEqual(["Ann Admin", "Otto Otheradmin", "Vera Volunteer"]);
   });
 
   test("keeps never-signed-in users last in either direction", async () => {
     const { unmount } = renderWithQuery(
-      <UsersTable onEdit={noop} onDelete={noop} sort={{ column: "lastLogin", direction: "asc" }} />,
+      <UsersTable
+        onEdit={noop}
+        onDeactivate={noop}
+        sort={{ column: "lastLogin", direction: "asc" }}
+      />,
     );
     expect(await tableNames()).toEqual(["Vera Volunteer", "Ann Admin", "Otto Otheradmin"]);
     unmount();
@@ -170,7 +175,7 @@ describe("UsersTable", () => {
     renderWithQuery(
       <UsersTable
         onEdit={noop}
-        onDelete={noop}
+        onDeactivate={noop}
         sort={{ column: "lastActive", direction: "desc" }}
       />,
     );
@@ -179,45 +184,55 @@ describe("UsersTable", () => {
 
   test("filters by name or email search and by role", async () => {
     const { unmount } = renderWithQuery(
-      <UsersTable onEdit={noop} onDelete={noop} search="ZZ-OTTO" />,
+      <UsersTable onEdit={noop} onDeactivate={noop} search="ZZ-OTTO" />,
     );
     expect(await tableNames()).toEqual(["Otto Otheradmin"]);
     unmount();
 
-    renderWithQuery(<UsersTable onEdit={noop} onDelete={noop} role="Volunteer" />);
+    renderWithQuery(<UsersTable onEdit={noop} onDeactivate={noop} role="Volunteer" />);
     expect(await tableNames()).toEqual(["Vera Volunteer"]);
   });
 
-  test("leaves deleted users out by default", async () => {
-    renderWithQuery(<UsersTable onEdit={noop} onDelete={noop} />);
+  test("leaves deactivated users out by default", async () => {
+    renderWithQuery(<UsersTable onEdit={noop} onDeactivate={noop} />);
     await tableNames();
     expect(screen.queryByText("Gina Gone")).not.toBeInTheDocument();
     expect(get).toHaveBeenCalledWith("/api/users", { params: {} });
   });
 
-  test("the Deleted filter shows deleted users with only a Restore action", async () => {
-    const onRestore = mock(() => {});
+  test("the Inactive filter shows deactivated users with only a Reactivate action", async () => {
+    const onReactivate = mock(() => {});
     const actor = userEvent.setup();
     renderWithQuery(
-      <UsersTable onEdit={noop} onDelete={noop} onRestore={onRestore} status="deleted" />,
+      <UsersTable
+        onEdit={noop}
+        onDeactivate={noop}
+        onReactivate={onReactivate}
+        status="inactive"
+      />,
     );
 
     expect(await tableNames()).toEqual(["Gina Gone"]);
     const table = within(screen.getByRole("table"));
-    expect(table.getByText("Deleted")).toBeInTheDocument();
+    expect(table.getByText("Inactive")).toBeInTheDocument();
     expect(table.queryByLabelText("Edit Gina Gone")).not.toBeInTheDocument();
-    expect(table.queryByLabelText("Delete Gina Gone")).not.toBeInTheDocument();
+    expect(table.queryByLabelText("Deactivate Gina Gone")).not.toBeInTheDocument();
 
-    await actor.click(table.getByLabelText("Restore Gina Gone"));
-    expect(onRestore).toHaveBeenCalledWith(expect.objectContaining({ id: "4" }));
-    expect(get).toHaveBeenCalledWith("/api/users", { params: { includeDeleted: "true" } });
+    await actor.click(table.getByLabelText("Reactivate Gina Gone"));
+    expect(onReactivate).toHaveBeenCalledWith(expect.objectContaining({ id: "4" }));
+    expect(get).toHaveBeenCalledWith("/api/users", { params: { includeInactive: "true" } });
   });
 
   test("offers to clear filters when nothing matches", async () => {
     const onClearFilters = mock(() => {});
     const actor = userEvent.setup();
     renderWithQuery(
-      <UsersTable onEdit={noop} onDelete={noop} search="nobody" onClearFilters={onClearFilters} />,
+      <UsersTable
+        onEdit={noop}
+        onDeactivate={noop}
+        search="nobody"
+        onClearFilters={onClearFilters}
+      />,
     );
 
     expect(await screen.findByText("No users match")).toBeInTheDocument();
@@ -236,7 +251,7 @@ describe("UsersTable", () => {
     );
     get.mockImplementationOnce(async () => ({ data: { users: many } }));
     const actor = userEvent.setup();
-    renderWithQuery(<UsersTable onEdit={noop} onDelete={noop} />);
+    renderWithQuery(<UsersTable onEdit={noop} onDeactivate={noop} />);
 
     expect(await tableNames()).toHaveLength(5);
     expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();

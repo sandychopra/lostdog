@@ -84,11 +84,20 @@ describe("UserForm", () => {
     const user = userEvent.setup();
     renderWithQuery(
       <UserForm
-        user={{ id: "1", name: "Existing User", email: "existing@example.com", role: "Volunteer" }}
+        user={{
+          id: "1",
+          name: "Existing User",
+          email: "existing@example.com",
+          role: "Volunteer",
+          categories: ["Regular"],
+        }}
         onSuccess={onSuccess}
       />,
     );
 
+    // Existing categories start ticked; tick another.
+    expect(screen.getByRole("checkbox", { name: "Regular" })).toBeChecked();
+    await user.click(screen.getByRole("checkbox", { name: "Trainer" }));
     await user.click(screen.getByRole("button", { name: "Save Changes" }));
 
     await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
@@ -97,6 +106,7 @@ describe("UserForm", () => {
       expect.objectContaining({
         name: "Existing User",
         email: "existing@example.com",
+        categories: ["Regular", "Trainer"],
       }),
     );
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));

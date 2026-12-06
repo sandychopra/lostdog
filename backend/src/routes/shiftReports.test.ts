@@ -11,7 +11,11 @@ mock.module("../lib/prisma.ts", () => ({
 }));
 mock.module("../middleware/requireAuth.ts", () => ({ requireAuth: fakeRequireAuth }));
 
-const { default: router, withoutMidDayWetFood } = await import("./shiftReports.ts");
+const {
+  default: router,
+  withoutMidDayWetFood,
+  medicalNoteRows,
+} = await import("./shiftReports.ts");
 const server = await serveRouter("/api/shift-reports", router);
 afterAll(() => server.close());
 
@@ -208,6 +212,28 @@ describe("PUT /api/shift-reports/:id — author or Admin", () => {
     expect(db.rows("shiftReport")[0]).toEqual(
       expect.objectContaining({ status: ShiftReportStatus.Submitted }),
     );
+  });
+});
+
+describe("medicalNoteRows (urgent medical notes)", () => {
+  test("keeps urgent, and a concern link only for a medical concern about the same cat", async () => {
+    const concern = db.insert("notification", { type: "MedicalConcern", catId: 1 });
+    const otherCatConcern = db.insert("notification", { type: "MedicalConcern", catId: 3 });
+    const announcement = db.insert("notification", { type: "Manual", catId: 2 });
+
+    const rows = await medicalNoteRows(db.client as never, [
+      { catId: 1, note: "Wheezing", urgent: true, concernNotificationId: concern.id },
+      { catId: 2, note: "Sneezing", urgent: true, concernNotificationId: announcement.id },
+      { catId: 4, note: "Limping", urgent: false, concernNotificationId: otherCatConcern.id },
+      { catId: 5, note: "Fine", urgent: false },
+    ]);
+
+    expect(rows).toEqual([
+      { catId: 1, note: "Wheezing", urgent: true, concernNotificationId: concern.id },
+      { catId: 2, note: "Sneezing", urgent: true, concernNotificationId: null },
+      { catId: 4, note: "Limping", urgent: false, concernNotificationId: null },
+      { catId: 5, note: "Fine", urgent: false, concernNotificationId: null },
+    ]);
   });
 });
 

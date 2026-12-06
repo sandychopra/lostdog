@@ -14,7 +14,7 @@ export function fakeRequireAuth(req: Request, res: Response, next: NextFunction)
     return;
   }
   (req as Request & { session: unknown }).session = {
-    user: { id, role: req.header("x-test-user-role") ?? "Volunteer", deletedAt: null },
+    user: { id, role: req.header("x-test-user-role") ?? "Volunteer", deactivatedAt: null },
     session: { id: `session-${id}` },
   };
   next();

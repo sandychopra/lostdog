@@ -64,4 +64,47 @@ describe("PhotoTagEditor", () => {
     expect(onDone).toHaveBeenCalled();
     await waitFor(() => expect(put).toHaveBeenCalledWith("/api/photos/7/tags", { catIds: [2] }));
   });
+
+  test("an existing tag on a cat outside the list still shows as a chip", async () => {
+    renderWithQuery(
+      <PhotoTagEditor
+        photoId={7}
+        initialCatIds={[9]}
+        initialTags={[{ catId: 9, cat: { name: "Ghost" } }]}
+        catOptions={cats}
+        onDone={() => {}}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Remove Ghost" })).toBeInTheDocument();
+  });
+
+  test("offers cats that have left only when the box is checked", async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderWithQuery(
+      <PhotoTagEditor photoId={7} initialCatIds={[]} catOptions={cats} onDone={() => {}} />,
+    );
+    expect(screen.queryByLabelText("Include cats that have left PetSmart")).toBeNull();
+    rerender(<div />);
+
+    renderWithQuery(
+      <PhotoTagEditor
+        photoId={7}
+        initialCatIds={[]}
+        catOptions={cats}
+        leftCatOptions={[{ id: 9, name: "Ghost" }]}
+        onDone={() => {}}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Add cat" }));
+    expect(within(screen.getByRole("listbox")).queryByRole("option", { name: /Ghost/ })).toBeNull();
+    await user.keyboard("{Escape}");
+
+    await user.click(screen.getByLabelText("Include cats that have left PetSmart"));
+    await user.click(screen.getByRole("button", { name: "Add cat" }));
+    await user.click(
+      within(screen.getByRole("listbox")).getByRole("option", { name: "Ghost (left)" }),
+    );
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/api/photos/7/tags", { catIds: [9] }));
+  });
 });

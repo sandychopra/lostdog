@@ -18,6 +18,8 @@ import ErrorAlert from "./ErrorAlert";
 import AppLayout from "./AppLayout";
 import PhotoTagEditor from "./PhotoTagEditor";
 import PhotoUploadDialog from "./PhotoUploadDialog";
+import PhotoViewer, { type PhotoViewerItem } from "./PhotoViewer";
+import type { UploadedPhotoSummary } from "./PhotoUploadSection";
 import { formatReportDate, type ShiftReportPhoto } from "./ShiftReportsTable";
 import { Button } from "./ui/button";
 import { Label } from "./ui/label";
@@ -35,29 +37,58 @@ interface BrowsePhoto extends ShiftReportPhoto {
   shiftReport: { id: number; date: string; shiftType: string | null } | null;
 }
 
+type PhotoTags = BrowsePhoto["tags"];
+
+function tagLabel(tags: PhotoTags): string {
+  return tags.length > 0 ? tags.map((t) => t.cat.name).join(", ") : "Unassigned";
+}
+
+function photoDetail(photo: BrowsePhoto): string {
+  const when = photo.shiftReport
+    ? `${formatReportDate(photo.shiftReport.date)} · ${shiftTypeLabel(photo.shiftReport.shiftType)}`
+    : `Uploaded ${formatUploadDate(photo.uploadedAt)}`;
+  return `${when} · by ${photo.uploadedBy.name}`;
+}
+
 function PhotoTile({
   photo,
+  tags,
   canEditTags,
   canDownload,
   canDelete,
   catOptions,
+  leftCatOptions,
+  onTagsSaved,
+  onOpen,
 }: {
   photo: BrowsePhoto;
+  /** The photo's tags, including any saved since the list loaded. */
+  tags: PhotoTags;
   canEditTags: boolean;
   canDownload: boolean;
   canDelete: boolean;
   catOptions: CatOption[];
+  leftCatOptions: CatOption[];
+  onTagsSaved: (saved: UploadedPhotoSummary) => void;
+  onOpen: () => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [downloadError, setDownloadError] = useState(false);
 
   return (
     <Card size="sm" className="gap-0 p-2 text-xs">
-      <AuthenticatedImage
-        photoId={photo.id}
-        alt={photo.shiftReport ? "Shift report photo" : "Cat photo"}
-        className="h-40 w-full rounded object-cover"
-      />
+      <button
+        type="button"
+        className="block w-full cursor-zoom-in rounded"
+        aria-label="View photo"
+        onClick={onOpen}
+      >
+        <AuthenticatedImage
+          photoId={photo.id}
+          alt={photo.shiftReport ? "Shift report photo" : "Cat photo"}
+          className="h-40 w-full rounded object-cover"
+        />
+      </button>
       <div className="mt-1 space-y-0.5">
         {photo.shiftReport ? (
           <Link to={`/shift-reports/${photo.shiftReport.id}`} className="text-blue hover:underline">
@@ -69,9 +100,7 @@ function PhotoTile({
         )}
         <p className="text-muted-foreground">by {photo.uploadedBy.name}</p>
         <div className="flex items-center justify-between gap-1">
-          <span className="truncate">
-            {photo.tags.length > 0 ? photo.tags.map((t) => t.cat.name).join(", ") : "Unassigned"}
-          </span>
+          <span className="truncate">{tagLabel(tags)}</span>
           <span className="flex shrink-0 gap-2">
             {canEditTags && (
               <button
@@ -106,8 +135,14 @@ function PhotoTile({
       {editing && (
         <PhotoTagEditor
           photoId={photo.id}
-          initialCatIds={photo.tags.map((t) => t.catId)}
+          initialCatIds={tags.map((t) => t.catId)}
+          initialTags={tags}
           catOptions={catOptions}
+          leftCatOptions={leftCatOptions}
+          // Keep the grid as it is so a photo tagged under "Unassigned" (or
+          // untagged under a cat) stays put until the filters or page change.
+          refreshPhotoList={false}
+          onSaved={onTagsSaved}
           onDone={() => setEditing(false)}
         />
       )}
@@ -162,6 +197,11 @@ export default function PhotosPage() {
   const [zipError, setZipError] = useState(false);
 
   const { data: cats } = useCatOptions();
+  const activeCats = (cats ?? []).filter((cat) => cat.active);
+  const leftCats = (cats ?? []).filter((cat) => !cat.active);
+  // Tags saved on this page since the list loaded, by photo id.
+  const [savedTags, setSavedTags] = useState<Record<number, PhotoTags>>({});
+  const [viewing, setViewing] = useState<number | null>(null);
   const pickerCats = (cats ?? []).filter((cat) => catFitsScope(cat, scope));
 
   const { data: uploaders } = useQuery({
@@ -193,10 +233,20 @@ export default function PhotosPage() {
       return data;
     },
     placeholderData: keepPreviousData,
+    // Coming back to the tab mustn't reload the grid out from under someone
+    // tagging photos (see refreshPhotoList on PhotoTagEditor).
+    refetchOnWindowFocus: false,
   });
   const photos = data?.photos;
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const tagsOf = (photo: BrowsePhoto) => savedTags[photo.id] ?? photo.tags;
+  const viewerItems: PhotoViewerItem[] = (photos ?? []).map((photo) => ({
+    key: String(photo.id),
+    photoId: photo.id,
+    caption: tagLabel(tagsOf(photo)),
+    detail: photoDetail(photo),
+  }));
 
   function resetPaging<T>(setter: (v: T) => void) {
     return (v: T) => {
@@ -226,7 +276,7 @@ export default function PhotosPage() {
     <AppLayout width="5xl">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-bold">Photos</h1>
-        <PhotoUploadDialog cats={(cats ?? []).filter((cat) => cat.active)} />
+        <PhotoUploadDialog cats={activeCats} />
       </div>
 
       <div className="mb-6 flex flex-wrap items-end gap-3">
@@ -334,17 +384,29 @@ export default function PhotosPage() {
               isPlaceholderData && "opacity-60",
             )}
           >
-            {photos.map((photo) => (
+            {photos.map((photo, index) => (
               <PhotoTile
                 key={photo.id}
                 photo={photo}
+                tags={tagsOf(photo)}
+                onOpen={() => setViewing(index)}
+                onTagsSaved={(saved) =>
+                  setSavedTags((prev) => ({ ...prev, [saved.id]: saved.tags }))
+                }
+                leftCatOptions={leftCats}
                 canDownload={isAdmin}
                 canEditTags={isAdmin || photo.uploadedBy.id === myId}
                 canDelete={isAdmin || photo.uploadedBy.id === myId}
-                catOptions={cats ?? []}
+                catOptions={activeCats}
               />
             ))}
           </div>
+          <PhotoViewer
+            items={viewerItems}
+            index={viewing}
+            onIndexChange={setViewing}
+            onClose={() => setViewing(null)}
+          />
           <Pagination
             page={page}
             totalPages={totalPages}

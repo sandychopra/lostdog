@@ -71,6 +71,8 @@ export interface MedicalNote {
   id: number;
   catId: number;
   note: string;
+  urgent: boolean;
+  concernNotificationId: number | null;
   cat: { id: number; name: string };
 }
 

@@ -8,7 +8,8 @@ erDiagram
     Boolean email_verified 
     String image "❓"
     Role role 
-    DateTime deleted_at "❓"
+    DateTime deactivated_at "❓"
+    UserCategory categories 
     Boolean must_change_password 
     DateTime last_login_at "❓"
     DateTime last_active_at "❓"
@@ -323,6 +324,8 @@ erDiagram
     Int shift_report_id 
     Int cat_id 
     String note 
+    Boolean urgent 
+    Int concern_notification_id "❓"
     DateTime created_at 
     }
   
@@ -416,6 +419,7 @@ erDiagram
     "activity_log" }o--|o "user" : "actor"
     "medical_note" }o--|| "shift_report" : "shiftReport"
     "medical_note" }o--|| "cat" : "cat"
+    "medical_note" }o--|o "notification" : "concernNotification"
     "feedback" }o--|| "user" : "submittedBy"
     "feedback_comment" }o--|| "feedback" : "feedback"
     "feedback_comment" }o--|| "user" : "author"

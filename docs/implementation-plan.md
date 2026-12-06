@@ -50,7 +50,7 @@ Status: Done
 - Email/password login via Better Auth (sign-up disabled)
 - Database-backed sessions with validation middleware
 - Logout
-- Admin user CRUD: create (Volunteer or Admin), list, edit, soft-delete (not your own account)
+- Admin user CRUD: create (Volunteer or Admin), list, edit, deactivate/reactivate (not your own account)
 - Role guards for Volunteer vs Admin routes
 - Deleted users can't log in
 - Frontend: login screen

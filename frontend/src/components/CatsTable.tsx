@@ -344,7 +344,7 @@ export default function CatsTable({
     return (
       <Card className="items-center px-4 py-10 text-center">
         <p className="font-display text-lg font-semibold text-navy">No cats on the roster</p>
-        {isAdmin && <p className="text-sm text-muted-foreground">Add a cat when one arrives.</p>}
+        <p className="text-sm text-muted-foreground">Add a cat when one arrives.</p>
       </Card>
     );
   }
@@ -372,7 +372,7 @@ export default function CatsTable({
                   </Link>
                   <div className="-mt-1 -mr-2 flex shrink-0 items-center gap-1">
                     <Badge variant={statusBadge(cat).variant}>{statusBadge(cat).label}</Badge>
-                    {isAdmin && cat.active && <CatActions cat={cat} {...handlers} />}
+                    {cat.active && <CatActions cat={cat} canDelete={isAdmin} {...handlers} />}
                   </div>
                 </div>
                 <p className="text-sm text-muted-foreground">{detailsLabel(cat)}</p>
@@ -428,7 +428,8 @@ function CatActions({
   onManageSiblings,
   onChangeStatus,
   onReturnToRcc,
-}: CatActionHandlers & { cat: Cat }) {
+  canDelete,
+}: CatActionHandlers & { cat: Cat; canDelete: boolean }) {
   return (
     <div className="flex items-center gap-1">
       <DropdownMenu>
@@ -462,30 +463,32 @@ function CatActions({
             <LogOut className="h-4 w-4" />
             Return to RCC
           </DropdownMenuItem>
-          <DropdownMenuSeparator />
+          {(canDelete || cat.groupId !== null) && <DropdownMenuSeparator />}
           {cat.groupId !== null && (
             <DropdownMenuItem variant="destructive" onClick={() => onRemoveFromGroup(cat)}>
               <UserMinus className="h-4 w-4" />
               Remove from Kennel Mates
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem
-            variant="destructive"
-            disabled={cat.groupId !== null}
-            onClick={() => onDelete(cat)}
-          >
-            <Trash2 className="h-4 w-4" />
-            {cat.groupId !== null ? (
-              <span className="flex flex-col">
-                Delete
-                <span className="text-xs text-muted-foreground">
-                  Remove from kennel mates first
+          {canDelete && (
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={cat.groupId !== null}
+              onClick={() => onDelete(cat)}
+            >
+              <Trash2 className="h-4 w-4" />
+              {cat.groupId !== null ? (
+                <span className="flex flex-col">
+                  Delete
+                  <span className="text-xs text-muted-foreground">
+                    Remove from kennel mates first
+                  </span>
                 </span>
-              </span>
-            ) : (
-              "Delete"
-            )}
-          </DropdownMenuItem>
+              ) : (
+                "Delete"
+              )}
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

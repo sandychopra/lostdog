@@ -144,6 +144,41 @@ describe("ShiftReportDetailPage", () => {
     expect(within(section("Photos")).getByText("Oreo")).toBeInTheDocument();
   });
 
+  test("clicking a photo opens it larger with its caption", async () => {
+    renderReport();
+
+    await screen.findByRole("heading", { name: "Photos" });
+    within(section("Photos")).getAllByRole("button", { name: "View photo" })[0]!.click();
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "Oreo" })).toBeInTheDocument();
+  });
+
+  test("an urgent medical note shows an Urgent badge", async () => {
+    const saved = report.medicalNotes;
+    (report as { medicalNotes: unknown[] }).medicalNotes = [
+      {
+        id: 1,
+        catId: 9,
+        note: "Not eating",
+        urgent: true,
+        concernNotificationId: 4,
+        cat: { id: 9, name: "Oreo" },
+      },
+    ];
+    try {
+      renderReport();
+      const notes = within(
+        (await screen.findByRole("heading", { name: "Medical Notes" })).closest(
+          "section",
+        ) as HTMLElement,
+      );
+      expect(notes.getByText("Urgent")).toBeInTheDocument();
+      expect(notes.getByText("Not eating")).toBeInTheDocument();
+    } finally {
+      (report as { medicalNotes: unknown[] }).medicalNotes = saved;
+    }
+  });
+
   test("says when every reported kennel was occupied", async () => {
     const saved = report.kennelsStatus;
     report.kennelsStatus = saved.filter((k) => k.reportedState === "Occupied");

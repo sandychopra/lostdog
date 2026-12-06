@@ -8,11 +8,25 @@ import { prisma } from "./prisma.ts";
  * Account when they choose one. Callers validate input and check for a
  * duplicate email first. Returns the id.
  */
-export async function createUser({ name, email, role }: CreateUserInput): Promise<string> {
+export async function createUser({
+  name,
+  email,
+  role,
+  categories,
+}: CreateUserInput): Promise<string> {
   const userId = crypto.randomUUID();
   const now = new Date();
   await prisma.user.create({
-    data: { id: userId, name, email, emailVerified: false, role, createdAt: now, updatedAt: now },
+    data: {
+      id: userId,
+      name,
+      email,
+      emailVerified: false,
+      role,
+      categories,
+      createdAt: now,
+      updatedAt: now,
+    },
   });
   return userId;
 }
@@ -25,7 +39,7 @@ export async function createUser({ name, email, role }: CreateUserInput): Promis
  * for a generated one (see requireAuth). Only the create-admin script uses this.
  */
 export async function createUserWithPassword(
-  { name, email, password, role }: CreateUserInput & { password: string },
+  { name, email, password, role }: Omit<CreateUserInput, "categories"> & { password: string },
   { mustChangePassword = false }: { mustChangePassword?: boolean } = {},
 ): Promise<string> {
   const hashedPassword = await hashPassword(password);
