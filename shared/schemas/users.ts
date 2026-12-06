@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Role } from "../constants/role.ts";
+import { UserCategory } from "../constants/userCategory.ts";
 
 // Stored exactly as typed (the login form doesn't trim), but surrounding spaces
 // don't count toward the minimum, so an all-spaces password is still rejected.
@@ -15,6 +16,11 @@ export const createUserSchema = z.object({
   name: z.string().trim().min(3, "Name must be at least 3 characters"),
   email: z.email("Invalid email address"),
   role: z.enum(Role),
+  /** Any combination, or none; repeats are dropped. */
+  categories: z
+    .array(z.enum(UserCategory))
+    .default([])
+    .transform((list) => [...new Set(list)]),
 });
 
 export type CreateUserInput = z.infer<typeof createUserSchema>;

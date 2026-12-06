@@ -2,8 +2,6 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, Search } from "lucide-react";
 import { api } from "../lib/api";
-import { authClient } from "../lib/auth-client";
-import { Role } from "shared/constants/role.ts";
 import { CatStatus } from "shared/constants/catStatus.ts";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -58,9 +56,6 @@ const STATUS_FILTERS: [CatStatusFilter, string][] = [
 ];
 
 export default function CatsPage() {
-  const { data: session } = authClient.useSession();
-  const isAdmin = session?.user.role === Role.Admin;
-
   const [dialog, setDialog] = useState<DialogState>(null);
   const [status, setStatus] = useState<CatStatusFilter>("current");
   const [search, setSearch] = useState("");
@@ -98,14 +93,12 @@ export default function CatsPage() {
     <AppLayout width="5xl">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-bold">Cats</h1>
-        {isAdmin && (
-          <div className="flex gap-2">
-            <Button onClick={() => setDialog({ mode: "create" })}>
-              <Plus className="mr-1 h-4 w-4" />
-              New Cat
-            </Button>
-          </div>
-        )}
+        <div className="flex gap-2">
+          <Button onClick={() => setDialog({ mode: "create" })}>
+            <Plus className="mr-1 h-4 w-4" />
+            New Cat
+          </Button>
+        </div>
       </div>
       <div className="mb-6 flex flex-wrap items-end gap-3">
         <div className="relative w-full sm:w-64">
@@ -189,114 +182,112 @@ export default function CatsPage() {
         onChangeStatus={(cat) => setDialog({ mode: "status", cat })}
         onReturnToRcc={(cat) => setDialog({ mode: "returned-to-rcc", cat })}
       />
-      {isAdmin && (
-        <>
-          <Dialog
-            open={dialog !== null}
-            onOpenChange={(open) => {
-              if (!open) close();
-            }}
-          >
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>
-                  {dialog?.mode === "edit"
-                    ? "Edit Cat"
-                    : dialog?.mode === "edit-group"
-                      ? `Edit Kennel Mates${dialog.cat.group?.kennel ? ` · Kennel ${dialog.cat.group.kennel.number}` : ""}`
-                      : dialog?.mode === "siblings"
-                        ? `Siblings — ${dialog.cat.name}`
-                        : dialog?.mode === "status"
-                          ? `Change Status — ${dialog.cat.name}`
-                          : dialog?.mode === "returned-to-rcc"
-                            ? `Return to RCC — ${dialog.cat.name}`
-                            : "Create Cat"}
-                </DialogTitle>
-              </DialogHeader>
-              {dialog?.mode === "edit-group" ? (
-                <EditGroupForm groupId={dialog.cat.groupId!} />
-              ) : dialog?.mode === "siblings" ? (
-                <SiblingsForm catId={dialog.cat.id} />
-              ) : dialog?.mode === "status" ? (
-                <CatStatusForm cat={dialog.cat} onSuccess={close} />
-              ) : dialog?.mode === "returned-to-rcc" ? (
-                <ReturnToRccForm cat={dialog.cat} onSuccess={close} />
-              ) : (
-                <CatForm
-                  key={dialog?.mode === "edit" ? dialog.cat.id : "create"}
-                  cat={dialog?.mode === "edit" ? dialog.cat : undefined}
-                  onSuccess={close}
-                />
-              )}
-            </DialogContent>
-          </Dialog>
-          <AlertDialog
-            open={deletingCat !== null}
-            onOpenChange={(open) => {
-              if (!open) {
-                setDeletingCat(null);
-                deleteMutation.reset();
-              }
-            }}
-          >
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Delete Cat</AlertDialogTitle>
-                <AlertDialogDescription>
-                  Delete {deletingCat?.name} permanently? This is for a cat added by mistake and
-                  can&apos;t be undone. A cat with shift reports, photos or other history can&apos;t
-                  be deleted; use Returned to RCC to take it off the roster instead.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              {deleteMutation.isError && (
-                <ErrorAlert error={deleteMutation.error} fallback="Failed to delete cat" />
-              )}
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={() => deletingCat && deleteMutation.mutate(deletingCat.id)}
-                >
-                  Confirm
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-          <AlertDialog
-            open={removingFromGroup !== null}
-            onOpenChange={(open) => {
-              if (!open) {
-                setRemovingFromGroup(null);
-                removeFromGroupMutation.reset();
-              }
-            }}
-          >
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Remove from Kennel Mates</AlertDialogTitle>
-                <AlertDialogDescription>
-                  {removingFromGroup && removeFromKennelMatesText(removingFromGroup)}
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              {removeFromGroupMutation.isError && (
-                <ErrorAlert
-                  error={removeFromGroupMutation.error}
-                  fallback="Failed to remove cat from kennel mates"
-                />
-              )}
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={() =>
-                    removingFromGroup && removeFromGroupMutation.mutate(removingFromGroup)
-                  }
-                >
-                  Confirm
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        </>
-      )}
+      <>
+        <Dialog
+          open={dialog !== null}
+          onOpenChange={(open) => {
+            if (!open) close();
+          }}
+        >
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>
+                {dialog?.mode === "edit"
+                  ? "Edit Cat"
+                  : dialog?.mode === "edit-group"
+                    ? `Edit Kennel Mates${dialog.cat.group?.kennel ? ` · Kennel ${dialog.cat.group.kennel.number}` : ""}`
+                    : dialog?.mode === "siblings"
+                      ? `Siblings — ${dialog.cat.name}`
+                      : dialog?.mode === "status"
+                        ? `Change Status — ${dialog.cat.name}`
+                        : dialog?.mode === "returned-to-rcc"
+                          ? `Return to RCC — ${dialog.cat.name}`
+                          : "Create Cat"}
+              </DialogTitle>
+            </DialogHeader>
+            {dialog?.mode === "edit-group" ? (
+              <EditGroupForm groupId={dialog.cat.groupId!} />
+            ) : dialog?.mode === "siblings" ? (
+              <SiblingsForm catId={dialog.cat.id} />
+            ) : dialog?.mode === "status" ? (
+              <CatStatusForm cat={dialog.cat} onSuccess={close} />
+            ) : dialog?.mode === "returned-to-rcc" ? (
+              <ReturnToRccForm cat={dialog.cat} onSuccess={close} />
+            ) : (
+              <CatForm
+                key={dialog?.mode === "edit" ? dialog.cat.id : "create"}
+                cat={dialog?.mode === "edit" ? dialog.cat : undefined}
+                onSuccess={close}
+              />
+            )}
+          </DialogContent>
+        </Dialog>
+        <AlertDialog
+          open={deletingCat !== null}
+          onOpenChange={(open) => {
+            if (!open) {
+              setDeletingCat(null);
+              deleteMutation.reset();
+            }
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete Cat</AlertDialogTitle>
+              <AlertDialogDescription>
+                Delete {deletingCat?.name} permanently? This is for a cat added by mistake and
+                can&apos;t be undone. A cat with shift reports, photos or other history can&apos;t
+                be deleted; use Returned to RCC to take it off the roster instead.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            {deleteMutation.isError && (
+              <ErrorAlert error={deleteMutation.error} fallback="Failed to delete cat" />
+            )}
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => deletingCat && deleteMutation.mutate(deletingCat.id)}
+              >
+                Confirm
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+        <AlertDialog
+          open={removingFromGroup !== null}
+          onOpenChange={(open) => {
+            if (!open) {
+              setRemovingFromGroup(null);
+              removeFromGroupMutation.reset();
+            }
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Remove from Kennel Mates</AlertDialogTitle>
+              <AlertDialogDescription>
+                {removingFromGroup && removeFromKennelMatesText(removingFromGroup)}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            {removeFromGroupMutation.isError && (
+              <ErrorAlert
+                error={removeFromGroupMutation.error}
+                fallback="Failed to remove cat from kennel mates"
+              />
+            )}
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() =>
+                  removingFromGroup && removeFromGroupMutation.mutate(removingFromGroup)
+                }
+              >
+                Confirm
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </>
     </AppLayout>
   );
 }

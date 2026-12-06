@@ -2,11 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronLeft, ChevronRight, Lightbulb } from "lucide-react";
-import {
-  KENNEL_STATE_LABELS,
-  isKennelStateWorthReporting,
-  type KennelState,
-} from "shared/constants/kennelState.ts";
+import { KENNEL_STATE_LABELS, KennelState } from "shared/constants/kennelState.ts";
 import { NotificationType } from "shared/constants/notificationType.ts";
 import { Role } from "shared/constants/role.ts";
 import { shiftTypeLabel } from "shared/constants/shiftType.ts";
@@ -247,27 +243,55 @@ function KennelsCard() {
       return data.kennels;
     },
   });
-  const toCheck = (kennels ?? [])
-    .filter((k) => isKennelStateWorthReporting(k.state))
-    .sort((a, b) => a.number - b.number);
-  if (toCheck.length === 0) return null;
+  const sorted = [...(kennels ?? [])].sort((a, b) => a.number - b.number);
+  if (sorted.length === 0) return null;
+  // Occupied kennels are the normal case; everything else (empty, needs
+  // reset, planned for an arrival) is what a volunteer should look at.
+  const occupied = sorted.filter((k) => k.state === KennelState.Occupied);
+  const toCheck = sorted.filter((k) => k.state !== KennelState.Occupied);
   return (
-    <HomeCard title="Kennels to check" seeAll={{ to: "/kennels" }}>
-      <ul className="flex flex-wrap gap-3">
-        {toCheck.map((k) => (
-          <li key={k.id}>
-            <Link
-              to={`/kennels/${k.id}`}
-              className="flex flex-col items-center gap-1 rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              aria-label={`Kennel ${k.number}: ${KENNEL_STATE_LABELS[k.state]}`}
-            >
-              <KennelTile number={k.number} state={k.state} />
-              <span className="text-xs text-muted-foreground">{KENNEL_STATE_LABELS[k.state]}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+    <HomeCard title="Kennels" seeAll={{ to: "/kennels" }}>
+      <KennelGroup title="To check" kennels={toCheck} empty="Every kennel is occupied." />
+      <KennelGroup title="Occupied" kennels={occupied} empty="No kennels are occupied." />
     </HomeCard>
+  );
+}
+
+function KennelGroup({
+  title,
+  kennels,
+  empty,
+}: {
+  title: string;
+  kennels: { id: number; number: number; state: KennelState }[];
+  empty: string;
+}) {
+  return (
+    <section aria-label={title} className="space-y-2">
+      <h3 className="text-sm font-semibold text-muted-foreground">
+        {title} ({kennels.length})
+      </h3>
+      {kennels.length > 0 ? (
+        <ul className="flex flex-wrap gap-3">
+          {kennels.map((k) => (
+            <li key={k.id}>
+              <Link
+                to={`/kennels/${k.id}`}
+                className="flex flex-col items-center gap-1 rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                aria-label={`Kennel ${k.number}: ${KENNEL_STATE_LABELS[k.state]}`}
+              >
+                <KennelTile number={k.number} state={k.state} />
+                <span className="text-xs text-muted-foreground">
+                  {KENNEL_STATE_LABELS[k.state]}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted-foreground">{empty}</p>
+      )}
+    </section>
   );
 }
 
@@ -352,7 +376,7 @@ const OVERVIEW = [
 const TIPS = [
   "Your report saves as a draft as you go, so you can finish it later.",
   "Tag photos with the cats in them so they show up on each cat's page.",
-  "Spotted something wrong with a cat? Use Report medical concern so staff hear about it.",
+  "Spotted something wrong with a cat? Use Report urgent medical or behavior concern so staff hear about it.",
   "Something not working? Tell us through Feedback.",
 ];
 

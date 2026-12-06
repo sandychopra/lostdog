@@ -484,7 +484,7 @@ describe("medical concerns", () => {
 
     await user.click(screen.getByRole("radio", { name: "Medical" }));
     expect(headlines()).toEqual(["Pepsi"]);
-    expect(typeLabels()).toEqual(["Medical concern"]);
+    expect(typeLabels()).toEqual(["Urgent medical or behavior concern"]);
     expect(screen.getByText("Limping on front left paw")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "No action needed" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Mark handled" })).toBeNull();

@@ -1114,7 +1114,7 @@ export default function NotificationsPage() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Mark medical concern handled</DialogTitle>
+            <DialogTitle>Mark urgent medical or behavior concern handled</DialogTitle>
           </DialogHeader>
           <form
             className="space-y-4"

@@ -147,7 +147,9 @@ describe("HomePage", () => {
       "href",
       "/notifications?kind=medical",
     );
-    expect(medical.getByRole("button", { name: "Report medical concern" })).toBeInTheDocument();
+    expect(
+      medical.getByRole("button", { name: "Report urgent medical or behavior concern" }),
+    ).toBeInTheDocument();
     expect(card("Needs action 1").queryByText("Oreo")).toBeNull();
   });
 
@@ -156,21 +158,25 @@ describe("HomePage", () => {
     expect(card("Medical").getByText("Nothing open.")).toBeInTheDocument();
   });
 
-  test("lists only Empty and Needs reset kennels", async () => {
+  test("shows kennels to check apart from occupied ones", async () => {
     kennels = [
       { id: 1, number: 1, state: "Ready" },
       { id: 2, number: 2, state: "Occupied" },
       { id: 3, number: 3, state: "NeedsReset" },
     ];
     renderWithQuery(<HomePage />);
-    await screen.findByRole("heading", { name: "Kennels to check" });
-    const kennelCard = card("Kennels to check");
-    expect(kennelCard.getByRole("link", { name: "Kennel 1: Empty" })).toHaveAttribute(
+    await screen.findByRole("heading", { name: "Kennels" });
+    const toCheck = within(screen.getByRole("region", { name: "To check" }));
+    expect(toCheck.getByRole("link", { name: "Kennel 1: Empty" })).toHaveAttribute(
       "href",
       "/kennels/1",
     );
-    expect(kennelCard.getByRole("link", { name: "Kennel 3: Needs reset" })).toBeInTheDocument();
-    expect(kennelCard.queryByRole("link", { name: /Kennel 2/ })).toBeNull();
+    expect(toCheck.getByRole("link", { name: "Kennel 3: Needs reset" })).toBeInTheDocument();
+    expect(toCheck.queryByRole("link", { name: /Kennel 2/ })).toBeNull();
+
+    const occupied = within(screen.getByRole("region", { name: "Occupied" }));
+    expect(occupied.getByRole("link", { name: "Kennel 2: Occupied" })).toBeInTheDocument();
+    expect(occupied.queryByRole("link", { name: /Kennel 1/ })).toBeNull();
   });
 
   test("hands off the last shift's notes and shows recent announcements", async () => {
@@ -203,7 +209,7 @@ describe("HomePage", () => {
     await screen.findByRole("link", { name: "Start a shift report" });
     await waitFor(() => expect(get).toHaveBeenCalledWith("/api/shift-reports/latest"));
     expect(screen.queryByRole("heading", { name: /Needs action/ })).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Kennels to check" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Kennels" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Last shift" })).toBeNull();
   });
 

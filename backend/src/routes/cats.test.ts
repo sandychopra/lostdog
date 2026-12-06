@@ -33,6 +33,15 @@ function seedCat() {
 }
 
 describe("DELETE /api/cats/:id", () => {
+  test("is Admin-only", async () => {
+    const { cat } = seedCat();
+
+    const res = await server.call("DELETE", `/${cat.id}`, { id: "vol", role: "Volunteer" });
+
+    expect(res.status).toBe(403);
+    expect(db.where("cat", { id: cat.id })).toHaveLength(1);
+  });
+
   test("removes the cat's own notifications and move requests, leaving other cards alone", async () => {
     const { kennel, cat } = seedCat();
     const arrival = db.insert("notification", { type: "NewArrival", catId: cat.id });

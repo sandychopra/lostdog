@@ -277,8 +277,21 @@ describe("user schemas", () => {
 
   // Admins never set passwords; new users get an emailed invite link instead.
   test("a password sent by an admin is dropped", () => {
-    expect(createUserSchema.parse({ ...user, password: "secret123" })).toEqual(user);
-    expect(updateUserSchema.parse({ ...user, password: "secret123" })).toEqual(user);
+    expect(createUserSchema.parse({ ...user, password: "secret123" })).toEqual({
+      ...user,
+      categories: [],
+    });
+    expect(updateUserSchema.parse({ ...user, password: "secret123" })).toEqual({
+      ...user,
+      categories: [],
+    });
+  });
+
+  test("categories take any combination, drop repeats, and reject unknown ones", () => {
+    expect(
+      createUserSchema.parse({ ...user, categories: ["Student", "Trainer", "Student"] }).categories,
+    ).toEqual(["Student", "Trainer"]);
+    expect(createUserSchema.safeParse({ ...user, categories: ["Pilot"] }).success).toBe(false);
   });
 
   test("a short password is rejected", () => {

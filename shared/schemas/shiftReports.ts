@@ -169,6 +169,9 @@ function buildMedicalNoteSchema(strict: boolean) {
     id: z.coerce.number().int().positive().optional(),
     catId: z.coerce.number("Pick a cat").int().positive("Pick a cat"),
     note: strict ? note.min(1, "Write the note") : note.default(""),
+    urgent: z.boolean().default(false),
+    /** The urgent medical concern already raised for this note (MedicalNotesList). */
+    concernNotificationId: z.coerce.number().int().positive().optional(),
   });
 }
 

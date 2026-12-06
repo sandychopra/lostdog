@@ -50,6 +50,24 @@ beforeEach(() => {
 });
 
 describe("POST /api/users", () => {
+  test("saves the user's categories", async () => {
+    const res = await server.call("POST", "/", admin, {
+      ...newUser,
+      categories: ["Student", "Trainer", "Student"],
+    });
+
+    expect(res.status).toBe(201);
+    expect(db.where("user", { email: newUser.email })[0]?.categories).toEqual([
+      "Student",
+      "Trainer",
+    ]);
+  });
+
+  test("rejects an unknown category", async () => {
+    const res = await server.call("POST", "/", admin, { ...newUser, categories: ["Pilot"] });
+    expect(res.status).toBe(400);
+  });
+
   test("creates the user without a password and emails them an invite", async () => {
     const res = await server.call("POST", "/", admin, { ...newUser, password: "ignored-pass" });
 
@@ -97,6 +115,16 @@ describe("GET /api/users", () => {
 describe("PUT /api/users/:id", () => {
   const volunteerUpdate = { name: "Volunteer", email: "vol@example.org", role: "Volunteer" };
 
+  test("replaces the user's categories", async () => {
+    const res = await server.call("PUT", "/vol", admin, {
+      ...volunteerUpdate,
+      categories: ["Military", "Substitute"],
+    });
+
+    expect(res.status).toBe(200);
+    expect(db.where("user", { id: "vol" })[0]?.categories).toEqual(["Military", "Substitute"]);
+  });
+
   test("a password in the body is ignored: admins can't set one", async () => {
     const res = await server.call("PUT", "/vol", admin, {
       ...volunteerUpdate,
@@ -138,8 +166,13 @@ describe("POST /api/users/:id/password-link", () => {
     expect(res.status).toBe(502);
   });
 
-  test("is refused for a deleted user", async () => {
-    db.insert("user", { id: "gone", name: "Gone", email: "g@example.org", deletedAt: new Date() });
+  test("is refused for a deactivated user", async () => {
+    db.insert("user", {
+      id: "gone",
+      name: "Gone",
+      email: "g@example.org",
+      deactivatedAt: new Date(),
+    });
 
     const res = await server.call("POST", "/gone/password-link", admin);
 
@@ -161,9 +194,9 @@ describe("POST /api/users/:id/password-link", () => {
   });
 });
 
-describe("PUT /api/users/:id on a deleted user", () => {
-  test("is refused until the user is restored", async () => {
-    db.where("user", { id: "vol" })[0]!.deletedAt = new Date();
+describe("PUT /api/users/:id on a deactivated user", () => {
+  test("is refused until the user is reactivated", async () => {
+    db.where("user", { id: "vol" })[0]!.deactivatedAt = new Date();
 
     const res = await server.call("PUT", "/vol", admin, {
       name: "Renamed",
@@ -183,11 +216,11 @@ describe("GET /api/users", () => {
       name: "Gone",
       email: "gone@example.org",
       role: "Volunteer",
-      deletedAt: new Date(),
+      deactivatedAt: new Date(),
     });
   });
 
-  test("leaves deleted users out by default", async () => {
+  test("leaves deactivated users out by default", async () => {
     const res = await server.call("GET", "/", admin);
 
     expect(res.status).toBe(200);
@@ -196,8 +229,8 @@ describe("GET /api/users", () => {
     expect(ids).not.toContain("gone");
   });
 
-  test("includes them with ?includeDeleted=true", async () => {
-    const res = await server.call("GET", "/?includeDeleted=true", admin);
+  test("includes them with ?includeInactive=true", async () => {
+    const res = await server.call("GET", "/?includeInactive=true", admin);
 
     expect(res.status).toBe(200);
     const ids = (res.body.users as { id: string }[]).map((u) => u.id);
@@ -210,29 +243,56 @@ describe("GET /api/users", () => {
   });
 });
 
-describe("POST /api/users/:id/restore", () => {
-  test("clears deletedAt so the user can sign in again", async () => {
-    db.where("user", { id: "vol" })[0]!.deletedAt = new Date();
-
-    const res = await server.call("POST", "/vol/restore", admin);
+describe("POST /api/users/:id/deactivate", () => {
+  test("sets deactivatedAt and signs the user out", async () => {
+    const res = await server.call("POST", "/vol/deactivate", admin);
 
     expect(res.status).toBe(200);
-    expect(db.where("user", { id: "vol" })[0]?.deletedAt).toBeNull();
+    expect(db.where("user", { id: "vol" })[0]?.deactivatedAt).toBeInstanceOf(Date);
+    expect(db.where("session", { userId: "vol" })).toHaveLength(0);
   });
 
-  test("returns 409 for a user who isn't deleted", async () => {
-    const res = await server.call("POST", "/vol/restore", admin);
+  test("you can't deactivate yourself", async () => {
+    const res = await server.call("POST", "/admin/deactivate", admin);
+    expect(res.status).toBe(403);
+    expect(db.where("user", { id: "admin" })[0]?.deactivatedAt ?? null).toBeNull();
+  });
+
+  test("returns 409 for a user who is already deactivated", async () => {
+    db.where("user", { id: "vol" })[0]!.deactivatedAt = new Date();
+    const res = await server.call("POST", "/vol/deactivate", admin);
+    expect(res.status).toBe(409);
+  });
+
+  test("is Admin-only", async () => {
+    const res = await server.call("POST", "/admin/deactivate", { id: "vol", role: "Volunteer" });
+    expect(res.status).toBe(403);
+  });
+});
+
+describe("POST /api/users/:id/reactivate", () => {
+  test("clears deactivatedAt so the user can sign in again", async () => {
+    db.where("user", { id: "vol" })[0]!.deactivatedAt = new Date();
+
+    const res = await server.call("POST", "/vol/reactivate", admin);
+
+    expect(res.status).toBe(200);
+    expect(db.where("user", { id: "vol" })[0]?.deactivatedAt).toBeNull();
+  });
+
+  test("returns 409 for a user who isn't deactivated", async () => {
+    const res = await server.call("POST", "/vol/reactivate", admin);
     expect(res.status).toBe(409);
   });
 
   test("returns 404 for an unknown user", async () => {
-    const res = await server.call("POST", "/nobody/restore", admin);
+    const res = await server.call("POST", "/nobody/reactivate", admin);
     expect(res.status).toBe(404);
   });
 
   test("is Admin-only", async () => {
-    db.where("user", { id: "vol" })[0]!.deletedAt = new Date();
-    const res = await server.call("POST", "/vol/restore", { id: "vol", role: "Volunteer" });
+    db.where("user", { id: "vol" })[0]!.deactivatedAt = new Date();
+    const res = await server.call("POST", "/vol/reactivate", { id: "vol", role: "Volunteer" });
     expect(res.status).toBe(403);
   });
 });

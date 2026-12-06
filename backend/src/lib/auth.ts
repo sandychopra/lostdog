@@ -34,13 +34,13 @@ export const auth = betterAuth({
   databaseHooks: {
     session: {
       create: {
-        // Soft-deleted users keep their credentials, so block them at session creation.
+        // Deactivated users keep their credentials, so block them at session creation.
         before: async (session) => {
           const user = await prisma.user.findUnique({
             where: { id: session.userId },
-            select: { deletedAt: true },
+            select: { deactivatedAt: true },
           });
-          if (user?.deletedAt) {
+          if (user?.deactivatedAt) {
             throw new APIError("FORBIDDEN", { message: "This account has been deactivated." });
           }
         },
@@ -58,7 +58,7 @@ export const auth = betterAuth({
     sendResetPassword: async ({ user, url }) => {
       // Deactivated users get nothing, but the response is the same either way,
       // so the form doesn't reveal which emails have (active) accounts.
-      if ((user as { deletedAt?: Date | null }).deletedAt) return;
+      if ((user as { deactivatedAt?: Date | null }).deactivatedAt) return;
       try {
         await mailer.send(renderPasswordResetEmail(user, url));
       } catch (error) {
@@ -133,7 +133,7 @@ export const auth = betterAuth({
         defaultValue: "Volunteer",
         input: false,
       },
-      deletedAt: {
+      deactivatedAt: {
         type: "date",
         required: false,
         input: false,

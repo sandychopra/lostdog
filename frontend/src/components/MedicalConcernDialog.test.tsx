@@ -29,26 +29,64 @@ describe("MedicalConcernDialog", () => {
     const user = userEvent.setup();
     renderWithQuery(<ReportMedicalConcernButton />);
 
-    await user.click(screen.getByRole("button", { name: "Report medical concern" }));
+    await user.click(
+      screen.getByRole("button", { name: "Report urgent medical or behavior concern" }),
+    );
     const dialog = within(await screen.findByRole("dialog"));
-    await user.click(dialog.getByRole("button", { name: "Report concern" }));
+    await user.click(dialog.getByRole("button", { name: "Report urgent concern" }));
 
     expect(dialog.getByText("Pick a cat")).toBeInTheDocument();
     expect(dialog.getByText("Describe what's wrong")).toBeInTheDocument();
     expect(post).not.toHaveBeenCalled();
   });
 
+  test("a cat that's already been reported says so instead of sending another", async () => {
+    post.mockImplementationOnce(async () => ({
+      data: {
+        alreadyReported: true,
+        notification: {
+          id: 7,
+          message: "Limping",
+          createdAt: "2026-12-06T22:15:00.000Z",
+          createdBy: { id: "v", name: "Vera" },
+        },
+      },
+    }));
+    const user = userEvent.setup();
+    renderWithQuery(<ReportMedicalConcernButton />);
+
+    await user.click(
+      screen.getByRole("button", { name: "Report urgent medical or behavior concern" }),
+    );
+    await user.click(await screen.findByRole("combobox", { name: "Cat" }));
+    await user.click(await screen.findByRole("option", { name: "Oreo" }));
+    await user.type(screen.getByLabelText("What's wrong?"), "Not eating");
+    await user.click(screen.getByRole("button", { name: "Report urgent concern" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(await dialog.findByText(/Already reported by Vera/)).toBeInTheDocument();
+    expect(dialog.getByText("Limping")).toBeInTheDocument();
+    expect(dialog.getByRole("link", { name: "View concern" })).toHaveAttribute(
+      "href",
+      "/notifications?kind=medical",
+    );
+    await user.click(dialog.getByRole("button", { name: "OK" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   test("picks a cat in care, describes it and sends it", async () => {
     const user = userEvent.setup();
     renderWithQuery(<ReportMedicalConcernButton />);
 
-    await user.click(screen.getByRole("button", { name: "Report medical concern" }));
+    await user.click(
+      screen.getByRole("button", { name: "Report urgent medical or behavior concern" }),
+    );
     await user.click(await screen.findByRole("combobox", { name: "Cat" }));
     // Cats no longer in care aren't offered.
     expect(screen.queryByRole("option", { name: /Pepsi/ })).toBeNull();
     await user.click(await screen.findByRole("option", { name: "Oreo" }));
     await user.type(screen.getByLabelText("What's wrong?"), "Not eating");
-    await user.click(screen.getByRole("button", { name: "Report concern" }));
+    await user.click(screen.getByRole("button", { name: "Report urgent concern" }));
 
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith("/api/notifications/medical-concerns", {
@@ -73,7 +111,7 @@ describe("MedicalConcernDialog", () => {
     );
 
     expect(screen.getByLabelText("What's wrong?")).toHaveValue("Sneezing a lot");
-    await user.click(screen.getByRole("button", { name: "Report concern" }));
+    await user.click(screen.getByRole("button", { name: "Report urgent concern" }));
 
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith("/api/notifications/medical-concerns", {

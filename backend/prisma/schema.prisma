@@ -26,6 +26,15 @@ enum Role {
   Admin
 }
 
+/// What kind of volunteer someone is; a user can have any number of these.
+enum UserCategory {
+  Student
+  Military
+  Regular
+  Substitute
+  Trainer
+}
+
 enum FeedbackType {
   Bug
   Enhancement
@@ -143,18 +152,20 @@ enum ActivityAction {
 }
 
 model User {
-  id                 String    @id
+  id                 String         @id
   name               String
   email              String
-  emailVerified      Boolean   @default(false) @map("email_verified")
+  emailVerified      Boolean        @default(false) @map("email_verified")
   image              String?
-  role               Role      @default(Volunteer)
-  deletedAt          DateTime? @map("deleted_at")
-  mustChangePassword Boolean   @default(false) @map("must_change_password")
-  lastLoginAt        DateTime? @map("last_login_at")
-  lastActiveAt       DateTime? @map("last_active_at")
-  createdAt          DateTime  @default(now()) @map("created_at")
-  updatedAt          DateTime  @updatedAt @map("updated_at")
+  role               Role           @default(Volunteer)
+  /// Deactivated users can't sign in; their reports and photos stay.
+  deactivatedAt      DateTime?      @map("deactivated_at")
+  categories         UserCategory[] @default([])
+  mustChangePassword Boolean        @default(false) @map("must_change_password")
+  lastLoginAt        DateTime?      @map("last_login_at")
+  lastActiveAt       DateTime?      @map("last_active_at")
+  createdAt          DateTime       @default(now()) @map("created_at")
+  updatedAt          DateTime       @updatedAt @map("updated_at")
   sessions           Session[]
   accounts           Account[]
 
@@ -466,22 +477,22 @@ model ProbioticDose {
 }
 
 model Photo {
-  id             Int         @id @default(autoincrement())
+  id             Int          @id @default(autoincrement())
   // Null for a standalone photo uploaded from the Photos page.
   shiftReportId  Int?         @map("shift_report_id")
   shiftReport    ShiftReport? @relation(fields: [shiftReportId], references: [id], onDelete: Cascade)
-  uploadedById   String      @map("uploaded_by_id")
-  uploadedBy     User        @relation(fields: [uploadedById], references: [id])
-  storageKey     String      @map("storage_key")
+  uploadedById   String       @map("uploaded_by_id")
+  uploadedBy     User         @relation(fields: [uploadedById], references: [id])
+  storageKey     String       @map("storage_key")
   // Null when the thumbnail couldn't be generated (e.g. a HEIC sharp can't
   // decode); views then fall back to the original.
-  thumbnailKey   String?     @map("thumbnail_key")
-  uploadedAt     DateTime    @default(now()) @map("uploaded_at")
-  catEntryId     Int?        @map("cat_entry_id")
-  catEntry       CatEntry?   @relation(fields: [catEntryId], references: [id])
+  thumbnailKey   String?      @map("thumbnail_key")
+  uploadedAt     DateTime     @default(now()) @map("uploaded_at")
+  catEntryId     Int?         @map("cat_entry_id")
+  catEntry       CatEntry?    @relation(fields: [catEntryId], references: [id])
   // Random id the client generates once per queued photo, so a retried or
   // duplicated upload returns the existing row instead of a second copy.
-  clientUploadId String?     @unique @map("client_upload_id")
+  clientUploadId String?      @unique @map("client_upload_id")
 
   tags PhotoCatTag[]
 
@@ -639,6 +650,7 @@ model Notification {
 
   signTasks          SignTask[]
   kennelMoveRequests KennelMoveRequest[]
+  medicalNotes       MedicalNote[]
 
   @@index([catId])
   @@index([checklistId])
@@ -717,13 +729,18 @@ model ActivityLog {
 // note something about any cat in care, including one with no Food card on
 // the report.
 model MedicalNote {
-  id            Int         @id @default(autoincrement())
-  shiftReportId Int         @map("shift_report_id")
-  shiftReport   ShiftReport @relation(fields: [shiftReportId], references: [id], onDelete: Cascade)
-  catId         Int         @map("cat_id")
-  cat           Cat         @relation(fields: [catId], references: [id])
-  note          String
-  createdAt     DateTime    @default(now()) @map("created_at")
+  id                    Int           @id @default(autoincrement())
+  shiftReportId         Int           @map("shift_report_id")
+  shiftReport           ShiftReport   @relation(fields: [shiftReportId], references: [id], onDelete: Cascade)
+  catId                 Int           @map("cat_id")
+  cat                   Cat           @relation(fields: [catId], references: [id])
+  note                  String
+  /// Flagged urgent in the report; raising it alerts staff right away.
+  urgent                Boolean       @default(false)
+  /// The urgent medical concern raised for this note, so it's raised only once.
+  concernNotificationId Int?          @map("concern_notification_id")
+  concernNotification   Notification? @relation(fields: [concernNotificationId], references: [id], onDelete: SetNull)
+  createdAt             DateTime      @default(now()) @map("created_at")
 
   @@unique([shiftReportId, catId])
   @@index([catId])

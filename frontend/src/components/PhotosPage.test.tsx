@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithQuery } from "../test/render";
 
@@ -46,7 +46,17 @@ const get = mock(async (url: string, _config?: unknown) => {
 let role = "Admin";
 
 const post = mock(async (_url: string, _body?: unknown) => ({ data: { photo: { id: 99 } } }));
-mock.module("../lib/api", () => ({ api: { get, post, put: mock(async () => ({ data: {} })) } }));
+const catNames: Record<number, string> = { 1: "Whiskers", 2: "Ghost" };
+const put = mock(async (url: string, body: { catIds: number[] }) => ({
+  data: {
+    photo: {
+      id: Number(url.split("/")[3]),
+      tags: body.catIds.map((catId) => ({ catId, cat: { id: catId, name: catNames[catId] } })),
+      uploadedBy: { id: "u-other", name: "Other Volunteer" },
+    },
+  },
+}));
+mock.module("../lib/api", () => ({ api: { get, post, put } }));
 mock.module("../lib/auth-client", () => ({
   authClient: {
     useSession: () => ({ data: { user: { id: "u-me", name: "Me", role } }, isPending: false }),
@@ -60,6 +70,7 @@ describe("PhotosPage", () => {
   beforeEach(() => {
     get.mockClear();
     post.mockClear();
+    put.mockClear();
     photos = reportPhotos;
     total = 1;
   });
@@ -192,5 +203,57 @@ describe("PhotosPage", () => {
       "Uploaded 2 photos. Photos without a cat tag are under Unassigned.",
     );
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  test("the tag picker lists only current cats until the left-PetSmart box is checked", async () => {
+    role = "Admin";
+    const user = userEvent.setup();
+    renderWithQuery(<PhotosPage />);
+
+    await user.click(await screen.findByLabelText("Edit tags"));
+    await user.click(screen.getByRole("button", { name: "Add cat" }));
+    let list = screen.getByRole("listbox");
+    expect(within(list).getByRole("option", { name: "Whiskers" })).toBeInTheDocument();
+    expect(within(list).queryByRole("option", { name: /Ghost/ })).toBeNull();
+    await user.keyboard("{Escape}");
+
+    await user.click(screen.getByLabelText("Include cats that have left PetSmart"));
+    await user.click(screen.getByRole("button", { name: "Add cat" }));
+    list = screen.getByRole("listbox");
+    expect(within(list).getByRole("option", { name: "Ghost (left)" })).toBeInTheDocument();
+  });
+
+  test("a photo tagged under Unassigned stays on the page with its new tag", async () => {
+    role = "Admin";
+    const user = userEvent.setup();
+    renderWithQuery(<PhotosPage />);
+
+    await user.click(await screen.findByRole("radio", { name: "Unassigned" }));
+    await waitFor(() => expect(lastPhotosParams()).toMatchObject({ scope: "unassigned" }));
+    const fetches = get.mock.calls.filter(([url]) => url === "/api/photos").length;
+
+    await user.click(await screen.findByLabelText("Edit tags"));
+    await user.click(screen.getByRole("button", { name: "Add cat" }));
+    await user.click(within(screen.getByRole("listbox")).getByRole("option", { name: "Whiskers" }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/api/photos/7/tags", { catIds: [1] }));
+
+    await user.keyboard("{Escape}"); // close the cat list
+    await user.click(screen.getByRole("button", { name: "Done" }));
+
+    // The tile stays, its label updates in place, and the list isn't reloaded.
+    expect(await screen.findByText("Whiskers", { selector: "span" })).toBeInTheDocument();
+    expect(screen.queryByText("Unassigned", { selector: "span" })).toBeNull();
+    expect(get.mock.calls.filter(([url]) => url === "/api/photos").length).toBe(fetches);
+  });
+
+  test("clicking a photo opens it larger with its tags", async () => {
+    role = "Admin";
+    const user = userEvent.setup();
+    renderWithQuery(<PhotosPage />);
+
+    await user.click(await screen.findByRole("button", { name: "View photo" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "Unassigned" })).toBeInTheDocument();
+    expect(within(dialog).getByText(/by Other Volunteer/)).toBeInTheDocument();
   });
 });

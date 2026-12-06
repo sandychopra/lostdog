@@ -4,6 +4,7 @@ import {
   KENNEL_STATE_LABELS,
   isKennelStateWorthReporting,
 } from "shared/constants/kennelState.ts";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
 import { api } from "../lib/api";
@@ -12,6 +13,7 @@ import { Badge } from "./ui/badge";
 import { Skeleton } from "./ui/skeleton";
 import { Card } from "./ui/card";
 import AuthenticatedImage from "./AuthenticatedImage";
+import PhotoViewer from "./PhotoViewer";
 import ShiftReportHeader from "./ShiftReportHeader";
 import type { CatEntry, ShiftReport } from "./ShiftReportsTable";
 import AppLayout from "./AppLayout";
@@ -84,6 +86,7 @@ function FoodSection({ entries }: { entries: CatEntry[] }) {
 
 export default function ShiftReportDetailPage() {
   const { id } = useParams();
+  const [viewing, setViewing] = useState<number | null>(null);
 
   const {
     data: report,
@@ -107,6 +110,9 @@ export default function ShiftReportDetailPage() {
         ),
       ]
     : [];
+  const photoCaptions = photos.map(({ photo, fallbackLabel }) =>
+    photo.tags.length > 0 ? photo.tags.map((t) => t.cat.name).join(", ") : fallbackLabel,
+  );
   const kennelsToReport = (report?.kennelsStatus ?? []).filter((k) =>
     isKennelStateWorthReporting(k.reportedState),
   );
@@ -150,7 +156,10 @@ export default function ShiftReportDetailPage() {
               <h2 className="text-lg font-semibold">Medical Notes</h2>
               {report.medicalNotes.map((m) => (
                 <Card key={m.id} size="sm" className="gap-0 p-3">
-                  <p className="font-medium">{m.cat.name}</p>
+                  <p className="flex items-center gap-2 font-medium">
+                    {m.cat.name}
+                    {m.urgent && <Badge variant="destructive">Urgent</Badge>}
+                  </p>
                   <p className="whitespace-pre-line">{m.note}</p>
                 </Card>
               ))}
@@ -211,21 +220,35 @@ export default function ShiftReportDetailPage() {
             <section className="mt-6 space-y-2">
               <h2 className="text-lg font-semibold">Photos</h2>
               <div className="flex flex-wrap gap-2">
-                {photos.map(({ photo, fallbackLabel }) => (
+                {photos.map(({ photo }, index) => (
                   <div key={photo.id} className="w-24">
-                    <AuthenticatedImage
-                      photoId={photo.id}
-                      alt="Shift report photo"
-                      className="h-24 w-full rounded-md object-cover"
-                    />
-                    <p className="truncate text-xs text-muted-foreground">
-                      {photo.tags.length > 0
-                        ? photo.tags.map((t) => t.cat.name).join(", ")
-                        : fallbackLabel}
-                    </p>
+                    <button
+                      type="button"
+                      className="block w-full cursor-zoom-in rounded-md"
+                      aria-label="View photo"
+                      onClick={() => setViewing(index)}
+                    >
+                      <AuthenticatedImage
+                        photoId={photo.id}
+                        alt="Shift report photo"
+                        className="h-24 w-full rounded-md object-cover"
+                      />
+                    </button>
+                    <p className="truncate text-xs text-muted-foreground">{photoCaptions[index]}</p>
                   </div>
                 ))}
               </div>
+              <PhotoViewer
+                items={photos.map(({ photo }, index) => ({
+                  key: String(photo.id),
+                  photoId: photo.id,
+                  caption: photoCaptions[index]!,
+                  detail: `by ${photo.uploadedBy.name}`,
+                }))}
+                index={viewing}
+                onIndexChange={setViewing}
+                onClose={() => setViewing(null)}
+              />
             </section>
           )}
         </>

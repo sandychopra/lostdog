@@ -1,4 +1,4 @@
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -8,8 +8,10 @@ import {
   type UpdateUserInput,
 } from "shared/schemas/users.ts";
 import { Role } from "shared/constants/role.ts";
+import { USER_CATEGORIES, type UserCategory } from "shared/constants/userCategory.ts";
 import { api } from "../lib/api";
 import { Button } from "./ui/button";
+import { Checkbox } from "./ui/checkbox";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { NativeSelect, NativeSelectOption } from "./ui/native-select";
@@ -21,6 +23,7 @@ interface UserData {
   name: string;
   email: string;
   role: Role;
+  categories: UserCategory[];
 }
 
 interface UserFormProps {
@@ -33,12 +36,14 @@ export default function UserForm({ user, onSuccess }: UserFormProps) {
   const isEdit = !!user;
   const queryClient = useQueryClient();
 
-  const form = useForm<CreateUserInput | UpdateUserInput>({
+  // Create and update share one shape; let RHF infer the raw and parsed types.
+  const form = useForm({
     resolver: zodResolver(isEdit ? updateUserSchema : createUserSchema),
     defaultValues: {
       name: user?.name ?? "",
       email: user?.email ?? "",
       role: user?.role ?? Role.Volunteer,
+      categories: user?.categories ?? [],
     },
   });
 
@@ -98,6 +103,38 @@ export default function UserForm({ user, onSuccess }: UserFormProps) {
           </NativeSelect>
           <ErrorMessage message={form.formState.errors.role?.message} />
         </div>
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">Categories (optional)</legend>
+          <Controller
+            control={form.control}
+            name="categories"
+            render={({ field }) => {
+              const selected = field.value ?? [];
+              return (
+                <div className="flex flex-wrap gap-x-5 gap-y-2">
+                  {USER_CATEGORIES.map((category) => (
+                    <div key={category} className="flex items-center gap-2">
+                      <Checkbox
+                        id={`category-${category}`}
+                        checked={selected.includes(category)}
+                        onCheckedChange={(checked) =>
+                          field.onChange(
+                            checked === true
+                              ? [...selected, category]
+                              : selected.filter((c) => c !== category),
+                          )
+                        }
+                      />
+                      <Label htmlFor={`category-${category}`} className="font-normal">
+                        {category}
+                      </Label>
+                    </div>
+                  ))}
+                </div>
+              );
+            }}
+          />
+        </fieldset>
         {!isEdit && (
           <p className="text-sm text-muted-foreground">
             We&apos;ll email them a link to choose their own password. The link is valid for 7 days.
