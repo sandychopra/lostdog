@@ -150,4 +150,27 @@ describe("medical concerns", () => {
 
     expect((await comment(n.id)).status).toBe(200);
   });
+
+  test("locks the comment for volunteers once it's handled or dismissed", async () => {
+    const handled = db.insert("notification", {
+      type: NotificationType.MedicalConcern,
+      catId: 1,
+      resolved: true,
+      comment: "Vet checked, sprain",
+    });
+    const dismissed = db.insert("notification", {
+      type: NotificationType.MedicalConcern,
+      catId: 1,
+      dismissed: true,
+    });
+
+    expect((await comment(handled.id)).status).toBe(403);
+    expect((await comment(dismissed.id)).status).toBe(403);
+    expect(db.get("notification", handled.id).comment).toBe("Vet checked, sprain");
+
+    const res = await server.call("PATCH", `/${handled.id}/comment`, admin, {
+      comment: "Vet checked, sprain. Recheck Friday",
+    });
+    expect(res.status).toBe(200);
+  });
 });

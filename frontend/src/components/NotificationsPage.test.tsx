@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import userEvent from "@testing-library/user-event";
@@ -505,6 +505,27 @@ describe("medical concerns", () => {
         note: "Vet checked, sprain",
       }),
     );
+    role = "Volunteer";
+  });
+
+  test("once handled, only an Admin can edit its note", async () => {
+    current = [
+      notification(20, "MedicalConcern", {
+        cat: pepsi,
+        resolved: true,
+        comment: "Vet checked, sprain",
+        commentedBy: { id: "a", name: "Ana" },
+      }),
+    ];
+    role = "Volunteer";
+    await renderPage();
+    expect(await screen.findByText("Vet checked, sprain")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit comment" })).toBeNull();
+    cleanup();
+
+    role = "Admin";
+    await renderPage();
+    expect(await screen.findByRole("button", { name: "Edit comment" })).toBeInTheDocument();
     role = "Volunteer";
   });
 });

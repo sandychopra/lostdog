@@ -795,6 +795,15 @@ export default function NotificationsPage() {
     );
   }
 
+  // A handled medical concern's comment is the Admin's note on what was done.
+  function isCommentLocked(notification: Notification) {
+    return (
+      notification.type === NotificationType.MedicalConcern &&
+      (notification.resolved || notification.dismissed) &&
+      !isAdmin
+    );
+  }
+
   function renderComment(notification: Notification) {
     const isCommenting = commentEditingId === notification.id;
     return (
@@ -842,7 +851,7 @@ export default function NotificationsPage() {
             )}
             {/* Nothing to do on an informational card, so nothing to note either;
                 any comment it already had stays visible, read-only. */}
-            {!isInformational(notification) && (
+            {!isInformational(notification) && !isCommentLocked(notification) && (
               <Button
                 variant="ghost"
                 size="sm"
