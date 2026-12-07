@@ -84,10 +84,11 @@ export const notificationCommentSchema = z.object({
 });
 export type NotificationCommentInput = z.infer<typeof notificationCommentSchema>;
 
-// Any signed-in user can "Cancel task" on a notification (closed without being
-// done), saying why, with an optional short note.
+// An Admin can "Cancel task" on a notification (closed without being done),
+// with an optional short note. The reason is no longer asked for; older app
+// versions may still send one, and cards closed with one keep showing it.
 export const dismissNotificationSchema = z.object({
-  reason: z.enum(DISMISS_REASONS, { error: "Pick a reason" }),
+  reason: z.enum(DISMISS_REASONS).optional(),
   note: z
     .string()
     .trim()

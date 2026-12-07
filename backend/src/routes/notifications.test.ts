@@ -239,44 +239,52 @@ describe("Cancel task (PATCH /:id/dismiss) and reopen", () => {
     return { n, task };
   }
 
-  test("needs a reason", async () => {
+  test("is Admin-only: Volunteers just tick steps off", async () => {
     const { n } = openSignCard();
 
     const res = await server.call("PATCH", `/${n.id}/dismiss`, volunteer, { note: "late" });
 
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(403);
     expect(db.get("notification", n.id).resolved).toBe(false);
   });
 
-  test("saves the reason and note, and cancels the open steps", async () => {
+  test("needs no reason; saves the note and cancels the open steps", async () => {
     const { n, task } = openSignCard();
 
-    const res = await server.call("PATCH", `/${n.id}/dismiss`, volunteer, {
-      reason: "Missed",
-      note: "Cat left before the sign went up",
+    const res = await server.call("PATCH", `/${n.id}/dismiss`, admin, {
+      note: "Move no longer needed",
     });
 
     expect(res.status).toBe(200);
     expect(db.get("notification", n.id)).toMatchObject({
       resolved: true,
       dismissed: true,
-      dismissReason: "Missed",
-      dismissNote: "Cat left before the sign went up",
+      dismissReason: null,
+      dismissNote: "Move no longer needed",
     });
     expect(task.state).toBe("Cancelled");
+  });
+
+  test("still accepts a reason from an older app version", async () => {
+    const { n } = openSignCard();
+
+    const res = await server.call("PATCH", `/${n.id}/dismiss`, admin, { reason: "Missed" });
+
+    expect(res.status).toBe(200);
+    expect(db.get("notification", n.id).dismissReason).toBe("Missed");
   });
 
   test("rejects an unknown reason", async () => {
     const { n } = openSignCard();
 
-    const res = await server.call("PATCH", `/${n.id}/dismiss`, volunteer, { reason: "Bored" });
+    const res = await server.call("PATCH", `/${n.id}/dismiss`, admin, { reason: "Bored" });
 
     expect(res.status).toBe(400);
   });
 
   test("an Admin reopening it clears the reason and puts the sign step back", async () => {
     const { n, task } = openSignCard();
-    await server.call("PATCH", `/${n.id}/dismiss`, volunteer, { reason: "AlreadyDone" });
+    await server.call("PATCH", `/${n.id}/dismiss`, admin, { reason: "Missed", note: "x" });
 
     const res = await server.call("PATCH", `/${n.id}/reopen`, admin);
 
