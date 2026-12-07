@@ -6,6 +6,7 @@ import { SignAction } from "shared/constants/signAction.ts";
 import { ChecklistActionType } from "shared/constants/checklistActionType.ts";
 import { TaskState } from "shared/constants/taskState.ts";
 import { DewormerStatus } from "shared/constants/dewormerStatus.ts";
+import { DISMISS_REASON_BADGES, type DismissReason } from "shared/constants/dismissReason.ts";
 
 export interface NotificationCat {
   id: number;
@@ -13,6 +14,7 @@ export interface NotificationCat {
   status: string;
   pickupAt: string | null;
   pickedUpAt: string | null;
+  pickedUpById: string | null;
   dewormerStatus: DewormerStatus;
   dewormerDueDate: string | null;
   needsProbiotic: boolean;
@@ -82,6 +84,8 @@ export interface Notification {
   resolvedAt: string | null;
   resolvedBy: { id: string; name: string } | null;
   dismissed: boolean;
+  /** Why it was closed with Close task; null on cards closed before reasons existed. */
+  dismissReason: DismissReason | null;
   dismissNote: string | null;
   createdBy: { id: string; name: string } | null;
   comment: string | null;
@@ -249,7 +253,9 @@ export function getSubActions(notification: Notification): SubAction[] {
             ? {
                 kind: "confirmPickup",
                 id: cat.id,
-                label: `Confirm pickup — scheduled ${new Date(cat.pickupAt).toLocaleString()}`,
+                label: `Confirm pickup — scheduled ${new Date(cat.pickupAt).toLocaleString()}${
+                  new Date(cat.pickupAt).getTime() < Date.now() ? " (time has passed)" : ""
+                }`,
                 status: "open",
                 enabled: true,
               }
@@ -349,10 +355,26 @@ export function getSubActions(notification: Notification): SubAction[] {
       return [];
   }
 }
-// Overdue dewormer or probiotic: the card's kennel tile turns gold and its
-// status reads Overdue.
+// An Adopted cat whose scheduled pickup time has passed with no pickup confirmed.
+export function isPickupOverdue(notification: Notification): boolean {
+  const cat = notification.cat;
+  return (
+    notification.type === NotificationType.Adopted &&
+    !notification.resolved &&
+    !notification.dismissed &&
+    cat !== null &&
+    cat.status === "Adopted" &&
+    cat.pickedUpAt === null &&
+    cat.pickupAt !== null &&
+    new Date(cat.pickupAt).getTime() < Date.now()
+  );
+}
+
+// Overdue dewormer, probiotic or pickup: the card's kennel tile turns gold and
+// its status reads Overdue.
 export function isOverdue(notification: Notification): boolean {
   if (notification.resolved || !notification.cat) return false;
+  if (notification.type === NotificationType.Adopted) return isPickupOverdue(notification);
   if (notification.type === NotificationType.DewormerDue)
     return isDewormerOverdue(notification.cat);
   if (notification.type === NotificationType.ProbioticNeeded)
@@ -364,10 +386,16 @@ export function statusBadge(notification: Notification): {
   label: string;
   variant: "secondary" | "warning" | "destructive";
 } {
-  if (notification.dismissed) return { label: "No action needed", variant: "secondary" };
-  // Nothing to do was ever attached, so "Resolved" would mislead.
+  if (notification.dismissed) {
+    const label = notification.dismissReason
+      ? DISMISS_REASON_BADGES[notification.dismissReason]
+      : "Closed";
+    return { label, variant: "secondary" };
+  }
+  // Nothing to do was ever attached, so "Done" would mislead.
   if (isInformational(notification)) return { label: "Informational", variant: "secondary" };
-  if (notification.resolved) return { label: "Resolved", variant: "secondary" };
+  // "Done" to match the Done chip that lists these cards.
+  if (notification.resolved) return { label: "Done", variant: "secondary" };
   if (isOverdue(notification)) return { label: "Overdue", variant: "destructive" };
   if (notification.type === NotificationType.ProbioticNeeded)
     return { label: "Open", variant: "warning" };
@@ -429,7 +457,7 @@ export const MEDICAL_TYPES: NotificationType[] = [
   NotificationType.MedicalConcern,
 ];
 // The one filter on the page (besides date and cat). Every card is exactly one:
-// - Done: finished work — a task card that's closed, or one marked "No action needed".
+// - Done: finished work — a task card that's closed, or one closed with Close task.
 // - Medical: an open dewormer, probiotic or medical-concern notice.
 // - Needs action: a task still open to tick off (signs, pickup, moves, resets,
 //   checklists).

@@ -16,11 +16,14 @@ import {
   InvalidCatStatusTransitionError,
   InvalidPickupError,
   InvalidReadmitError,
+  PickupUndoConflictError,
   readmitCat,
   returnCatToRcc,
   SignTaskConflictError,
   uncompleteSignTask,
+  undoPickup,
 } from "./catStatus.ts";
+import { completeKennelReset } from "./kennelResets.ts";
 
 const ADMIN = "admin-1";
 const VOLUNTEER = "volunteer-1";
@@ -584,6 +587,146 @@ describe("confirmPickup", () => {
     await confirmPickup(db.tx, { catId: cat.id, actorId: VOLUNTEER });
 
     expect(kennel.state).toBe(KennelState.NeedsReset);
+  });
+});
+
+describe("undoPickup", () => {
+  async function adoptAndPickUp(catId: number, { postSign = false } = {}) {
+    if (postSign) {
+      await changeAndPostSign(catId, CatStatus.Adopted);
+      db.get("cat", catId).pickupAt = new Date("2026-12-05T17:00:00Z");
+    } else {
+      await changeCatStatus(db.tx, {
+        catId,
+        targetStatus: CatStatus.Adopted,
+        pickupAt: new Date("2026-12-05T17:00:00Z"),
+        actorId: ADMIN,
+      });
+    }
+    await confirmPickup(db.tx, { catId, actorId: VOLUNTEER });
+  }
+
+  test("puts a solo cat back in its kennel as Adopted and reopens what the pickup closed", async () => {
+    const cat = seedCat();
+    db.insert("notification", { type: NotificationType.DewormerDue, catId: cat.id });
+    await adoptAndPickUp(cat.id);
+    const pickupAt = cat.pickupAt;
+
+    await undoPickup(db.tx, { catId: cat.id, actorId: VOLUNTEER });
+
+    expect(cat).toMatchObject({
+      status: CatStatus.Adopted,
+      active: true,
+      kennelId: kennel.id,
+      pickedUpById: null,
+      pickedUpAt: null,
+      pickupAt,
+    });
+    expect(kennel.state).toBe(KennelState.Occupied);
+    expect(db.where("notification", { type: NotificationType.PickedUp })).toHaveLength(0);
+    expect(db.where("notification", { type: NotificationType.KennelNeedsReset })).toHaveLength(0);
+    expect(
+      openNotifications(cat.id)
+        .map((n) => n.type)
+        .sort(),
+    ).toEqual([NotificationType.Adopted, NotificationType.DewormerDue].sort());
+    // The Adopted sign never went up, so its task is open again.
+    expect(db.where("signTask", { catId: cat.id, action: SignAction.PostAdopted })).toEqual([
+      expect.objectContaining({ state: TaskState.Open }),
+    ]);
+    expect(
+      activity("Cat", cat.id).some((a) => String(a.description).startsWith("Pickup undone")),
+    ).toBe(true);
+  });
+
+  test("leaves cards closed before the pickup closed", async () => {
+    const cat = seedCat();
+    const earlier = db.insert("notification", {
+      type: NotificationType.NewArrival,
+      catId: cat.id,
+      resolved: true,
+      resolvedAt: new Date("2026-01-01T00:00:00Z"),
+      resolvedById: VOLUNTEER,
+    });
+    await adoptAndPickUp(cat.id);
+
+    await undoPickup(db.tx, { catId: cat.id, actorId: ADMIN });
+
+    expect(earlier.resolved).toBe(true);
+  });
+
+  test("a cat that left a group rejoins the kennel mates still there", async () => {
+    const group = db.insert("group", { kennelId: kennel.id });
+    const cat = seedCat({ kennelId: null, groupId: group.id });
+    const mate = seedCat({ name: "Sprite", kennelId: null, groupId: group.id });
+    await adoptAndPickUp(cat.id, { postSign: true });
+    expect(mate.groupId).toBeNull();
+
+    await undoPickup(db.tx, { catId: cat.id, actorId: ADMIN });
+
+    expect(cat.groupId).not.toBeNull();
+    expect(mate.groupId).toBe(cat.groupId);
+    expect(db.get("group", cat.groupId as number).kennelId).toBe(kennel.id);
+    expect(cat.active).toBe(true);
+  });
+
+  test("the open remove-sign task on the Picked Up card goes with it", async () => {
+    const group = db.insert("group", { kennelId: kennel.id });
+    const cat = seedCat({ kennelId: null, groupId: group.id });
+    seedCat({ name: "Sprite", kennelId: null, groupId: group.id });
+    seedCat({ name: "Nehi", kennelId: null, groupId: group.id });
+    await adoptAndPickUp(cat.id, { postSign: true });
+
+    await undoPickup(db.tx, { catId: cat.id, actorId: ADMIN });
+
+    expect(db.where("signTask", { catId: cat.id, action: SignAction.RemoveAdopted })).toHaveLength(
+      0,
+    );
+    expect(cat.groupId).toBe(group.id);
+  });
+
+  test("is blocked once the remove-sign task is done", async () => {
+    const group = db.insert("group", { kennelId: kennel.id });
+    const cat = seedCat({ kennelId: null, groupId: group.id });
+    seedCat({ name: "Sprite", kennelId: null, groupId: group.id });
+    seedCat({ name: "Nehi", kennelId: null, groupId: group.id });
+    await adoptAndPickUp(cat.id, { postSign: true });
+    const remove = openRemoveTasks(cat.id, SignAction.RemoveAdopted)[0]!;
+    await completeSignTask(db.tx, { signTaskId: remove.id, actorId: VOLUNTEER });
+
+    await expect(undoPickup(db.tx, { catId: cat.id, actorId: ADMIN })).rejects.toBeInstanceOf(
+      PickupUndoConflictError,
+    );
+    expect(cat.status).toBe(CatStatus.PickedUp);
+  });
+
+  test("is blocked once the kennel has been reset", async () => {
+    const cat = seedCat();
+    await adoptAndPickUp(cat.id);
+    await completeKennelReset(db.tx, { kennelId: kennel.id, actorId: VOLUNTEER });
+
+    await expect(undoPickup(db.tx, { catId: cat.id, actorId: ADMIN })).rejects.toThrow(
+      /reset since/,
+    );
+  });
+
+  test("is blocked for a pickup recorded without its kennel", async () => {
+    const cat = seedCat({ status: CatStatus.PickedUp, active: false, kennelId: null });
+    cat.pickedUpAt = new Date();
+    cat.pickedUpById = VOLUNTEER;
+    db.insert("notification", { type: NotificationType.PickedUp, catId: cat.id, resolved: true });
+
+    await expect(undoPickup(db.tx, { catId: cat.id, actorId: ADMIN })).rejects.toThrow(
+      /Bring back to PetSmart/,
+    );
+  });
+
+  test("rejects a cat that isn't picked up", async () => {
+    const cat = seedCat({ status: CatStatus.Adopted });
+
+    await expect(undoPickup(db.tx, { catId: cat.id, actorId: ADMIN })).rejects.toBeInstanceOf(
+      PickupUndoConflictError,
+    );
   });
 });
 

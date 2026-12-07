@@ -17,6 +17,7 @@ const blankNotification = {
   resolvedAt: null,
   resolvedBy: null,
   dismissed: false,
+  dismissReason: null,
   dismissNote: null,
   createdBy: null,
   comment: null,
