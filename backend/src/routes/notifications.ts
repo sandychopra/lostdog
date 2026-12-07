@@ -341,7 +341,7 @@ router.patch("/:id/resolve", requireAuth, requireAdmin, async (req, res: Respons
   res.json({ notification });
 });
 
-// "Close task": any Volunteer or Admin can close any open notification
+// "Cancel task": any Volunteer or Admin can close any open notification
 // (except a medical concern, which only an Admin can close)
 // without doing it, saying why, with an optional note. Its open sign tasks and kennel move
 // request are cancelled with it; the cat/kennel itself is left unchanged
@@ -400,7 +400,7 @@ router.patch("/:id/dismiss", requireAuth, async (req, res: Response) => {
   res.json({ notification });
 });
 
-// Admin-only undo of "Close task": puts back the sign task / kennel move it
+// Admin-only undo of "Cancel task": puts back the sign task / kennel move it
 // cancelled where they still apply (see reopenNotification).
 router.patch("/:id/reopen", requireAuth, requireAdmin, async (req, res: Response) => {
   const id = Number(req.params.id);

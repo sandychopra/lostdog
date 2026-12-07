@@ -84,7 +84,7 @@ export const notificationCommentSchema = z.object({
 });
 export type NotificationCommentInput = z.infer<typeof notificationCommentSchema>;
 
-// Any signed-in user can "Close task" on a notification (closed without being
+// Any signed-in user can "Cancel task" on a notification (closed without being
 // done), saying why, with an optional short note.
 export const dismissNotificationSchema = z.object({
   reason: z.enum(DISMISS_REASONS, { error: "Pick a reason" }),

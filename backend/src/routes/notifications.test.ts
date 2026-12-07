@@ -179,7 +179,7 @@ describe("medical concerns", () => {
     });
   });
 
-  test("an Admin can still close it with Close task", async () => {
+  test("an Admin can still close it with Cancel task", async () => {
     const n = db.insert("notification", {
       type: NotificationType.MedicalConcern,
       catId: 1,
@@ -225,7 +225,7 @@ describe("medical concerns", () => {
   });
 });
 
-describe("Close task (PATCH /:id/dismiss) and reopen", () => {
+describe("Cancel task (PATCH /:id/dismiss) and reopen", () => {
   function openSignCard() {
     const cat = db.insert("cat", { name: "Mocha", status: "Adopted", active: true });
     const n = db.insert("notification", { type: NotificationType.Adopted, catId: cat.id });
