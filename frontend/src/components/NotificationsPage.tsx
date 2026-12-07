@@ -12,6 +12,7 @@ import {
   type SubAction,
   type SubActionKind,
   getSubActions,
+  formatWhen,
   isAboutDepartedCat,
   isInformational,
   isNotYetDue,
@@ -38,7 +39,7 @@ import { Checkbox } from "./ui/checkbox";
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
 import { RadioGroup, RadioGroupItem } from "./ui/radio-group";
 import {
-  DISMISS_REASONS,
+  DISMISS_REASON_CHOICES,
   DISMISS_REASON_BADGES,
   DISMISS_REASON_OPTIONS,
   type DismissReason,
@@ -126,8 +127,7 @@ function ActionRow({
         {action.label}
         {checked && action.completedByName && (
           <div className="text-xs text-muted-foreground">
-            — {action.completedByName},{" "}
-            {action.completedAt ? new Date(action.completedAt).toLocaleString() : "—"}
+            — {action.completedByName}, {action.completedAt ? formatWhen(action.completedAt) : "—"}
           </div>
         )}
         {error !== undefined && (
@@ -164,7 +164,7 @@ function ProbioticStatus({
         </Button>
         <span className="text-sm text-muted-foreground">
           {notification.lastProbioticGivenAt
-            ? `Last dose ${new Date(notification.lastProbioticGivenAt).toLocaleString()}`
+            ? `Last dose ${formatWhen(notification.lastProbioticGivenAt)}`
             : "No dose logged yet"}
           {overdue && " (more than 24 hours ago)"}
         </span>
@@ -188,7 +188,7 @@ function ProbioticStatus({
             <ul className="mt-1 flex flex-col gap-0.5 text-xs text-muted-foreground">
               {notification.doses.map((dose, index) => (
                 <li key={index}>
-                  {new Date(dose.loggedAt).toLocaleString()} — {dose.loggedBy}
+                  {formatWhen(dose.loggedAt)} — {dose.loggedBy}
                 </li>
               ))}
             </ul>
@@ -611,7 +611,7 @@ export default function NotificationsPage() {
 
   // Cell contents shared by the desktop table and the phone cards.
   function renderActions(notification: Notification) {
-    // A card closed with Close task keeps its message but drops its actions.
+    // A card closed with Cancel task keeps its message but drops its actions.
     const subActions = notification.dismissed ? [] : getSubActions(notification);
     return (
       <>
@@ -688,13 +688,12 @@ export default function NotificationsPage() {
             <CircleSlash className="mt-px size-3.5 shrink-0" aria-hidden="true" />
             <div className="min-w-0 break-words">
               <p>
-                Closed
+                Cancelled
                 {notification.dismissReason &&
                   ` — ${DISMISS_REASON_BADGES[notification.dismissReason].toLowerCase()}`}
                 {notification.resolvedBy &&
                   `${notification.dismissReason ? "," : ""} by ${notification.resolvedBy.name}`}
-                {notification.resolvedAt &&
-                  `, ${new Date(notification.resolvedAt).toLocaleString()}`}
+                {notification.resolvedAt && `, ${formatWhen(notification.resolvedAt)}`}
               </p>
               {notification.dismissNote && <p>&ldquo;{notification.dismissNote}&rdquo;</p>}
             </div>
@@ -725,18 +724,22 @@ export default function NotificationsPage() {
     if (notification.resolvedAt) {
       return (
         <p className="text-xs text-muted-foreground">
-          Done {new Date(notification.resolvedAt).toLocaleString()}
+          Done {formatWhen(notification.resolvedAt)}
           {notification.resolvedBy && ` by ${notification.resolvedBy.name}`}
         </p>
       );
     }
     const isMedicalConcern = notification.type === NotificationType.MedicalConcern;
-    const canMarkResolved = notification.type === NotificationType.Manual && isAdmin;
+    // One way to close each card. A message-only announcement has nothing to
+    // tick, so an Admin marks it done; a medical concern is marked handled (by
+    // an Admin, with a note); anything else with an open step gets Cancel task,
+    // which records why it wasn't done.
+    const canMarkResolved =
+      notification.type === NotificationType.Manual &&
+      isAdmin &&
+      getSubActions(notification).length === 0;
     const canMarkHandled = isMedicalConcern && isAdmin;
-    // Close task only where something is still open: informational
-    // cards and ones whose tasks are all done have nothing to dismiss. Only an
-    // Admin closes a medical concern.
-    const canDismiss = needsAttention(notification) && (!isMedicalConcern || isAdmin);
+    const canDismiss = needsAttention(notification) && !isMedicalConcern;
     if (!canMarkResolved && !canMarkHandled && !canDismiss) return null;
     return (
       <div className="flex flex-wrap items-center gap-2">
@@ -768,7 +771,7 @@ export default function NotificationsPage() {
             variant="ghost"
             size="sm"
             className="-ml-3 text-muted-foreground"
-            title="Close this card without doing its steps — you'll say why"
+            title="It won't get done — you'll say why. If you did it, tick its box instead."
             onClick={() => {
               dismiss.reset();
               setDismissNote("");
@@ -777,7 +780,7 @@ export default function NotificationsPage() {
             }}
           >
             <CircleSlash className="size-4" aria-hidden="true" />
-            Close task
+            Cancel task
           </Button>
         )}
       </div>
@@ -790,6 +793,7 @@ export default function NotificationsPage() {
     const headline = notificationHeadline(notification);
     return (
       <Card
+        size="sm"
         className={cn(
           "flex-row items-start gap-3 px-3 sm:gap-4 sm:px-5",
           needsAttention(notification) && "border-l-4 border-l-gold bg-gold-wash",
@@ -804,14 +808,24 @@ export default function NotificationsPage() {
         ) : (
           <KennelTile number={kennelNumberOf(notification)} attention={isOverdue(notification)} />
         )}
-        <div className="min-w-0 flex-1 space-y-3">
+        <div className="min-w-0 flex-1 space-y-2">
           <div>
-            <div className="flex items-center justify-between gap-2">
-              <p className="flex items-center gap-1 text-sm font-bold text-blue">
-                {MEDICAL_TYPES.includes(notification.type) && (
-                  <Pill className="size-4" aria-hidden="true" />
-                )}
-                {typeLabel}
+            <div className="flex items-start justify-between gap-2">
+              {/* Type and posted date share the top line to keep cards short. */}
+              <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
+                <span className="flex items-center gap-1 self-center text-sm font-bold text-blue">
+                  {MEDICAL_TYPES.includes(notification.type) && (
+                    <Pill className="size-4" aria-hidden="true" />
+                  )}
+                  {typeLabel}
+                </span>
+                <span
+                  className="text-xs text-muted-foreground"
+                  title={`Posted ${new Date(notification.createdAt).toLocaleString()}`}
+                >
+                  · {formatWhen(notification.createdAt)}
+                  {notification.createdBy && ` by ${notification.createdBy.name}`}
+                </span>
               </p>
               <Badge variant={status.variant} className="shrink-0">
                 {status.label}
@@ -858,10 +872,6 @@ export default function NotificationsPage() {
                 </span>
               </p>
             )}
-            <p className="text-xs text-muted-foreground">
-              Posted {new Date(notification.createdAt).toLocaleString()}
-              {notification.createdBy && ` by ${notification.createdBy.name}`}
-            </p>
           </div>
           <div className="space-y-2 text-sm">{renderActions(notification)}</div>
           {renderComment(notification)}
@@ -995,9 +1005,7 @@ export default function NotificationsPage() {
                 <span className="text-muted-foreground">
                   {" "}
                   — {notification.commentedBy.name}
-                  {notification.commentedAt
-                    ? `, ${new Date(notification.commentedAt).toLocaleString()}`
-                    : ""}
+                  {notification.commentedAt ? `, ${formatWhen(notification.commentedAt)}` : ""}
                 </span>
               )}
             </span>
@@ -1323,7 +1331,7 @@ export default function NotificationsPage() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Close task for {dismissing?.headline}?</DialogTitle>
+            <DialogTitle>Cancel this task for {dismissing?.headline}?</DialogTitle>
           </DialogHeader>
           <form
             className="space-y-4"
@@ -1335,9 +1343,11 @@ export default function NotificationsPage() {
             }}
           >
             <p className="text-sm text-muted-foreground">
-              Use this when the steps on this card won&apos;t be ticked off — they were done without
-              being ticked, the moment passed, or plans changed. Its open steps are cancelled and it
-              moves to Done. An Admin can reopen it.
+              <span className="font-medium text-foreground">
+                If it was done, tick its box instead.
+              </span>{" "}
+              Use this when it won&apos;t get done. Its open steps are cancelled and it moves to
+              Done. An Admin can reopen it.
             </p>
             <fieldset className="space-y-2">
               <legend className="mb-2 text-sm font-medium">Why?</legend>
@@ -1346,7 +1356,7 @@ export default function NotificationsPage() {
                 value={dismissReason ?? ""}
                 onValueChange={(value) => setDismissReason(value as DismissReason)}
               >
-                {DISMISS_REASONS.map((reason) => (
+                {DISMISS_REASON_CHOICES.map((reason) => (
                   <div key={reason} className="flex items-center gap-2">
                     <RadioGroupItem value={reason} id={`dismissReason-${reason}`} />
                     <Label htmlFor={`dismissReason-${reason}`} className="font-normal">
@@ -1368,10 +1378,10 @@ export default function NotificationsPage() {
             {dismiss.error && <ErrorAlert error={dismiss.error} />}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => setDismissing(null)}>
-                Cancel
+                Keep task
               </Button>
               <Button type="submit" disabled={dismiss.isPending || dismissReason === null}>
-                {dismiss.isPending ? "Saving..." : "Close task"}
+                {dismiss.isPending ? "Saving..." : "Cancel task"}
               </Button>
             </div>
           </form>

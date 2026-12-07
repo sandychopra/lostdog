@@ -84,7 +84,7 @@ export interface Notification {
   resolvedAt: string | null;
   resolvedBy: { id: string; name: string } | null;
   dismissed: boolean;
-  /** Why it was closed with Close task; null on cards closed before reasons existed. */
+  /** Why it was closed with Cancel task; null on cards closed before reasons existed. */
   dismissReason: DismissReason | null;
   dismissNote: string | null;
   createdBy: { id: string; name: string } | null;
@@ -156,6 +156,19 @@ export function localToday(): string {
 
 export function dueDateKey(cat: NotificationCat): string | null {
   return cat.dewormerDueDate ? cat.dewormerDueDate.slice(0, 10) : null;
+}
+
+// A short date and time for card lines, e.g. "Dec 6, 10:31 PM" — no seconds,
+// and the year only when it isn't this year.
+export function formatWhen(value: string | Date): string {
+  const date = new Date(value);
+  return date.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    ...(date.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}),
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }
 
 export function formatDateOnly(key: string): string {
@@ -253,7 +266,7 @@ export function getSubActions(notification: Notification): SubAction[] {
             ? {
                 kind: "confirmPickup",
                 id: cat.id,
-                label: `Confirm pickup — scheduled ${new Date(cat.pickupAt).toLocaleString()}${
+                label: `Confirm pickup — scheduled ${formatWhen(cat.pickupAt)}${
                   new Date(cat.pickupAt).getTime() < Date.now() ? " (time has passed)" : ""
                 }`,
                 status: "open",
@@ -389,7 +402,7 @@ export function statusBadge(notification: Notification): {
   if (notification.dismissed) {
     const label = notification.dismissReason
       ? DISMISS_REASON_BADGES[notification.dismissReason]
-      : "Closed";
+      : "Cancelled";
     return { label, variant: "secondary" };
   }
   // Nothing to do was ever attached, so "Done" would mislead.
@@ -457,7 +470,7 @@ export const MEDICAL_TYPES: NotificationType[] = [
   NotificationType.MedicalConcern,
 ];
 // The one filter on the page (besides date and cat). Every card is exactly one:
-// - Done: finished work — a task card that's closed, or one closed with Close task.
+// - Done: finished work — a task card that's closed, or one closed with Cancel task.
 // - Medical: an open dewormer, probiotic or medical-concern notice.
 // - Needs action: a task still open to tick off (signs, pickup, moves, resets,
 //   checklists).

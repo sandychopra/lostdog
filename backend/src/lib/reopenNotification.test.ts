@@ -171,7 +171,7 @@ describe("reopenNotification", () => {
     expect(card.resolved).toBe(false);
   });
 
-  test("rejects a card that wasn't closed with Close task", async () => {
+  test("rejects a card that wasn't closed with Cancel task", async () => {
     const card = db.insert("notification", { type: NotificationType.DewormerDue, resolved: true });
 
     await expect(reopenNotification(db.tx, { notificationId: card.id })).rejects.toBeInstanceOf(
