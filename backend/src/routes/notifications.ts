@@ -341,12 +341,12 @@ router.patch("/:id/resolve", requireAuth, requireAdmin, async (req, res: Respons
   res.json({ notification });
 });
 
-// "Cancel task": any Volunteer or Admin can close any open notification
-// (except a medical concern, which only an Admin can close)
-// without doing it, saying why, with an optional note. Its open sign tasks and kennel move
-// request are cancelled with it; the cat/kennel itself is left unchanged
-// (dewormer/probiotic flags, status, kennel state).
-router.patch("/:id/dismiss", requireAuth, async (req, res: Response) => {
+// "Cancel task": an Admin closes an open notification without doing it, with
+// an optional note. Volunteers only tick steps off; anything about a cat that
+// leaves closes by itself (closeOpenCatNotifications). Its open sign tasks and
+// kennel move request are cancelled with it; the cat/kennel itself is left
+// unchanged (dewormer/probiotic flags, status, kennel state).
+router.patch("/:id/dismiss", requireAuth, requireAdmin, async (req, res: Response) => {
   const id = Number(req.params.id);
 
   const existing = await prisma.notification.findUnique({ where: { id } });
@@ -360,14 +360,6 @@ router.patch("/:id/dismiss", requireAuth, async (req, res: Response) => {
 
   if (existing.resolved) {
     res.status(409).json({ error: "Notification is already resolved" });
-    return;
-  }
-  // A medical concern is closed by an Admin, not waved off by a volunteer.
-  if (
-    existing.type === NotificationType.MedicalConcern &&
-    (req as AuthedRequest).session.user.role !== Role.Admin
-  ) {
-    res.status(403).json({ error: "Only an Admin can close a medical or behavior concern" });
     return;
   }
 
@@ -389,7 +381,7 @@ router.patch("/:id/dismiss", requireAuth, async (req, res: Response) => {
         resolvedAt: new Date(),
         resolvedById: actorId,
         dismissed: true,
-        dismissReason: data.reason,
+        dismissReason: data.reason ?? null,
         dismissNote: data.note ?? null,
       },
       include: notificationInclude,

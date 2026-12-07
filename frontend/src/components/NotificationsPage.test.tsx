@@ -177,14 +177,24 @@ describe("NotificationsPage filters", () => {
     expect(screen.queryByRole("button", { name: /comment/ })).toBeNull();
   });
 
-  test("Informational cards get no 'Cancel task' button", async () => {
+  test("Volunteers never get a 'Cancel task' button: they just tick steps off", async () => {
     await renderPage();
-    const cardFor = (name: string) =>
-      cards().find((item) => item.querySelector("h2")!.textContent === name)!;
-    expect(within(cardFor("Pepsi")).queryByRole("button", { name: "Cancel task" })).toBeNull();
-    expect(
-      within(cardWithType("Probiotic")).getByRole("button", { name: "Cancel task" }),
-    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Cancel task" })).toBeNull();
+  });
+
+  test("an Admin gets 'Cancel task' on open tasks, not on informational cards", async () => {
+    role = "Admin";
+    try {
+      await renderPage();
+      const cardFor = (name: string) =>
+        cards().find((item) => item.querySelector("h2")!.textContent === name)!;
+      expect(within(cardFor("Pepsi")).queryByRole("button", { name: "Cancel task" })).toBeNull();
+      expect(
+        within(cardWithType("Probiotic")).getByRole("button", { name: "Cancel task" }),
+      ).toBeTruthy();
+    } finally {
+      role = "Volunteer";
+    }
   });
 
   test("Done chip: finished task cards and ones closed with Cancel task", async () => {
@@ -448,11 +458,16 @@ describe("NotificationsPage adoption notices", () => {
   }
 
   test("'Cancel task' shows only while a task is still open", async () => {
-    await renderAdoptionPage();
-    expect(within(cardOf("Adopted")).getByRole("button", { name: "Cancel task" })).toBeTruthy();
-    expect(
-      within(cardOf("Pending Adoption")).queryByRole("button", { name: "Cancel task" }),
-    ).toBeNull();
+    role = "Admin";
+    try {
+      await renderAdoptionPage();
+      expect(within(cardOf("Adopted")).getByRole("button", { name: "Cancel task" })).toBeTruthy();
+      expect(
+        within(cardOf("Pending Adoption")).queryByRole("button", { name: "Cancel task" }),
+      ).toBeNull();
+    } finally {
+      role = "Volunteer";
+    }
   });
 
   test("Confirm pickup appears only on the Adopted notice", async () => {
@@ -461,29 +476,28 @@ describe("NotificationsPage adoption notices", () => {
     expect(within(cardOf("Pending Adoption")).queryByText(/Confirm pickup/)).toBeNull();
   });
 
-  test("Cancel task needs a reason before it closes the card", async () => {
-    const user = userEvent.setup();
-    patch.mockClear();
-    await renderAdoptionPage();
+  test("an Admin cancels a task with just an optional note", async () => {
+    role = "Admin";
+    try {
+      const user = userEvent.setup();
+      patch.mockClear();
+      await renderAdoptionPage();
 
-    await user.click(within(cardOf("Adopted")).getByRole("button", { name: "Cancel task" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Cancel this task for Mocha?")).toBeTruthy();
-    expect(within(dialog).getByText("If it was done, tick its box instead.")).toBeTruthy();
-    // Done-but-not-ticked isn't a reason to cancel: tick the box instead.
-    expect(within(dialog).queryByRole("radio", { name: /Already done/ })).toBeNull();
-    expect(within(dialog).getAllByRole("radio")).toHaveLength(2);
-    const submit = within(dialog).getByRole("button", { name: "Cancel task" });
-    expect(submit).toBeDisabled();
+      await user.click(within(cardOf("Adopted")).getByRole("button", { name: "Cancel task" }));
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).getByText("Cancel this task for Mocha?")).toBeTruthy();
+      expect(within(dialog).getByText("If it was done, tick its box instead.")).toBeTruthy();
+      expect(within(dialog).queryAllByRole("radio")).toHaveLength(0);
 
-    await user.click(within(dialog).getByRole("radio", { name: "Missed — too late now" }));
-    expect(submit).toBeEnabled();
-    await user.click(submit);
+      await user.type(within(dialog).getByLabelText("Note (optional)"), "Adoption fell through");
+      await user.click(within(dialog).getByRole("button", { name: "Cancel task" }));
 
-    expect(patch).toHaveBeenCalledWith("/api/notifications/11/dismiss", {
-      reason: "Missed",
-      note: "",
-    });
+      expect(patch).toHaveBeenCalledWith("/api/notifications/11/dismiss", {
+        note: "Adoption fell through",
+      });
+    } finally {
+      role = "Volunteer";
+    }
   });
 
   test("a closed card shows its reason in the badge and the closed-by line", async () => {

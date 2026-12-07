@@ -37,13 +37,7 @@ import { Textarea } from "./ui/textarea";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
 import { Checkbox } from "./ui/checkbox";
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
-import { RadioGroup, RadioGroupItem } from "./ui/radio-group";
-import {
-  DISMISS_REASON_CHOICES,
-  DISMISS_REASON_BADGES,
-  DISMISS_REASON_OPTIONS,
-  type DismissReason,
-} from "shared/constants/dismissReason.ts";
+import { DISMISS_REASON_BADGES } from "shared/constants/dismissReason.ts";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -294,7 +288,6 @@ export default function NotificationsPage() {
   } | null>(null);
   const [dismissing, setDismissing] = useState<{ id: number; headline: string } | null>(null);
   const [dismissNote, setDismissNote] = useState("");
-  const [dismissReason, setDismissReason] = useState<DismissReason | null>(null);
   // Admin marking a medical concern handled, with an optional note.
   const [handling, setHandling] = useState<{ id: number; headline: string } | null>(null);
   const [handledNote, setHandledNote] = useState("");
@@ -404,11 +397,8 @@ export default function NotificationsPage() {
   };
 
   const dismiss = useMutation({
-    mutationFn: (args: { id: number; reason: DismissReason; note: string }) =>
-      api.patch(`/api/notifications/${args.id}/dismiss`, {
-        reason: args.reason,
-        note: args.note,
-      }),
+    mutationFn: (args: { id: number; note: string }) =>
+      api.patch(`/api/notifications/${args.id}/dismiss`, { note: args.note }),
     onSuccess: () => {
       invalidateAll();
       queryClient.invalidateQueries({ queryKey: ["kennels"] });
@@ -739,7 +729,8 @@ export default function NotificationsPage() {
       isAdmin &&
       getSubActions(notification).length === 0;
     const canMarkHandled = isMedicalConcern && isAdmin;
-    const canDismiss = needsAttention(notification) && !isMedicalConcern;
+    // Volunteers only tick steps off; an Admin cancels what won't get done.
+    const canDismiss = isAdmin && needsAttention(notification) && !isMedicalConcern;
     if (!canMarkResolved && !canMarkHandled && !canDismiss) return null;
     return (
       <div className="flex flex-wrap items-center gap-2">
@@ -771,11 +762,10 @@ export default function NotificationsPage() {
             variant="ghost"
             size="sm"
             className="-ml-3 text-muted-foreground"
-            title="It won't get done — you'll say why. If you did it, tick its box instead."
+            title="It won't get done. If it was done, tick its box instead."
             onClick={() => {
               dismiss.reset();
               setDismissNote("");
-              setDismissReason(null);
               setDismissing({ id: notification.id, headline: notificationHeadline(notification) });
             }}
           >
@@ -1337,9 +1327,7 @@ export default function NotificationsPage() {
             className="space-y-4"
             onSubmit={(e) => {
               e.preventDefault();
-              if (dismissing && dismissReason) {
-                dismiss.mutate({ id: dismissing.id, reason: dismissReason, note: dismissNote });
-              }
+              if (dismissing) dismiss.mutate({ id: dismissing.id, note: dismissNote });
             }}
           >
             <p className="text-sm text-muted-foreground">
@@ -1347,30 +1335,13 @@ export default function NotificationsPage() {
                 If it was done, tick its box instead.
               </span>{" "}
               Use this when it won&apos;t get done. Its open steps are cancelled and it moves to
-              Done. An Admin can reopen it.
+              Done; you can reopen it later.
             </p>
-            <fieldset className="space-y-2">
-              <legend className="mb-2 text-sm font-medium">Why?</legend>
-              <RadioGroup
-                aria-label="Why?"
-                value={dismissReason ?? ""}
-                onValueChange={(value) => setDismissReason(value as DismissReason)}
-              >
-                {DISMISS_REASON_CHOICES.map((reason) => (
-                  <div key={reason} className="flex items-center gap-2">
-                    <RadioGroupItem value={reason} id={`dismissReason-${reason}`} />
-                    <Label htmlFor={`dismissReason-${reason}`} className="font-normal">
-                      {DISMISS_REASON_OPTIONS[reason]}
-                    </Label>
-                  </div>
-                ))}
-              </RadioGroup>
-            </fieldset>
             <div className="space-y-2">
               <Label htmlFor="dismissNote">Note (optional)</Label>
               <Textarea
                 id="dismissNote"
-                placeholder="e.g. Cat left before the sign went up"
+                placeholder="e.g. Move no longer needed"
                 value={dismissNote}
                 onChange={(e) => setDismissNote(e.target.value)}
               />
@@ -1380,7 +1351,7 @@ export default function NotificationsPage() {
               <Button type="button" variant="ghost" onClick={() => setDismissing(null)}>
                 Keep task
               </Button>
-              <Button type="submit" disabled={dismiss.isPending || dismissReason === null}>
+              <Button type="submit" disabled={dismiss.isPending}>
                 {dismiss.isPending ? "Saving..." : "Cancel task"}
               </Button>
             </div>
