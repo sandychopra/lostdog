@@ -17,6 +17,7 @@ import { validate } from "../lib/validate.ts";
 import { prisma } from "../lib/prisma.ts";
 import { createChecklistTasks } from "../lib/kennelPrepChecklists.ts";
 import { getProbioticDoseLog } from "../lib/medicalAlerts.ts";
+import { ReopenConflictError, reopenNotification } from "../lib/reopenNotification.ts";
 
 const router = Router();
 
@@ -32,6 +33,7 @@ const notificationInclude = {
       status: true,
       pickupAt: true,
       pickedUpAt: true,
+      pickedUpById: true,
       dewormerStatus: true,
       dewormerDueDate: true,
       needsProbiotic: true,
@@ -94,13 +96,18 @@ const notificationInclude = {
 
 router.get("/", requireAuth, async (req, res: Response) => {
   const activeOnly = req.query.activeOnly === "true";
+  // Open cards come back whatever their date, so an old task still waiting to
+  // be done never falls outside the Notifications page's date range.
+  const includeOpen = req.query.includeOpen === "true";
   const from = typeof req.query.from === "string" ? new Date(req.query.from) : undefined;
   const to = typeof req.query.to === "string" ? new Date(req.query.to) : undefined;
+  const inRange =
+    from || to ? { createdAt: { ...(from && { gte: from }), ...(to && { lte: to }) } } : undefined;
 
   const notifications = await prisma.notification.findMany({
     where: {
       ...(activeOnly ? { resolved: false } : {}),
-      ...(from || to ? { createdAt: { ...(from && { gte: from }), ...(to && { lte: to }) } } : {}),
+      ...(inRange ? (includeOpen ? { OR: [inRange, { resolved: false }] } : inRange) : {}),
     },
     include: notificationInclude,
     omit: outboxOmit,
@@ -334,9 +341,9 @@ router.patch("/:id/resolve", requireAuth, requireAdmin, async (req, res: Respons
   res.json({ notification });
 });
 
-// "Not relevant": any Volunteer or Admin can close any open notification
+// "Close task": any Volunteer or Admin can close any open notification
 // (except a medical concern, which only an Admin can close)
-// without doing it, with an optional note. Its open sign tasks and kennel move
+// without doing it, saying why, with an optional note. Its open sign tasks and kennel move
 // request are cancelled with it; the cat/kennel itself is left unchanged
 // (dewormer/probiotic flags, status, kennel state).
 router.patch("/:id/dismiss", requireAuth, async (req, res: Response) => {
@@ -382,6 +389,7 @@ router.patch("/:id/dismiss", requireAuth, async (req, res: Response) => {
         resolvedAt: new Date(),
         resolvedById: actorId,
         dismissed: true,
+        dismissReason: data.reason,
         dismissNote: data.note ?? null,
       },
       include: notificationInclude,
@@ -392,8 +400,8 @@ router.patch("/:id/dismiss", requireAuth, async (req, res: Response) => {
   res.json({ notification });
 });
 
-// Admin-only undo of "Not relevant". Cancelled sign tasks / move requests are
-// not restored — the card comes back without them.
+// Admin-only undo of "Close task": puts back the sign task / kennel move it
+// cancelled where they still apply (see reopenNotification).
 router.patch("/:id/reopen", requireAuth, requireAdmin, async (req, res: Response) => {
   const id = Number(req.params.id);
 
@@ -403,19 +411,21 @@ router.patch("/:id/reopen", requireAuth, requireAdmin, async (req, res: Response
     return;
   }
   if (!existing.dismissed) {
-    res.status(409).json({ error: "Only notifications marked not relevant can be reopened" });
+    res.status(409).json({ error: "Only closed tasks can be reopened" });
     return;
   }
 
-  const notification = await prisma.notification.update({
+  try {
+    await prisma.$transaction((tx) => reopenNotification(tx, { notificationId: id }));
+  } catch (err) {
+    if (err instanceof ReopenConflictError) {
+      res.status(409).json({ error: err.message });
+      return;
+    }
+    throw err;
+  }
+  const notification = await prisma.notification.findUniqueOrThrow({
     where: { id },
-    data: {
-      resolved: false,
-      resolvedAt: null,
-      resolvedById: null,
-      dismissed: false,
-      dismissNote: null,
-    },
     include: notificationInclude,
     omit: outboxOmit,
   });

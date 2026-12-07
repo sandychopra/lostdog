@@ -36,6 +36,13 @@ import { Textarea } from "./ui/textarea";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
 import { Checkbox } from "./ui/checkbox";
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
+import { RadioGroup, RadioGroupItem } from "./ui/radio-group";
+import {
+  DISMISS_REASONS,
+  DISMISS_REASON_BADGES,
+  DISMISS_REASON_OPTIONS,
+  type DismissReason,
+} from "shared/constants/dismissReason.ts";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -62,10 +69,13 @@ import {
   Trash2,
   ChevronDown,
   ChevronRight,
+  CircleSlash,
   Clock,
   Filter,
   Megaphone,
+  MessageSquare,
   Pill,
+  SlidersHorizontal,
   X,
 } from "lucide-react";
 
@@ -231,6 +241,20 @@ interface EditingNotification {
   message: string | null;
 }
 
+interface PickupTarget {
+  catId: number;
+  name: string;
+  kennelNumber: number | null;
+}
+
+function pickupTargetOf(notification: Notification): PickupTarget {
+  return {
+    catId: notification.cat!.id,
+    name: notification.cat!.name,
+    kennelNumber: kennelNumberOf(notification),
+  };
+}
+
 type DialogState = { mode: "create" } | { mode: "edit"; notification: EditingNotification } | null;
 
 export default function NotificationsPage() {
@@ -246,10 +270,16 @@ export default function NotificationsPage() {
   const initialRange = fromHome ? { from: "", to: "" } : defaultDateRange();
   const [dateFrom, setDateFrom] = useState(initialRange.from);
   const [dateTo, setDateTo] = useState(initialRange.to);
+  // Volunteers come here to do tasks, so they land on Needs action; Admins,
+  // who also post and review, see everything.
+  const defaultKind: KindFilter = isAdmin ? "all" : "action";
   const [kindFilter, setKindFilter] = useState<KindFilter>(
-    fromHome ? (linkedKind as KindFilter) : "all",
+    fromHome ? (linkedKind as KindFilter) : defaultKind,
   );
   const [catFilter, setCatFilter] = useState<{ id: number; name: string } | null>(null);
+  // On phones the dates, cat and sort sit behind a Filters button so the
+  // cards start near the top; from sm up they're always shown.
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [sort, setSort] = useState<{ column: SortColumn; direction: "asc" | "desc" }>({
     column: "created",
     direction: "desc",
@@ -264,9 +294,14 @@ export default function NotificationsPage() {
   } | null>(null);
   const [dismissing, setDismissing] = useState<{ id: number; headline: string } | null>(null);
   const [dismissNote, setDismissNote] = useState("");
+  const [dismissReason, setDismissReason] = useState<DismissReason | null>(null);
   // Admin marking a medical concern handled, with an optional note.
   const [handling, setHandling] = useState<{ id: number; headline: string } | null>(null);
   const [handledNote, setHandledNote] = useState("");
+  // Confirm pickup / Undo pickup each ask first: both move a cat in or out of
+  // its kennel and close or reopen its cards.
+  const [confirmingPickup, setConfirmingPickup] = useState<PickupTarget | null>(null);
+  const [undoingPickup, setUndoingPickup] = useState<PickupTarget | null>(null);
 
   const {
     data: notifications,
@@ -279,6 +314,7 @@ export default function NotificationsPage() {
         params: {
           ...(dateFrom ? { from: `${dateFrom}T00:00:00.000` } : {}),
           ...(dateTo ? { to: `${dateTo}T23:59:59.999` } : {}),
+          includeOpen: true,
         },
       });
       return data.notifications;
@@ -287,13 +323,23 @@ export default function NotificationsPage() {
 
   // The departed-cat rule decides what's "in view"; the Cat dropdown lists the
   // cats in that view, and Kind/Cat then narrow it further.
-  const inView = useMemo(
-    () =>
-      (notifications ?? []).filter(
-        (notification) => !isNotYetDue(notification) && !isAboutDepartedCat(notification),
-      ),
-    [notifications],
-  );
+  // The dates only narrow finished and informational cards: anything still
+  // needing attention shows whenever it was posted (the server sends open
+  // cards from outside the range too), so an old task can't slip out of view.
+  const inView = useMemo(() => {
+    const from = dateFrom ? new Date(`${dateFrom}T00:00:00.000`).getTime() : null;
+    const to = dateTo ? new Date(`${dateTo}T23:59:59.999`).getTime() : null;
+    const inRange = (notification: Notification) => {
+      const created = new Date(notification.createdAt).getTime();
+      return (from === null || created >= from) && (to === null || created <= to);
+    };
+    return (notifications ?? []).filter(
+      (notification) =>
+        !isNotYetDue(notification) &&
+        !isAboutDepartedCat(notification) &&
+        (inRange(notification) || needsAttention(notification)),
+    );
+  }, [notifications, dateFrom, dateTo]);
 
   const catOptions = useMemo(() => {
     const byId = new Map<number, string>();
@@ -306,9 +352,16 @@ export default function NotificationsPage() {
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [inView, catFilter]);
 
-  const filtersActive = kindFilter !== "all" || catFilter !== null;
+  const filtersActive = kindFilter !== defaultKind || catFilter !== null;
+  // How many of the controls behind the phone Filters button differ from
+  // their defaults, shown on the button so a hidden filter isn't forgotten.
+  const hiddenFilterCount =
+    (dateFrom !== initialRange.from || dateTo !== initialRange.to ? 1 : 0) +
+    (catFilter ? 1 : 0) +
+    (sort.column !== "created" || sort.direction !== "desc" ? 1 : 0);
+  const phoneHidden = !filtersOpen && "max-sm:hidden";
   function clearFilters() {
-    setKindFilter("all");
+    setKindFilter(defaultKind);
     setCatFilter(null);
   }
 
@@ -351,8 +404,11 @@ export default function NotificationsPage() {
   };
 
   const dismiss = useMutation({
-    mutationFn: (args: { id: number; note: string }) =>
-      api.patch(`/api/notifications/${args.id}/dismiss`, { note: args.note }),
+    mutationFn: (args: { id: number; reason: DismissReason; note: string }) =>
+      api.patch(`/api/notifications/${args.id}/dismiss`, {
+        reason: args.reason,
+        note: args.note,
+      }),
     onSuccess: () => {
       invalidateAll();
       queryClient.invalidateQueries({ queryKey: ["kennels"] });
@@ -374,6 +430,16 @@ export default function NotificationsPage() {
       invalidateAll();
       queryClient.invalidateQueries({ queryKey: ["cats"] });
       queryClient.invalidateQueries({ queryKey: ["kennels"] });
+      setConfirmingPickup(null);
+    },
+  });
+  const undoPickup = useMutation({
+    mutationFn: (catId: number) => api.patch(`/api/cats/${catId}/undo-pickup`),
+    onSuccess: () => {
+      invalidateAll();
+      queryClient.invalidateQueries({ queryKey: ["cats"] });
+      queryClient.invalidateQueries({ queryKey: ["kennels"] });
+      setUndoingPickup(null);
     },
   });
   const completeKennelMove = useMutation({
@@ -479,13 +545,14 @@ export default function NotificationsPage() {
     }
   }
 
-  function triggerComplete(action: SubAction) {
+  function triggerComplete(action: SubAction, notification: Notification) {
     switch (action.kind) {
       case "signTask":
         completeSignTask.mutate(action.id);
         break;
       case "confirmPickup":
-        confirmPickup.mutate(action.id);
+        confirmPickup.reset();
+        setConfirmingPickup(pickupTargetOf(notification));
         break;
       case "kennelMove":
         completeKennelMove.mutate(action.id);
@@ -544,7 +611,7 @@ export default function NotificationsPage() {
 
   // Cell contents shared by the desktop table and the phone cards.
   function renderActions(notification: Notification) {
-    // A card marked "No action needed" keeps its message but drops its actions.
+    // A card closed with Close task keeps its message but drops its actions.
     const subActions = notification.dismissed ? [] : getSubActions(notification);
     return (
       <>
@@ -586,7 +653,7 @@ export default function NotificationsPage() {
                       key={`${action.kind}-${action.id}`}
                       action={action}
                       isBusy={isBusy(action.kind, action.id)}
-                      onComplete={() => triggerComplete(action)}
+                      onComplete={() => triggerComplete(action, notification)}
                       onUncomplete={() => triggerUncomplete(action)}
                       error={actionErrorFor(action.kind, action.id)}
                     />
@@ -602,7 +669,7 @@ export default function NotificationsPage() {
                 key={`${action.kind}-${action.id}`}
                 action={action}
                 isBusy={isBusy(action.kind, action.id)}
-                onComplete={() => triggerComplete(action)}
+                onComplete={() => triggerComplete(action, notification)}
                 onUncomplete={() => triggerUncomplete(action)}
                 error={actionErrorFor(action.kind, action.id)}
               />
@@ -617,12 +684,21 @@ export default function NotificationsPage() {
     if (notification.dismissed) {
       return (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="min-w-0 text-xs text-muted-foreground">
-            No action needed
-            {notification.dismissNote && `: ${notification.dismissNote}`}
-            {notification.resolvedBy && ` — ${notification.resolvedBy.name}`}
-            {notification.resolvedAt && `, ${new Date(notification.resolvedAt).toLocaleString()}`}
-          </p>
+          <div className="flex min-w-0 items-start gap-1.5 text-xs text-muted-foreground">
+            <CircleSlash className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+            <div className="min-w-0 break-words">
+              <p>
+                Closed
+                {notification.dismissReason &&
+                  ` — ${DISMISS_REASON_BADGES[notification.dismissReason].toLowerCase()}`}
+                {notification.resolvedBy &&
+                  `${notification.dismissReason ? "," : ""} by ${notification.resolvedBy.name}`}
+                {notification.resolvedAt &&
+                  `, ${new Date(notification.resolvedAt).toLocaleString()}`}
+              </p>
+              {notification.dismissNote && <p>&ldquo;{notification.dismissNote}&rdquo;</p>}
+            </div>
+          </div>
           {isAdmin && (
             <Button
               variant="outline"
@@ -642,14 +718,14 @@ export default function NotificationsPage() {
       );
     }
     // A system card with nothing to do was closed the moment it was posted, so
-    // a "Resolved" line would just repeat (or, for older rows, misstate) that.
+    // a "Done" line would just repeat (or, for older rows, misstate) that.
     if (isInformational(notification) && notification.type !== NotificationType.Manual) {
       return null;
     }
     if (notification.resolvedAt) {
       return (
         <p className="text-xs text-muted-foreground">
-          Resolved {new Date(notification.resolvedAt).toLocaleString()}
+          Done {new Date(notification.resolvedAt).toLocaleString()}
           {notification.resolvedBy && ` by ${notification.resolvedBy.name}`}
         </p>
       );
@@ -657,7 +733,7 @@ export default function NotificationsPage() {
     const isMedicalConcern = notification.type === NotificationType.MedicalConcern;
     const canMarkResolved = notification.type === NotificationType.Manual && isAdmin;
     const canMarkHandled = isMedicalConcern && isAdmin;
-    // "No action needed" only where something is still open: informational
+    // Close task only where something is still open: informational
     // cards and ones whose tasks are all done have nothing to dismiss. Only an
     // Admin closes a medical concern.
     const canDismiss = needsAttention(notification) && (!isMedicalConcern || isAdmin);
@@ -684,7 +760,7 @@ export default function NotificationsPage() {
             disabled={resolveManual.isPending}
             onClick={() => resolveManual.mutate({ id: notification.id })}
           >
-            Mark resolved
+            Mark done
           </Button>
         )}
         {canDismiss && (
@@ -692,13 +768,16 @@ export default function NotificationsPage() {
             variant="ghost"
             size="sm"
             className="-ml-3 text-muted-foreground"
+            title="Close this card without doing its steps — you'll say why"
             onClick={() => {
               dismiss.reset();
               setDismissNote("");
+              setDismissReason(null);
               setDismissing({ id: notification.id, headline: notificationHeadline(notification) });
             }}
           >
-            No action needed
+            <CircleSlash className="size-4" aria-hidden="true" />
+            Close task
           </Button>
         )}
       </div>
@@ -785,13 +864,81 @@ export default function NotificationsPage() {
             </p>
           </div>
           <div className="space-y-2 text-sm">{renderActions(notification)}</div>
-          {renderResolution(notification)}
-          <div className="flex items-start justify-between gap-2 border-t pt-2">
-            <div className="min-w-0 flex-1">{renderComment(notification)}</div>
-            {isAdmin && <div className="-mr-2 shrink-0">{renderAdminActions(notification)}</div>}
-          </div>
+          {renderComment(notification)}
+          {renderFooter(notification)}
         </div>
       </Card>
+    );
+  }
+
+  // Only the latest pickup is recorded with its kennel; older ones (and any
+  // made before undo existed) can only come back via Bring back to PetSmart.
+  function canUndoPickup(notification: Notification): boolean {
+    const cat = notification.cat;
+    return (
+      notification.type === NotificationType.PickedUp &&
+      cat !== null &&
+      cat.status === "PickedUp" &&
+      !cat.active &&
+      notification.kennel !== null &&
+      (isAdmin || cat.pickedUpById === session?.user.id)
+    );
+  }
+
+  // A finished card only offers the comment button to edit a comment it
+  // already has; there's nothing left to note on it otherwise.
+  function canComment(notification: Notification): boolean {
+    const finished = notification.resolved || notification.dismissed;
+    return (
+      !isInformational(notification) &&
+      !isCommentLocked(notification) &&
+      (!finished || notification.comment !== null)
+    );
+  }
+
+  // One row under the card: closing actions on the left, comment and Admin
+  // icons on the right. Left out entirely when there's nothing to put in it.
+  function renderFooter(notification: Notification) {
+    const resolution = renderResolution(notification);
+    const undo = canUndoPickup(notification);
+    const commentButton = canComment(notification) && commentEditingId !== notification.id;
+    const adminActions = isAdmin && notification.type === NotificationType.Manual;
+    if (!resolution && !undo && !commentButton && !adminActions) return null;
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          {resolution}
+          {undo && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                undoPickup.reset();
+                setUndoingPickup(pickupTargetOf(notification));
+              }}
+            >
+              Undo pickup
+            </Button>
+          )}
+        </div>
+        <div className="-mr-2 flex shrink-0 items-center gap-1">
+          {commentButton && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={notification.comment ? "Edit comment" : "Add comment"}
+              title={notification.comment ? "Edit comment" : "Add comment"}
+              onClick={() => {
+                setCommentEditingId(notification.id);
+                setCommentDraft(notification.comment ?? "");
+              }}
+            >
+              <MessageSquare className="h-4 w-4" />
+            </Button>
+          )}
+          {adminActions && renderAdminActions(notification)}
+        </div>
+      </div>
     );
   }
 
@@ -812,6 +959,7 @@ export default function NotificationsPage() {
           <div className="space-y-1">
             <Textarea
               className="min-h-16 px-2 py-1"
+              aria-label="Comment"
               value={commentDraft}
               onChange={(e) => setCommentDraft(e.target.value)}
             />
@@ -833,39 +981,28 @@ export default function NotificationsPage() {
               </Button>
             </div>
           </div>
-        ) : (
-          <div className="space-y-1 text-sm">
-            {notification.comment && (
-              <p>
-                {notification.comment}
-                {notification.commentedBy && (
-                  <span className="text-muted-foreground">
-                    {" "}
-                    — {notification.commentedBy.name}
-                    {notification.commentedAt
-                      ? `, ${new Date(notification.commentedAt).toLocaleString()}`
-                      : ""}
-                  </span>
-                )}
-              </p>
-            )}
-            {/* Nothing to do on an informational card, so nothing to note either;
-                any comment it already had stays visible, read-only. */}
-            {!isInformational(notification) && !isCommentLocked(notification) && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="-ml-3"
-                onClick={() => {
-                  setCommentEditingId(notification.id);
-                  setCommentDraft(notification.comment ?? "");
-                }}
-              >
-                {notification.comment ? "Edit comment" : "Add comment"}
-              </Button>
-            )}
-          </div>
-        )}
+        ) : notification.comment ? (
+          // Nothing to do on an informational card, so nothing to note either;
+          // any comment it already had stays visible, read-only.
+          <p className="flex items-start gap-1.5 text-sm">
+            <MessageSquare
+              className="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <span className="min-w-0 break-words">
+              {notification.comment}
+              {notification.commentedBy && (
+                <span className="text-muted-foreground">
+                  {" "}
+                  — {notification.commentedBy.name}
+                  {notification.commentedAt
+                    ? `, ${new Date(notification.commentedAt).toLocaleString()}`
+                    : ""}
+                </span>
+              )}
+            </span>
+          </p>
+        ) : null}
       </>
     );
   }
@@ -929,7 +1066,9 @@ export default function NotificationsPage() {
       </div>
 
       <div className="mb-6 flex flex-wrap items-end gap-4">
-        <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto sm:gap-4">
+        <div
+          className={cn("grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto sm:gap-4", phoneHidden)}
+        >
           <div className="min-w-0 space-y-1">
             <Label htmlFor="dateFrom">From</Label>
             <Input
@@ -951,7 +1090,7 @@ export default function NotificationsPage() {
             />
           </div>
         </div>
-        <div className="w-full sm:w-auto">
+        <div className={cn("w-full sm:w-auto", phoneHidden)}>
           <div className="min-w-0 space-y-1">
             <Label htmlFor="catFilter">Cat</Label>
             <NativeSelect
@@ -992,7 +1131,18 @@ export default function NotificationsPage() {
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
-        <div className="flex w-full items-end gap-2 sm:ml-auto sm:w-auto">
+        <Button
+          variant="outline"
+          size="sm"
+          className="sm:hidden"
+          aria-expanded={filtersOpen}
+          onClick={() => setFiltersOpen((open) => !open)}
+        >
+          <SlidersHorizontal className="size-4" aria-hidden="true" />
+          {filtersOpen ? "Hide filters" : "Filters"}
+          {hiddenFilterCount > 0 && !filtersOpen && ` (${hiddenFilterCount})`}
+        </Button>
+        <div className={cn("flex w-full items-end gap-2 sm:ml-auto sm:w-auto", phoneHidden)}>
           <div className="flex-1 space-y-1">
             <Label htmlFor="sortBy">Sort by</Label>
             <NativeSelect
@@ -1022,6 +1172,10 @@ export default function NotificationsPage() {
           </Button>
         </div>
       </div>
+
+      <p className={cn("-mt-4 mb-4 text-xs text-muted-foreground", phoneHidden)}>
+        Open tasks always show. The dates apply to everything else.
+      </p>
 
       {(catFilter || filtersActive) && (
         <div className="-mt-3 mb-4 flex flex-wrap items-center gap-2">
@@ -1058,14 +1212,27 @@ export default function NotificationsPage() {
         <Card className="items-center px-4 py-10 text-center">
           <p className="font-display text-lg font-semibold text-navy">Nothing to do here</p>
           <p className="text-sm text-muted-foreground">
-            {filtersActive
-              ? "No notifications match these filters in these dates."
-              : "No open notifications in these dates. Widen the dates or change Status to see older or finished ones."}
+            {kindFilter === "action" && catFilter === null
+              ? "No open tasks right now."
+              : filtersActive
+                ? "No notifications match these filters."
+                : "No open tasks, and nothing else posted in these dates. Widen the dates to see older ones."}
           </p>
-          {filtersActive && (
-            <Button variant="outline" size="sm" className="mt-2" onClick={clearFilters}>
-              Clear filters
+          {kindFilter === "action" && catFilter === null ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="mt-2"
+              onClick={() => setKindFilter("all")}
+            >
+              Show all notifications
             </Button>
+          ) : (
+            filtersActive && (
+              <Button variant="outline" size="sm" className="mt-2" onClick={clearFilters}>
+                Clear filters
+              </Button>
+            )
           )}
         </Card>
       ) : (
@@ -1156,24 +1323,44 @@ export default function NotificationsPage() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Mark as no action needed</DialogTitle>
+            <DialogTitle>Close task for {dismissing?.headline}?</DialogTitle>
           </DialogHeader>
           <form
             className="space-y-4"
             onSubmit={(e) => {
               e.preventDefault();
-              if (dismissing) dismiss.mutate({ id: dismissing.id, note: dismissNote });
+              if (dismissing && dismissReason) {
+                dismiss.mutate({ id: dismissing.id, reason: dismissReason, note: dismissNote });
+              }
             }}
           >
             <p className="text-sm text-muted-foreground">
-              &ldquo;{dismissing?.headline}&rdquo; will be closed with no action taken. Any open
-              sign or move task on it is cancelled.
+              Use this when the steps on this card won&apos;t be ticked off — they were done without
+              being ticked, the moment passed, or plans changed. Its open steps are cancelled and it
+              moves to Done. An Admin can reopen it.
             </p>
+            <fieldset className="space-y-2">
+              <legend className="mb-2 text-sm font-medium">Why?</legend>
+              <RadioGroup
+                aria-label="Why?"
+                value={dismissReason ?? ""}
+                onValueChange={(value) => setDismissReason(value as DismissReason)}
+              >
+                {DISMISS_REASONS.map((reason) => (
+                  <div key={reason} className="flex items-center gap-2">
+                    <RadioGroupItem value={reason} id={`dismissReason-${reason}`} />
+                    <Label htmlFor={`dismissReason-${reason}`} className="font-normal">
+                      {DISMISS_REASON_OPTIONS[reason]}
+                    </Label>
+                  </div>
+                ))}
+              </RadioGroup>
+            </fieldset>
             <div className="space-y-2">
               <Label htmlFor="dismissNote">Note (optional)</Label>
               <Textarea
                 id="dismissNote"
-                placeholder="Why it no longer applies"
+                placeholder="e.g. Cat left before the sign went up"
                 value={dismissNote}
                 onChange={(e) => setDismissNote(e.target.value)}
               />
@@ -1183,8 +1370,8 @@ export default function NotificationsPage() {
               <Button type="button" variant="ghost" onClick={() => setDismissing(null)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={dismiss.isPending}>
-                {dismiss.isPending ? "Saving..." : "Mark no action needed"}
+              <Button type="submit" disabled={dismiss.isPending || dismissReason === null}>
+                {dismiss.isPending ? "Saving..." : "Close task"}
               </Button>
             </div>
           </form>
@@ -1217,6 +1404,62 @@ export default function NotificationsPage() {
             >
               Confirm
             </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog
+        open={confirmingPickup !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmingPickup(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Confirm pickup for {confirmingPickup?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirmingPickup?.name} will be marked Picked Up
+              {confirmingPickup?.kennelNumber != null &&
+                ` and leave kennel ${confirmingPickup.kennelNumber}`}
+              . Only confirm once the adopter has taken {confirmingPickup?.name} home.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {confirmPickup.isError && <ErrorAlert error={confirmPickup.error} />}
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <Button
+              disabled={confirmPickup.isPending}
+              onClick={() => confirmingPickup && confirmPickup.mutate(confirmingPickup.catId)}
+            >
+              {confirmPickup.isPending ? "Saving..." : "Yes, picked up"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={undoingPickup !== null}
+        onOpenChange={(open) => {
+          if (!open) setUndoingPickup(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Undo pickup for {undoingPickup?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {undoingPickup?.name} goes back to Adopted
+              {undoingPickup?.kennelNumber != null && ` in kennel ${undoingPickup.kennelNumber}`},
+              and its Adopted card opens again.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {undoPickup.isError && <ErrorAlert error={undoPickup.error} />}
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <Button
+              disabled={undoPickup.isPending}
+              onClick={() => undoingPickup && undoPickup.mutate(undoingPickup.catId)}
+            >
+              {undoPickup.isPending ? "Saving..." : "Undo pickup"}
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

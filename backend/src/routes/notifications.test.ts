@@ -160,7 +160,9 @@ describe("medical concerns", () => {
       resolved: false,
     });
 
-    const dismissed = await server.call("PATCH", `/${n.id}/dismiss`, volunteer, {});
+    const dismissed = await server.call("PATCH", `/${n.id}/dismiss`, volunteer, {
+      reason: "PlansChanged",
+    });
     expect(dismissed.status).toBe(403);
     const resolved = await server.call("PATCH", `/${n.id}/resolve`, volunteer, {});
     expect(resolved.status).toBe(403);
@@ -177,14 +179,17 @@ describe("medical concerns", () => {
     });
   });
 
-  test("an Admin can still mark one not relevant", async () => {
+  test("an Admin can still close it with Close task", async () => {
     const n = db.insert("notification", {
       type: NotificationType.MedicalConcern,
       catId: 1,
       resolved: false,
     });
 
-    const res = await server.call("PATCH", `/${n.id}/dismiss`, admin, { note: "Duplicate" });
+    const res = await server.call("PATCH", `/${n.id}/dismiss`, admin, {
+      reason: "PlansChanged",
+      note: "Duplicate",
+    });
 
     expect(res.status).toBe(200);
     expect(db.get("notification", n.id).dismissed).toBe(true);
@@ -217,5 +222,112 @@ describe("medical concerns", () => {
       comment: "Vet checked, sprain. Recheck Friday",
     });
     expect(res.status).toBe(200);
+  });
+});
+
+describe("Close task (PATCH /:id/dismiss) and reopen", () => {
+  function openSignCard() {
+    const cat = db.insert("cat", { name: "Mocha", status: "Adopted", active: true });
+    const n = db.insert("notification", { type: NotificationType.Adopted, catId: cat.id });
+    const task = db.insert("signTask", {
+      catId: cat.id,
+      kennelId: 1,
+      action: "PostAdopted",
+      notificationId: n.id,
+      state: "Open",
+    });
+    return { n, task };
+  }
+
+  test("needs a reason", async () => {
+    const { n } = openSignCard();
+
+    const res = await server.call("PATCH", `/${n.id}/dismiss`, volunteer, { note: "late" });
+
+    expect(res.status).toBe(400);
+    expect(db.get("notification", n.id).resolved).toBe(false);
+  });
+
+  test("saves the reason and note, and cancels the open steps", async () => {
+    const { n, task } = openSignCard();
+
+    const res = await server.call("PATCH", `/${n.id}/dismiss`, volunteer, {
+      reason: "Missed",
+      note: "Cat left before the sign went up",
+    });
+
+    expect(res.status).toBe(200);
+    expect(db.get("notification", n.id)).toMatchObject({
+      resolved: true,
+      dismissed: true,
+      dismissReason: "Missed",
+      dismissNote: "Cat left before the sign went up",
+    });
+    expect(task.state).toBe("Cancelled");
+  });
+
+  test("rejects an unknown reason", async () => {
+    const { n } = openSignCard();
+
+    const res = await server.call("PATCH", `/${n.id}/dismiss`, volunteer, { reason: "Bored" });
+
+    expect(res.status).toBe(400);
+  });
+
+  test("an Admin reopening it clears the reason and puts the sign step back", async () => {
+    const { n, task } = openSignCard();
+    await server.call("PATCH", `/${n.id}/dismiss`, volunteer, { reason: "AlreadyDone" });
+
+    const res = await server.call("PATCH", `/${n.id}/reopen`, admin);
+
+    expect(res.status).toBe(200);
+    expect(db.get("notification", n.id)).toMatchObject({
+      resolved: false,
+      dismissed: false,
+      dismissReason: null,
+      dismissNote: null,
+    });
+    expect(task.state).toBe("Open");
+  });
+});
+
+describe("GET /api/notifications date range", () => {
+  function seed() {
+    const old = new Date("2026-11-01T12:00:00Z");
+    const recent = new Date("2026-12-05T12:00:00Z");
+    const oldOpen = db.insert("notification", {
+      type: NotificationType.KennelNeedsReset,
+      createdAt: old,
+    });
+    const oldDone = db.insert("notification", {
+      type: NotificationType.NewArrival,
+      createdAt: old,
+      resolved: true,
+    });
+    const recentDone = db.insert("notification", {
+      type: NotificationType.NewArrival,
+      createdAt: recent,
+      resolved: true,
+    });
+    return { oldOpen, oldDone, recentDone };
+  }
+  const range = "from=2026-12-01T00:00:00.000Z&to=2026-12-06T23:59:59.999Z";
+
+  test("only cards posted in the range by default", async () => {
+    const { recentDone } = seed();
+
+    const res = await server.call("GET", `/?${range}`, volunteer);
+
+    expect(res.body.notifications.map((n: { id: number }) => n.id)).toEqual([recentDone.id]);
+  });
+
+  test("includeOpen also returns open cards posted before the range", async () => {
+    const { oldOpen, oldDone, recentDone } = seed();
+
+    const res = await server.call("GET", `/?${range}&includeOpen=true`, volunteer);
+
+    const ids = res.body.notifications.map((n: { id: number }) => n.id);
+    expect(ids.sort()).toEqual([oldOpen.id, recentDone.id].sort());
+    expect(ids).not.toContain(oldDone.id);
   });
 });

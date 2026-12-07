@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ChecklistActionType } from "../constants/checklistActionType.ts";
+import { DISMISS_REASONS } from "../constants/dismissReason.ts";
 
 const freeTextTaskSchema = z.object({
   actionType: z.literal(ChecklistActionType.FreeText),
@@ -83,9 +84,10 @@ export const notificationCommentSchema = z.object({
 });
 export type NotificationCommentInput = z.infer<typeof notificationCommentSchema>;
 
-// Any signed-in user can mark an notification "Not relevant" (closed without
-// being done), with an optional short note explaining why.
+// Any signed-in user can "Close task" on a notification (closed without being
+// done), saying why, with an optional short note.
 export const dismissNotificationSchema = z.object({
+  reason: z.enum(DISMISS_REASONS, { error: "Pick a reason" }),
   note: z
     .string()
     .trim()
