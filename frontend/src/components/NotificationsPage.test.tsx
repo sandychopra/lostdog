@@ -300,6 +300,24 @@ describe("NotificationsPage card header", () => {
   });
 });
 
+describe("NotificationsPage header buttons", () => {
+  test("show short labels on phones but keep their full names", async () => {
+    current = notifications;
+    role = "Admin";
+    try {
+      await renderPage();
+      const report = screen.getByRole("button", {
+        name: "Report urgent medical or behavior concern",
+      });
+      expect(within(report).getByText("Report concern").className).toContain("sm:hidden");
+      const announce = screen.getByRole("button", { name: "New Announcement" });
+      expect(within(announce).getByText("Announcement").className).toContain("sm:hidden");
+    } finally {
+      role = "Volunteer";
+    }
+  });
+});
+
 describe("NotificationsPage default chip", () => {
   beforeEach(() => {
     current = notifications;
