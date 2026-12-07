@@ -17,7 +17,7 @@ const STATUS_FOR_POST: Partial<Record<SignAction, CatStatus>> = {
 };
 
 /**
- * Admin-only undo of Close task. Close task cancels the card's open sign task
+ * Admin-only undo of Cancel task. Cancel task cancels the card's open sign task
  * and kennel move, so reopening puts back whichever of those still makes
  * sense: a sign task that is still the cat's latest (and, for posting a sign,
  * the cat still has that status), and a move whose occupant is still in the
