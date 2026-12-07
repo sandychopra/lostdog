@@ -137,6 +137,13 @@ enum NotificationType {
 
 // Shared by SignTask and KennelMoveRequest — both are volunteer-completable
 // action items with the same open/done/cancelled lifecycle.
+// Why a notification was closed with "Close task" instead of being done.
+enum DismissReason {
+  AlreadyDone
+  Missed
+  PlansChanged
+}
+
 enum TaskState {
   Open
   Done
@@ -637,8 +644,9 @@ model Notification {
   resolvedAt     DateTime?            @map("resolved_at")
   resolvedById   String?              @map("resolved_by_id")
   resolvedBy     User?                @relation("NotificationResolvedBy", fields: [resolvedById], references: [id])
-  // "Not relevant": closed without being done. Also sets resolved/resolvedAt/resolvedById.
+  // "Close task": closed without being done. Also sets resolved/resolvedAt/resolvedById.
   dismissed      Boolean              @default(false)
+  dismissReason  DismissReason?       @map("dismiss_reason")
   dismissNote    String?              @map("dismiss_note")
   createdById    String?              @map("created_by_id")
   createdBy      User?                @relation("NotificationCreatedBy", fields: [createdById], references: [id])

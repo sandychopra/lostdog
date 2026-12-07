@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import userEvent from "@testing-library/user-event";
@@ -40,6 +40,7 @@ function notification(id: number, type: string, overrides: Record<string, unknow
     resolvedAt: null,
     resolvedBy: null,
     dismissed: false,
+    dismissReason: null,
     dismissNote: null,
     createdBy: null,
     comment: null,
@@ -93,6 +94,13 @@ mock.module("../lib/auth-client", () => ({
 
 const { default: NotificationsPage } = await import("./NotificationsPage");
 
+// Volunteers land on Needs action; most tests want every card, so they render
+// and switch to the All chip first (see "default chip" below for the landing).
+function renderShowingAll() {
+  renderWithQuery(<NotificationsPage />);
+  fireEvent.click(screen.getByRole("radio", { name: "All" }));
+}
+
 // The notification cards (each has an h2 headline: cat name, kennel or post title).
 function cards(): HTMLElement[] {
   return screen.queryAllByRole("listitem").filter((item) => item.querySelector("h2"));
@@ -107,7 +115,7 @@ function typeLabels(): string[] {
 }
 
 async function renderPage() {
-  renderWithQuery(<NotificationsPage />);
+  renderShowingAll();
   await screen.findByRole("link", { name: "Pepsi" });
 }
 
@@ -121,7 +129,7 @@ describe("NotificationsPage filters", () => {
     current = notifications;
   });
 
-  test("All (default) shows done and no-action-needed cards too, but not a departed cat's other cards", async () => {
+  test("All shows done and no-action-needed cards too, but not a departed cat's other cards", async () => {
     await renderPage();
     expect(screen.queryByLabelText("Status")).toBeNull();
     expect(screen.getByRole("radio", { name: "All" }).getAttribute("data-state")).toBe("on");
@@ -138,7 +146,7 @@ describe("NotificationsPage filters", () => {
     expect(typeLabels()).toContain("Picked Up");
   });
 
-  test("a closed card with nothing to do still reads Informational, not Resolved", async () => {
+  test("a closed card with nothing to do still reads Informational, not Done", async () => {
     await renderPage();
     expect(within(cardWithType("Back Available")).getByText("Informational")).toBeTruthy();
   });
@@ -169,17 +177,17 @@ describe("NotificationsPage filters", () => {
     expect(screen.queryByRole("button", { name: /comment/ })).toBeNull();
   });
 
-  test("Informational cards get no 'No action needed' button", async () => {
+  test("Informational cards get no 'Close task' button", async () => {
     await renderPage();
     const cardFor = (name: string) =>
       cards().find((item) => item.querySelector("h2")!.textContent === name)!;
-    expect(within(cardFor("Pepsi")).queryByRole("button", { name: "No action needed" })).toBeNull();
+    expect(within(cardFor("Pepsi")).queryByRole("button", { name: "Close task" })).toBeNull();
     expect(
-      within(cardWithType("Probiotic")).getByRole("button", { name: "No action needed" }),
+      within(cardWithType("Probiotic")).getByRole("button", { name: "Close task" }),
     ).toBeTruthy();
   });
 
-  test("Done chip: finished task cards and ones marked No action needed", async () => {
+  test("Done chip: finished task cards and ones closed with Close task", async () => {
     const user = userEvent.setup();
     current = [
       ...notifications,
@@ -257,6 +265,121 @@ describe("NotificationsPage filters", () => {
   });
 });
 
+describe("NotificationsPage default chip", () => {
+  beforeEach(() => {
+    current = notifications;
+  });
+
+  test("a Volunteer lands on Needs action", async () => {
+    renderWithQuery(<NotificationsPage />);
+    await screen.findByText("Kennel 7");
+    expect(screen.getByRole("radio", { name: "Needs action" }).getAttribute("data-state")).toBe(
+      "on",
+    );
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+  });
+
+  test("an Admin lands on All", async () => {
+    role = "Admin";
+    try {
+      renderWithQuery(<NotificationsPage />);
+      await screen.findByRole("link", { name: "Pepsi" });
+      expect(screen.getByRole("radio", { name: "All" }).getAttribute("data-state")).toBe("on");
+    } finally {
+      role = "Volunteer";
+    }
+  });
+
+  test("with nothing to do, a Volunteer is offered all notifications", async () => {
+    const user = userEvent.setup();
+    current = [notification(1, "NewArrival", { cat: pepsi })];
+    renderWithQuery(<NotificationsPage />);
+    expect(await screen.findByText("No open tasks right now.")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Show all notifications" }));
+    expect(await screen.findByRole("link", { name: "Pepsi" })).toBeTruthy();
+  });
+});
+
+describe("NotificationsPage finished cards", () => {
+  test("say Done, and offer a comment button only to edit an existing comment", async () => {
+    current = [
+      notification(30, "KennelNeedsReset", {
+        kennel: { id: 7, number: 7 },
+        resolved: true,
+        resolvedAt: now,
+        resolvedBy: { id: "u1", name: "Vera" },
+      }),
+      notification(31, "KennelNeedsReset", {
+        kennel: { id: 8, number: 8 },
+        resolved: true,
+        resolvedAt: now,
+        comment: "Used the new spray",
+      }),
+    ];
+    renderShowingAll();
+    await screen.findByText("Kennel 7");
+    const plain = cards().find((c) => c.textContent?.includes("Kennel 7"))!;
+    const commented = cards().find((c) => c.textContent?.includes("Kennel 8"))!;
+    expect(within(plain).getByText("Done")).toBeTruthy();
+    expect(within(plain).getByText(/^Done .* by Vera/)).toBeTruthy();
+    expect(within(plain).queryByRole("button", { name: /comment/ })).toBeNull();
+    expect(within(commented).getByRole("button", { name: "Edit comment" })).toBeTruthy();
+  });
+});
+
+describe("NotificationsPage phone filters", () => {
+  beforeEach(() => {
+    current = notifications;
+  });
+
+  test("the Filters button opens the panel and counts filters hidden behind it", async () => {
+    const user = userEvent.setup();
+    await renderPage();
+    const button = screen.getByRole("button", { name: "Filters" });
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+
+    await user.click(button);
+    expect(screen.getByRole("button", { name: "Hide filters" }).getAttribute("aria-expanded")).toBe(
+      "true",
+    );
+
+    await user.selectOptions(screen.getByLabelText("Cat"), "2");
+    await user.click(screen.getByRole("button", { name: "Hide filters" }));
+    expect(screen.getByRole("button", { name: "Filters (1)" })).toBeTruthy();
+  });
+});
+
+describe("NotificationsPage date range", () => {
+  const longAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+
+  beforeEach(() => {
+    get.mockClear();
+    current = [
+      notification(1, "NewArrival", { cat: pepsi }),
+      notification(20, "KennelNeedsReset", { kennel: { id: 9, number: 9 }, createdAt: longAgo }),
+      notification(21, "NewArrival", {
+        cat: biscuit,
+        createdAt: longAgo,
+        resolved: true,
+        resolvedAt: longAgo,
+      }),
+    ];
+  });
+
+  test("asks the server for open cards from outside the dates too", async () => {
+    await renderPage();
+    const calls = get.mock.calls as unknown as [string, { params?: object }?][];
+    const call = calls.find(([url]) => url === "/api/notifications");
+    expect(call?.[1]?.params).toMatchObject({ includeOpen: true });
+  });
+
+  test("an open task posted before the dates still shows; an old finished card doesn't", async () => {
+    await renderPage();
+    expect(headlines().sort()).toEqual(["Kennel 9", "Pepsi"]);
+  });
+});
+
 describe("NotificationsPage adoption notices", () => {
   // Mocha went Pending Adoption → Adopted with a pickup scheduled; both sign
   // tasks are done, so only the pickup is left to do. Posting the pending sign
@@ -264,7 +387,8 @@ describe("NotificationsPage adoption notices", () => {
   const mocha = {
     ...cat(4, "Mocha"),
     status: "Adopted",
-    pickupAt: "2026-11-29T20:00:00.000Z",
+    // Far enough ahead that the pickup is never overdue in these tests.
+    pickupAt: "2099-11-29T20:00:00.000Z",
   };
   const doneSign = (id: number, action: string) => ({
     id,
@@ -290,7 +414,7 @@ describe("NotificationsPage adoption notices", () => {
   });
 
   async function renderAdoptionPage() {
-    renderWithQuery(<NotificationsPage />);
+    renderShowingAll();
     await screen.findAllByRole("link", { name: "Mocha" });
   }
 
@@ -298,13 +422,11 @@ describe("NotificationsPage adoption notices", () => {
     return cards().find((item) => item.querySelector("p")!.textContent === type)!;
   }
 
-  test("'No action needed' shows only while a task is still open", async () => {
+  test("'Close task' shows only while a task is still open", async () => {
     await renderAdoptionPage();
+    expect(within(cardOf("Adopted")).getByRole("button", { name: "Close task" })).toBeTruthy();
     expect(
-      within(cardOf("Adopted")).getByRole("button", { name: "No action needed" }),
-    ).toBeTruthy();
-    expect(
-      within(cardOf("Pending Adoption")).queryByRole("button", { name: "No action needed" }),
+      within(cardOf("Pending Adoption")).queryByRole("button", { name: "Close task" }),
     ).toBeNull();
   });
 
@@ -312,6 +434,165 @@ describe("NotificationsPage adoption notices", () => {
     await renderAdoptionPage();
     expect(within(cardOf("Adopted")).getByText(/Confirm pickup/)).toBeTruthy();
     expect(within(cardOf("Pending Adoption")).queryByText(/Confirm pickup/)).toBeNull();
+  });
+
+  test("Close task needs a reason before it closes the card", async () => {
+    const user = userEvent.setup();
+    patch.mockClear();
+    await renderAdoptionPage();
+
+    await user.click(within(cardOf("Adopted")).getByRole("button", { name: "Close task" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Close task for Mocha?")).toBeTruthy();
+    const submit = within(dialog).getByRole("button", { name: "Close task" });
+    expect(submit).toBeDisabled();
+
+    await user.click(within(dialog).getByRole("radio", { name: "Missed — too late now" }));
+    expect(submit).toBeEnabled();
+    await user.click(submit);
+
+    expect(patch).toHaveBeenCalledWith("/api/notifications/11/dismiss", {
+      reason: "Missed",
+      note: "",
+    });
+  });
+
+  test("a closed card shows its reason in the badge and the closed-by line", async () => {
+    current = [
+      notification(11, "Adopted", {
+        cat: mocha,
+        resolved: true,
+        resolvedAt: now,
+        resolvedBy: { id: "u1", name: "Vera" },
+        dismissed: true,
+        dismissReason: "Missed",
+        dismissNote: "Cat left before the sign went up",
+      }),
+    ];
+    await renderAdoptionPage();
+    const card = cardOf("Adopted");
+    expect(within(card).getByText("Missed")).toBeTruthy();
+    expect(within(card).getByText(/Closed — missed, by Vera/)).toBeTruthy();
+    expect(within(card).getByText(/Cat left before the sign went up/)).toBeTruthy();
+  });
+
+  test("a card closed before reasons existed just says Closed", async () => {
+    current = [
+      notification(11, "Adopted", {
+        cat: mocha,
+        resolved: true,
+        resolvedAt: now,
+        resolvedBy: { id: "u1", name: "Vera" },
+        dismissed: true,
+      }),
+    ];
+    await renderAdoptionPage();
+    const card = cardOf("Adopted");
+    expect(within(card).getByText("Closed")).toBeTruthy();
+    expect(within(card).getByText(/^Closed by Vera/)).toBeTruthy();
+  });
+
+  test("ticking Confirm pickup asks first and only confirms on 'Yes, picked up'", async () => {
+    const user = userEvent.setup();
+    patch.mockClear();
+    await renderAdoptionPage();
+    const adopted = cardOf("Adopted");
+    const box = within(adopted).getAllByRole("checkbox").at(-1)!;
+
+    await user.click(box);
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("Confirm pickup for Mocha?")).toBeTruthy();
+    expect(patch).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(patch).not.toHaveBeenCalled();
+
+    await user.click(box);
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Yes, picked up",
+      }),
+    );
+    expect(patch).toHaveBeenCalledWith("/api/cats/4/confirm-pickup");
+  });
+
+  describe("Undo pickup", () => {
+    const pickedUp = (pickedUpById: string, kennel: unknown = { id: 4, number: 4 }) => [
+      notification(12, "PickedUp", {
+        cat: {
+          ...mocha,
+          status: "PickedUp",
+          active: false,
+          kennel: null,
+          pickedUpById,
+          pickedUpAt: now,
+        },
+        kennel,
+        resolved: true,
+        resolvedAt: now,
+      }),
+    ];
+
+    async function renderPickedUp() {
+      renderShowingAll();
+      await screen.findAllByRole("link", { name: "Mocha" });
+    }
+
+    test("whoever confirmed the pickup can undo it, after confirming", async () => {
+      const user = userEvent.setup();
+      patch.mockClear();
+      current = pickedUp("u1");
+      await renderPickedUp();
+
+      await user.click(within(cardOf("Picked Up")).getByRole("button", { name: "Undo pickup" }));
+      const dialog = await screen.findByRole("alertdialog");
+      expect(within(dialog).getByText(/back to Adopted in kennel 4/)).toBeTruthy();
+      await user.click(within(dialog).getByRole("button", { name: "Undo pickup" }));
+      expect(patch).toHaveBeenCalledWith("/api/cats/4/undo-pickup");
+    });
+
+    test("another Volunteer doesn't see it", async () => {
+      current = pickedUp("someone-else");
+      await renderPickedUp();
+      expect(screen.queryByRole("button", { name: "Undo pickup" })).toBeNull();
+    });
+
+    test("an Admin sees it for anyone's pickup", async () => {
+      role = "Admin";
+      try {
+        current = pickedUp("someone-else");
+        await renderPickedUp();
+        expect(screen.getByRole("button", { name: "Undo pickup" })).toBeTruthy();
+      } finally {
+        role = "Volunteer";
+      }
+    });
+
+    test("a pickup recorded without its kennel can't be undone here", async () => {
+      current = pickedUp("u1", null);
+      await renderPickedUp();
+      expect(screen.queryByRole("button", { name: "Undo pickup" })).toBeNull();
+    });
+  });
+
+  test("a pickup whose time has passed reads Overdue", async () => {
+    current = [
+      notification(11, "Adopted", {
+        cat: { ...mocha, pickupAt: "2026-01-01T17:00:00.000Z" },
+        signTasks: [doneSign(2, "PostAdopted")],
+      }),
+    ];
+    await renderAdoptionPage();
+    const adopted = cardOf("Adopted");
+    expect(within(adopted).getByText("Overdue")).toBeTruthy();
+    expect(within(adopted).getByText(/Confirm pickup .*\(time has passed\)/)).toBeTruthy();
+  });
+
+  test("an upcoming pickup isn't overdue", async () => {
+    await renderAdoptionPage();
+    const adopted = cardOf("Adopted");
+    expect(within(adopted).queryByText("Overdue")).toBeNull();
+    expect(within(adopted).queryByText(/time has passed/)).toBeNull();
   });
 
   test("an Adopted cat with no pickup date shows 'Pickup not scheduled yet' and still needs action", async () => {
@@ -373,7 +654,7 @@ describe("NotificationsPage checklist undo", () => {
         checklist: { id: 1, actions: [step(1, 0, true), step(2, 1, true), step(3, 2, false)] },
       }),
     ];
-    renderWithQuery(<NotificationsPage />);
+    renderShowingAll();
     await screen.findByText("Prep");
 
     const [first, second, third] = checkboxes();
@@ -394,7 +675,7 @@ describe("NotificationsPage checklist undo", () => {
         checklist: { id: 2, actions: [step(4, 0, true, "MoveCat"), step(5, 1, false)] },
       }),
     ];
-    renderWithQuery(<NotificationsPage />);
+    renderShowingAll();
     await screen.findByText("Prep");
 
     expect(checkboxes()[0]!.hasAttribute("disabled")).toBe(true);
@@ -442,7 +723,7 @@ describe("NotificationsPage pagination", () => {
 
   test("shows 10 per page, pages with Next, and goes back to page 1 on a filter change", async () => {
     const user = userEvent.setup();
-    renderWithQuery(<NotificationsPage />);
+    renderShowingAll();
     expect(await screen.findByText("Page 1 of 2")).toBeTruthy();
     expect(cards()).toHaveLength(10);
 
@@ -456,7 +737,7 @@ describe("NotificationsPage pagination", () => {
 
   test("a bigger page size shows everything on one page and is remembered", async () => {
     const user = userEvent.setup();
-    renderWithQuery(<NotificationsPage />);
+    renderShowingAll();
     await screen.findByText("Page 1 of 2");
     await user.selectOptions(screen.getByLabelText("Notifications per page"), "25");
     expect(cards()).toHaveLength(12);
@@ -486,7 +767,7 @@ describe("medical concerns", () => {
     expect(headlines()).toEqual(["Pepsi"]);
     expect(typeLabels()).toEqual(["Urgent medical or behavior concern"]);
     expect(screen.getByText("Limping on front left paw")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "No action needed" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Close task" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Mark handled" })).toBeNull();
   });
 

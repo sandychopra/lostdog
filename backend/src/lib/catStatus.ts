@@ -7,7 +7,8 @@ import type { CreateCatInput } from "shared/schemas/cats.ts";
 import type { Prisma } from "../generated/prisma/client.ts";
 import { ActivityAction, ActivityEntityType } from "shared/constants/activityLog.ts";
 import { logActivity } from "./activityLog.ts";
-import { markKennelNeedsReset, markKennelOccupied } from "./kennelResets.ts";
+import { KennelState } from "shared/constants/kennelState.ts";
+import { isKennelOccupied, markKennelNeedsReset, markKennelOccupied } from "./kennelResets.ts";
 import { syncDewormerNotification, syncProbioticNotification } from "./medicalAlerts.ts";
 import { placeCatInKennel, removeCatFromGroup } from "./groups.ts";
 import type { DewormerStatus } from "shared/constants/dewormerStatus.ts";
@@ -16,6 +17,7 @@ export class InvalidCatStatusTransitionError extends Error {}
 export class InvalidPickupError extends Error {}
 export class SignTaskConflictError extends Error {}
 export class InvalidReadmitError extends Error {}
+export class PickupUndoConflictError extends Error {}
 
 type Tx = Prisma.TransactionClient;
 
@@ -53,14 +55,19 @@ async function effectiveKennelId(
  * open kennel move request for the cat. Sign tasks are handled separately by
  * cancelOpenSignTasks.
  */
-async function closeOpenCatNotifications(tx: Tx, catId: number, actorId: string): Promise<void> {
+async function closeOpenCatNotifications(
+  tx: Tx,
+  catId: number,
+  actorId: string,
+  at: Date = new Date(),
+): Promise<void> {
   await tx.kennelMoveRequest.updateMany({
     where: { catId, state: TaskState.Open },
     data: { state: TaskState.Cancelled },
   });
   await tx.notification.updateMany({
     where: { catId, resolved: false },
-    data: { resolved: true, resolvedAt: new Date(), resolvedById: actorId },
+    data: { resolved: true, resolvedAt: at, resolvedById: actorId },
   });
 }
 
@@ -272,15 +279,19 @@ export async function confirmPickup(tx: Tx, args: { catId: number; actorId: stri
   const kennelId = await effectiveKennelId(tx, cat);
   // Checked before cancelOpenSignTasks, which doesn't touch Done tasks anyway.
   const postedSign = await currentlyPostedSign(tx, args.catId);
+  // One timestamp for pickedUpAt and every card the pickup closes, so
+  // undoPickup can find exactly those cards again.
+  const at = new Date();
 
   await cancelOpenSignTasks(tx, args.catId);
 
   // Closes the Adopted notification (pickup was its last task) along with
   // every other open item about this cat (dewormer, probiotic, move requests).
-  await closeOpenCatNotifications(tx, args.catId, args.actorId);
+  await closeOpenCatNotifications(tx, args.catId, args.actorId, at);
 
+  // kennelId records the kennel the cat left, which undoPickup puts it back in.
   const pickedUp = await tx.notification.create({
-    data: { type: NotificationType.PickedUp, catId: args.catId },
+    data: { type: NotificationType.PickedUp, catId: args.catId, kennelId },
   });
 
   await logCatActivity(
@@ -331,12 +342,138 @@ export async function confirmPickup(tx: Tx, args: { catId: number; actorId: stri
     data: {
       status: CatStatus.PickedUp,
       pickedUpById: args.actorId,
-      pickedUpAt: new Date(),
+      pickedUpAt: at,
       active: false,
       kennelId: null,
       groupId: null,
     },
   });
+}
+
+// Cards closed by a pickup carry its pickedUpAt as resolvedAt. Pickups made
+// before that was a single shared timestamp resolved them a few ms earlier.
+const PICKUP_CLOSE_WINDOW_MS = 5000;
+
+/**
+ * Reverses a mistaken Confirm Pickup, for an Admin or whoever confirmed it
+ * (checked by the route). Only while nothing has happened since: the kennel
+ * the cat left hasn't been reset or reused, and no sign has come down. The
+ * cat goes back to Adopted in that kennel (rejoining any kennel mates still
+ * there), the cards the pickup closed reopen, and the Picked Up card and the
+ * kennel reset it caused are removed.
+ */
+export async function undoPickup(tx: Tx, args: { catId: number; actorId: string }) {
+  const cat = await tx.cat.findUniqueOrThrow({ where: { id: args.catId } });
+  if (cat.status !== CatStatus.PickedUp || cat.active || cat.pickedUpAt === null) {
+    throw new PickupUndoConflictError(`${cat.name} isn't picked up`);
+  }
+
+  const pickedUp = await tx.notification.findFirst({
+    where: { catId: args.catId, type: NotificationType.PickedUp },
+    orderBy: { id: "desc" },
+  });
+  if (!pickedUp || pickedUp.kennelId === null) {
+    throw new PickupUndoConflictError(
+      `Can't undo this pickup — use Bring back to PetSmart from ${cat.name}'s page instead`,
+    );
+  }
+  const kennelId = pickedUp.kennelId;
+  const kennel = await tx.kennel.findUniqueOrThrow({ where: { id: kennelId } });
+  if (kennel.deletedAt !== null) {
+    throw new PickupUndoConflictError(`Can't undo — kennel ${kennel.number} has been archived`);
+  }
+
+  const doneSignTask = await tx.signTask.findFirst({
+    where: { notificationId: pickedUp.id, state: TaskState.Done },
+  });
+  if (doneSignTask) {
+    throw new PickupUndoConflictError(
+      `Can't undo — the sign on kennel ${kennel.number} was already taken down. Untick that step first`,
+    );
+  }
+
+  const resetSincePickup = await tx.notification.findFirst({
+    where: {
+      type: NotificationType.KennelNeedsReset,
+      kennelId,
+      id: { gt: pickedUp.id },
+      resolved: true,
+    },
+  });
+  const occupied = await isKennelOccupied(tx, kennelId);
+  if (resetSincePickup || (!occupied && kennel.state !== KennelState.NeedsReset)) {
+    throw new PickupUndoConflictError(
+      `Can't undo — kennel ${kennel.number} has been reset since. Undo the reset first`,
+    );
+  }
+
+  // The Picked Up card goes, along with any open remove-sign task on it.
+  await tx.signTask.deleteMany({ where: { notificationId: pickedUp.id } });
+  await tx.notification.delete({ where: { id: pickedUp.id } });
+
+  // Reopen what the pickup closed (the Adopted card, dewormer/probiotic,
+  // medical concerns), and the sign tasks it cancelled on them. Cancelled
+  // kennel moves stay cancelled.
+  const closedByPickup = await tx.notification.findMany({
+    where: {
+      catId: args.catId,
+      resolved: true,
+      resolvedById: cat.pickedUpById,
+      resolvedAt: {
+        gte: new Date(cat.pickedUpAt.getTime() - PICKUP_CLOSE_WINDOW_MS),
+        lte: cat.pickedUpAt,
+      },
+    },
+  });
+  const reopenable = closedByPickup.filter(
+    (n) => n.type !== NotificationType.PickedUp && n.type !== NotificationType.KennelMoveRequested,
+  );
+  for (const notification of reopenable) {
+    await tx.notification.update({
+      where: { id: notification.id },
+      data: { resolved: false, resolvedAt: null, resolvedById: null },
+    });
+    await tx.signTask.updateMany({
+      where: { notificationId: notification.id, state: TaskState.Cancelled },
+      data: { state: TaskState.Open },
+    });
+  }
+
+  await tx.cat.update({
+    where: { id: args.catId },
+    data: { status: CatStatus.Adopted, active: true, pickedUpById: null, pickedUpAt: null },
+  });
+
+  if (occupied) {
+    // Kennel mates are still there: rejoin them.
+    await placeCatInKennel(tx, {
+      catId: args.catId,
+      kennelId,
+      actorId: args.actorId,
+      shareKennel: true,
+    });
+  } else {
+    // Drop the reset card the pickup posted; the kennel is occupied again.
+    await tx.notification.deleteMany({
+      where: {
+        type: NotificationType.KennelNeedsReset,
+        kennelId,
+        id: { gt: pickedUp.id },
+        resolved: false,
+      },
+    });
+    await tx.cat.update({ where: { id: args.catId }, data: { kennelId } });
+    await markKennelOccupied(tx, kennelId, args.actorId);
+  }
+
+  await logCatActivity(
+    tx,
+    args.catId,
+    args.actorId,
+    `Pickup undone: status changed from ${CatStatus.PickedUp} to ${CatStatus.Adopted}, back in kennel ${kennel.number}`,
+  );
+
+  return tx.cat.findUniqueOrThrow({ where: { id: args.catId } });
 }
 
 /** Returns a Cat to the RCC: deactivates it and mirrors the same sign-task/notification rules as a status change. */

@@ -30,6 +30,7 @@ function notification(overrides: Partial<NotificationForEmail>): NotificationFor
     resolvedAt: null,
     resolvedById: null,
     dismissed: false,
+    dismissReason: null,
     dismissNote: null,
     createdById: null,
     comment: null,

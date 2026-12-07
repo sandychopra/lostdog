@@ -268,6 +268,7 @@ erDiagram
     DateTime resolved_at "❓"
     String resolved_by_id "❓"
     Boolean dismissed 
+    DismissReason dismiss_reason "❓"
     String dismiss_note "❓"
     String created_by_id "❓"
     String comment "❓"

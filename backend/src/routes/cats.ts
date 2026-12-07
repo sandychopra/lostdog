@@ -22,8 +22,10 @@ import {
   InvalidCatStatusTransitionError,
   InvalidPickupError,
   InvalidReadmitError,
+  PickupUndoConflictError,
   readmitCat,
   returnCatToRcc,
+  undoPickup,
 } from "../lib/catStatus.ts";
 import { markKennelNeedsReset, markKennelOccupied } from "../lib/kennelResets.ts";
 import { KennelOccupiedError, placeCatInKennel } from "../lib/groups.ts";
@@ -529,6 +531,36 @@ router.patch("/:id/confirm-pickup", requireAuth, async (req, res: Response) => {
     res.json({ cat: forViewer(cat, req) });
   } catch (err) {
     if (err instanceof InvalidPickupError) {
+      res.status(409).json({ error: err.message });
+      return;
+    }
+    throw err;
+  }
+});
+
+// Reverses a mistaken Confirm Pickup — an Admin, or whoever confirmed it.
+router.patch("/:id/undo-pickup", requireAuth, async (req, res: Response) => {
+  const id = Number(req.params.id);
+  const { user } = (req as AuthedRequest).session;
+
+  const existing = await prisma.cat.findUnique({ where: { id } });
+  if (!existing) {
+    res.status(404).json({ error: "Cat not found" });
+    return;
+  }
+  if (user.role !== Role.Admin && existing.pickedUpById !== user.id) {
+    res.status(403).json({ error: "Only an Admin or whoever confirmed the pickup can undo it" });
+    return;
+  }
+
+  try {
+    const cat = await prisma.$transaction(async (tx) => {
+      await undoPickup(tx, { catId: id, actorId: user.id });
+      return tx.cat.findUniqueOrThrow({ where: { id }, include: catInclude });
+    });
+    res.json({ cat: forViewer(cat, req) });
+  } catch (err) {
+    if (err instanceof PickupUndoConflictError || err instanceof KennelOccupiedError) {
       res.status(409).json({ error: err.message });
       return;
     }

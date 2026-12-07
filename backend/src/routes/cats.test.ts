@@ -227,3 +227,69 @@ describe("PATCH /api/cats/:id/readmit", () => {
     expect(res.status).toBe(404);
   });
 });
+
+describe("PATCH /api/cats/:id/undo-pickup", () => {
+  function seedPickedUp() {
+    const kennel = db.insert("kennel", { number: 4, state: "NeedsReset" });
+    const cat = db.insert("cat", {
+      name: "Whiskers",
+      kennelId: null,
+      groupId: null,
+      active: false,
+      status: "PickedUp",
+      pickupAt: new Date("2026-12-05T17:00:00Z"),
+      pickedUpById: "vol",
+      pickedUpAt: new Date(),
+    });
+    db.insert("notification", {
+      type: "PickedUp",
+      catId: cat.id,
+      kennelId: kennel.id,
+      resolved: true,
+    });
+    db.insert("notification", { type: "KennelNeedsReset", kennelId: kennel.id });
+    return { kennel, cat };
+  }
+
+  test("another Volunteer can't undo it", async () => {
+    const { cat } = seedPickedUp();
+
+    const res = await server.call("PATCH", `/${cat.id}/undo-pickup`, {
+      id: "other",
+      role: "Volunteer",
+    });
+
+    expect(res.status).toBe(403);
+    expect(cat.status).toBe("PickedUp");
+  });
+
+  test("whoever confirmed it can undo it", async () => {
+    const { cat, kennel } = seedPickedUp();
+
+    const res = await server.call("PATCH", `/${cat.id}/undo-pickup`, {
+      id: "vol",
+      role: "Volunteer",
+    });
+
+    expect(res.status).toBe(200);
+    expect(cat).toMatchObject({ status: "Adopted", active: true, kennelId: kennel.id });
+  });
+
+  test("an Admin can undo it", async () => {
+    const { cat } = seedPickedUp();
+
+    const res = await server.call("PATCH", `/${cat.id}/undo-pickup`, admin);
+
+    expect(res.status).toBe(200);
+  });
+
+  test("a kennel reset since is a 409", async () => {
+    const { cat, kennel } = seedPickedUp();
+    kennel.state = "Ready";
+
+    const res = await server.call("PATCH", `/${cat.id}/undo-pickup`, admin);
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toContain("reset");
+  });
+});
