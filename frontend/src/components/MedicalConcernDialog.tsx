@@ -186,16 +186,32 @@ function ConcernForm({
 export function ReportMedicalConcernButton({
   variant = "outline",
   size,
+  shortOnPhone = false,
 }: {
   variant?: "outline" | "default" | "secondary";
   size?: "sm" | "default";
+  /** Show "Report concern" below sm, so it fits beside other header buttons. */
+  shortOnPhone?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const label = "Report urgent medical or behavior concern";
   return (
     <>
-      <Button variant={variant} size={size} onClick={() => setOpen(true)}>
+      <Button
+        variant={variant}
+        size={size}
+        aria-label={shortOnPhone ? label : undefined}
+        onClick={() => setOpen(true)}
+      >
         <Stethoscope className="mr-1 h-4 w-4" />
-        Report urgent medical or behavior concern
+        {shortOnPhone ? (
+          <>
+            <span className="sm:hidden">Report concern</span>
+            <span className="hidden sm:inline">{label}</span>
+          </>
+        ) : (
+          label
+        )}
       </Button>
       <MedicalConcernDialog open={open} onOpenChange={setOpen} />
     </>

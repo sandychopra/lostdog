@@ -1053,11 +1053,13 @@ export default function NotificationsPage() {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-bold">Notifications</h1>
         <div className="flex flex-wrap gap-2">
-          <ReportMedicalConcernButton />
+          {/* Short labels on phones keep both buttons on one row. */}
+          <ReportMedicalConcernButton shortOnPhone />
           {isAdmin && (
-            <Button onClick={() => setDialog({ mode: "create" })}>
+            <Button aria-label="New Announcement" onClick={() => setDialog({ mode: "create" })}>
               <Plus className="mr-1 h-4 w-4" />
-              New Announcement
+              <span className="sm:hidden">Announcement</span>
+              <span className="hidden sm:inline">New Announcement</span>
             </Button>
           )}
         </div>
