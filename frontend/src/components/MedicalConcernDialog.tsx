@@ -197,6 +197,9 @@ export function ReportMedicalConcernButton({
       <Button
         variant={variant}
         size={size}
+        // Blue icon and text pick it out without a second solid-blue button
+        // beside New on Notifications.
+        className={variant === "outline" ? "text-primary hover:text-primary" : undefined}
         // Short on screen so it sits neatly in a header; the full meaning
         // stays in the accessible name and the hover tooltip.
         aria-label={label}

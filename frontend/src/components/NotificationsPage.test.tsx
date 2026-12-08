@@ -310,6 +310,7 @@ describe("NotificationsPage header buttons", () => {
         name: "Report urgent medical or behavior concern",
       });
       expect(report.textContent).toBe("Report concern");
+      expect(report.className).toContain("text-primary");
       expect(report.getAttribute("title")).toBe("Report urgent medical or behavior concern");
     } finally {
       role = "Volunteer";
