@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { Pencil, Trash2, Move, X } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { Role } from "shared/constants/role.ts";
 import { KennelState, KENNEL_STATE_LABELS } from "shared/constants/kennelState.ts";
 import { api } from "../lib/api";
@@ -46,8 +46,6 @@ export interface KennelMoveRequest {
 interface KennelsTableProps {
   onEdit: (kennel: Kennel) => void;
   onDelete: (kennel: Kennel) => void;
-  onRequestMove: (kennel: Kennel) => void;
-  onCancelMoveRequest: (request: KennelMoveRequest) => void;
 }
 
 export function kennelStateBadgeVariant(
@@ -100,12 +98,7 @@ function OccupantRow({ cat }: { cat: KennelCat }) {
   );
 }
 
-export default function KennelsTable({
-  onEdit,
-  onDelete,
-  onRequestMove,
-  onCancelMoveRequest,
-}: KennelsTableProps) {
+export default function KennelsTable({ onEdit, onDelete }: KennelsTableProps) {
   const { data: session } = authClient.useSession();
   const isAdmin = session?.user.role === Role.Admin;
 
@@ -218,8 +211,6 @@ export default function KennelsTable({
                           moveRequest={moveRequestByFromKennelId.get(kennel.id)}
                           onEdit={onEdit}
                           onDelete={onDelete}
-                          onRequestMove={onRequestMove}
-                          onCancelMoveRequest={onCancelMoveRequest}
                         />
                       </div>
                     )}
@@ -239,8 +230,6 @@ function KennelActions({
   moveRequest,
   onEdit,
   onDelete,
-  onRequestMove,
-  onCancelMoveRequest,
 }: KennelsTableProps & { kennel: Kennel; moveRequest: KennelMoveRequest | undefined }) {
   return (
     <div className="flex flex-wrap items-center gap-1">
@@ -260,31 +249,11 @@ function KennelActions({
       >
         <Trash2 className="h-4 w-4" />
       </Button>
-      {moveRequest ? (
-        <>
-          <span className="text-sm text-muted-foreground">
-            Move requested → Kennel {moveRequest.toKennel.number}
-          </span>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => onCancelMoveRequest(moveRequest)}
-            aria-label={`Cancel move request for kennel ${kennel.number}`}
-          >
-            <X className="h-4 w-4" />
-          </Button>
-        </>
-      ) : (
-        (kennel.cats.length > 0 || kennel.groups.length > 0) && (
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => onRequestMove(kennel)}
-            aria-label={`Request move for kennel ${kennel.number}`}
-          >
-            <Move className="h-4 w-4" />
-          </Button>
-        )
+      {/* Moves are started and cancelled from Notifications; this just says one is open. */}
+      {moveRequest && (
+        <span className="text-sm text-muted-foreground">
+          Move requested → Kennel {moveRequest.toKennel.number}
+        </span>
       )}
     </div>
   );
