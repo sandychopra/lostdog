@@ -44,6 +44,7 @@ describe("BottomNav", () => {
       "/account/password",
     );
     expect(sheet.queryByRole("link", { name: "Users" })).not.toBeInTheDocument();
+    expect(sheet.queryByText("Admin")).not.toBeInTheDocument();
     expect(sheet.getByRole("link", { name: "Notifications" })).toHaveAttribute(
       "href",
       "/notifications",
@@ -53,12 +54,18 @@ describe("BottomNav", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
-  test("More shows Users to Admins", async () => {
+  test("More lists the Admin pages under an Admin heading for Admins", async () => {
     role = "Admin";
     const user = userEvent.setup();
     renderWithQuery(<BottomNav />);
     await user.click(screen.getByRole("button", { name: "More" }));
     const sheet = within(await screen.findByRole("dialog"));
-    expect(sheet.getByRole("link", { name: "Users" })).toBeInTheDocument();
+    expect(sheet.getByText("Admin")).toBeInTheDocument();
+    expect(sheet.getByRole("link", { name: "Users" })).toHaveAttribute("href", "/users");
+    expect(sheet.getByRole("link", { name: "Reminders" })).toHaveAttribute("href", "/reminders");
+    expect(sheet.getByRole("link", { name: "Email settings" })).toHaveAttribute(
+      "href",
+      "/email-settings",
+    );
   });
 });
