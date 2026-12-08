@@ -6,34 +6,27 @@ import {
   ClipboardList,
   House,
   LayoutGrid,
-  Lightbulb,
   KeyRound,
   LogOut,
-  Mail,
   Megaphone,
   Menu,
   MessageSquareText,
-  UserCog,
 } from "lucide-react";
 import { Role } from "shared/constants/role.ts";
 import { authClient } from "../lib/auth-client";
 import { useReportShortcut } from "../lib/useMyDraft";
 import { cn } from "../lib/utils";
-import { useSignOut } from "./Navbar";
+import { ADMIN_PAGES, useSignOut } from "./Navbar";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "./ui/sheet";
 
 const MORE_ITEMS: {
   to: string;
   label: string;
   icon: ComponentType<{ className?: string }>;
-  adminOnly?: boolean;
 }[] = [
   { to: "/notifications", label: "Notifications", icon: Megaphone },
   { to: "/kennels", label: "Kennels", icon: LayoutGrid },
   { to: "/photos", label: "Photos", icon: Camera },
-  { to: "/users", label: "Users", icon: UserCog, adminOnly: true },
-  { to: "/reminders", label: "Reminders", icon: Lightbulb, adminOnly: true },
-  { to: "/email-settings", label: "Email settings", icon: Mail, adminOnly: true },
   { to: "/feedback", label: "Feedback", icon: MessageSquareText },
 ];
 
@@ -56,8 +49,26 @@ export default function BottomNav() {
 
   if (!session) return null;
   const isAdmin = session.user.role === Role.Admin;
-  const moreItems = MORE_ITEMS.filter((item) => !item.adminOnly || isAdmin);
-  const moreActive = moreItems.some((item) => pathname.startsWith(item.to));
+  const adminItems = isAdmin ? ADMIN_PAGES : [];
+  const moreActive = [...MORE_ITEMS, ...adminItems].some((item) => pathname.startsWith(item.to));
+  const renderItem = ({ to, label, icon: Icon }: (typeof MORE_ITEMS)[number]) => (
+    <NavLink
+      key={to}
+      to={to}
+      // Feedback pre-fills the page the user was on.
+      state={{ from: pathname }}
+      onClick={() => setMoreOpen(false)}
+      className={({ isActive }) =>
+        cn(
+          "flex min-h-12 items-center gap-3 rounded-lg px-3 text-base text-navy",
+          isActive && "bg-muted font-bold",
+        )
+      }
+    >
+      <Icon className="size-5 text-blue" />
+      {label}
+    </NavLink>
+  );
   const onReportForm = isReportFormPath(pathname);
 
   return (
@@ -122,24 +133,15 @@ export default function BottomNav() {
             <SheetDescription className="sr-only">More pages</SheetDescription>
           </SheetHeader>
           <div className="flex flex-col px-2">
-            {moreItems.map(({ to, label, icon: Icon }) => (
-              <NavLink
-                key={to}
-                to={to}
-                // Feedback pre-fills the page the user was on.
-                state={{ from: pathname }}
-                onClick={() => setMoreOpen(false)}
-                className={({ isActive }) =>
-                  cn(
-                    "flex min-h-12 items-center gap-3 rounded-lg px-3 text-base text-navy",
-                    isActive && "bg-muted font-bold",
-                  )
-                }
-              >
-                <Icon className="size-5 text-blue" />
-                {label}
-              </NavLink>
-            ))}
+            {MORE_ITEMS.map(renderItem)}
+            {adminItems.length > 0 && (
+              <>
+                <p className="mt-2 border-t px-3 pt-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                  Admin
+                </p>
+                {adminItems.map(renderItem)}
+              </>
+            )}
             <NavLink
               to="/account/password"
               onClick={() => setMoreOpen(false)}
