@@ -301,7 +301,7 @@ describe("NotificationsPage card header", () => {
 });
 
 describe("NotificationsPage header buttons", () => {
-  test("show short labels on phones but keep their full names", async () => {
+  test("Report concern is short on screen but keeps its full name", async () => {
     current = notifications;
     role = "Admin";
     try {
@@ -309,7 +309,8 @@ describe("NotificationsPage header buttons", () => {
       const report = screen.getByRole("button", {
         name: "Report urgent medical or behavior concern",
       });
-      expect(within(report).getByText("Report concern").className).toContain("sm:hidden");
+      expect(report.textContent).toBe("Report concern");
+      expect(report.getAttribute("title")).toBe("Report urgent medical or behavior concern");
     } finally {
       role = "Volunteer";
     }

@@ -1081,8 +1081,7 @@ export default function NotificationsPage() {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-bold">Notifications</h1>
         <div className="flex flex-wrap gap-2">
-          {/* Short labels on phones keep both buttons on one row. */}
-          <ReportMedicalConcernButton shortOnPhone />
+          <ReportMedicalConcernButton />
           {/* Admins start every task here: an announcement (with optional
               checklist steps) or a standalone kennel move. */}
           {isAdmin && (
