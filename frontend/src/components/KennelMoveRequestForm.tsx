@@ -1,4 +1,4 @@
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -13,10 +13,11 @@ import { NativeSelect, NativeSelectOption } from "./ui/native-select";
 import { Textarea } from "./ui/textarea";
 import ErrorAlert from "./ErrorAlert";
 import ErrorMessage from "./ErrorMessage";
-import { occupantLabel, type Kennel } from "./KennelsTable";
+import { occupantLabel, type Kennel, type KennelMoveRequest } from "./KennelsTable";
 
 interface KennelMoveRequestFormProps {
-  kennel: Kennel;
+  /** Pre-selects the kennel to move out of; otherwise the Admin picks one. */
+  kennel?: Kennel;
   onSuccess: () => void;
 }
 
@@ -31,23 +32,45 @@ export default function KennelMoveRequestForm({ kennel, onSuccess }: KennelMoveR
     },
   });
 
-  // Only empty kennels: completing a move into an occupied one always fails.
-  const destinationOptions = (kennels ?? []).filter(
-    (k) => k.id !== kennel.id && k.cats.length === 0 && k.groups.length === 0,
-  );
-  const catId = kennel.cats[0]?.id;
-  const groupId = kennel.groups[0]?.id;
+  const { data: openMoveRequests } = useQuery({
+    queryKey: ["kennel-move-requests", "open"],
+    queryFn: async () => {
+      const { data } = await api.get<{ kennelMoveRequests: KennelMoveRequest[] }>(
+        "/api/kennel-move-requests",
+      );
+      return data.kennelMoveRequests;
+    },
+  });
 
   const form = useForm({
     resolver: zodResolver(createKennelMoveRequestSchema),
     defaultValues: {
-      catId,
-      groupId,
-      fromKennelId: kennel.id,
+      catId: kennel?.cats[0]?.id,
+      groupId: kennel?.groups[0]?.id,
+      fromKennelId: kennel?.id,
       toKennelId: undefined,
       reason: "",
     },
   });
+
+  // A kennel with an open move can't get a second one (the server refuses it).
+  const kennelsWithOpenMove = new Set((openMoveRequests ?? []).map((r) => r.fromKennel.id));
+  const isEmpty = (k: Kennel) => k.cats.length === 0 && k.groups.length === 0;
+  const sourceOptions = (kennels ?? []).filter(
+    (k) => !isEmpty(k) && !kennelsWithOpenMove.has(k.id),
+  );
+  const fromKennelId =
+    Number(useWatch({ control: form.control, name: "fromKennelId" })) || undefined;
+  const source = kennel ?? (kennels ?? []).find((k) => k.id === fromKennelId);
+  // Only empty kennels: completing a move into an occupied one always fails.
+  const destinationOptions = (kennels ?? []).filter((k) => k.id !== source?.id && isEmpty(k));
+
+  // The occupant follows the chosen kennel: its single cat, or its kennel mates.
+  const selectSource = (id: string) => {
+    const picked = (kennels ?? []).find((k) => k.id === Number(id));
+    form.setValue("catId", picked?.cats[0]?.id);
+    form.setValue("groupId", picked?.groups[0]?.id);
+  };
 
   const mutation = useMutation({
     mutationFn: async (payload: CreateKennelMoveRequestInput) => {
@@ -69,13 +92,34 @@ export default function KennelMoveRequestForm({ kennel, onSuccess }: KennelMoveR
       onSubmit={form.handleSubmit((data) => mutation.mutate(data))}
       className="flex h-full min-h-0 flex-col"
     >
-      <input type="hidden" {...form.register("fromKennelId")} />
-      {catId !== undefined && <input type="hidden" {...form.register("catId")} />}
-      {groupId !== undefined && <input type="hidden" {...form.register("groupId")} />}
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
-        <p className="text-sm text-muted-foreground">
-          Moving {occupantLabel(kennel)} out of kennel {kennel.number}.
-        </p>
+        {kennel ? (
+          <p className="text-sm text-muted-foreground">
+            Moving {occupantLabel(kennel)} out of kennel {kennel.number}.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            <Label htmlFor="fromKennelId">Move out of</Label>
+            <NativeSelect
+              id="fromKennelId"
+              aria-invalid={!!form.formState.errors.fromKennelId}
+              {...form.register("fromKennelId", {
+                onChange: (e) => selectSource(e.target.value),
+              })}
+            >
+              <NativeSelectOption value="">Select a kennel</NativeSelectOption>
+              {sourceOptions.map((k) => (
+                <NativeSelectOption key={k.id} value={k.id}>
+                  Kennel {k.number} — {occupantLabel(k)}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+            {kennels && sourceOptions.length === 0 && (
+              <p className="text-sm text-muted-foreground">No cats to move.</p>
+            )}
+            <ErrorMessage message={form.formState.errors.fromKennelId?.message} />
+          </div>
+        )}
         <div className="space-y-2">
           <Label htmlFor="toKennelId">Destination Kennel</Label>
           <NativeSelect

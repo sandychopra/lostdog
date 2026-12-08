@@ -310,11 +310,32 @@ describe("NotificationsPage header buttons", () => {
         name: "Report urgent medical or behavior concern",
       });
       expect(within(report).getByText("Report concern").className).toContain("sm:hidden");
-      const announce = screen.getByRole("button", { name: "New Announcement" });
-      expect(within(announce).getByText("Announcement").className).toContain("sm:hidden");
     } finally {
       role = "Volunteer";
     }
+  });
+
+  test("an Admin starts an announcement or a kennel move from the New menu", async () => {
+    current = notifications;
+    role = "Admin";
+    try {
+      const user = userEvent.setup();
+      await renderPage();
+      await user.click(screen.getByRole("button", { name: "New" }));
+      expect(screen.getByRole("menuitem", { name: "Announcement" })).toBeTruthy();
+      await user.click(screen.getByRole("menuitem", { name: "Kennel move" }));
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).getByText("Request Kennel Move")).toBeTruthy();
+      expect(within(dialog).getByLabelText("Move out of")).toBeTruthy();
+    } finally {
+      role = "Volunteer";
+    }
+  });
+
+  test("a Volunteer has no New menu", async () => {
+    current = notifications;
+    await renderPage();
+    expect(screen.queryByRole("button", { name: "New" })).toBeNull();
   });
 });
 

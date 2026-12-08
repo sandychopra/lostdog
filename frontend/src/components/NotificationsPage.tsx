@@ -49,6 +49,13 @@ import {
   AlertDialogTitle,
 } from "./ui/alert-dialog";
 import NotificationForm from "./NotificationForm";
+import KennelMoveRequestForm from "./KennelMoveRequestForm";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 import { ReportMedicalConcernButton } from "./MedicalConcernDialog";
 import AppLayout from "./AppLayout";
 import Pagination from "./Pagination";
@@ -69,6 +76,7 @@ import {
   Filter,
   Megaphone,
   MessageSquare,
+  Move,
   Pill,
   SlidersHorizontal,
   X,
@@ -249,7 +257,11 @@ function pickupTargetOf(notification: Notification): PickupTarget {
   };
 }
 
-type DialogState = { mode: "create" } | { mode: "edit"; notification: EditingNotification } | null;
+type DialogState =
+  | { mode: "create" }
+  | { mode: "edit"; notification: EditingNotification }
+  | { mode: "move" }
+  | null;
 
 export default function NotificationsPage() {
   const { data: session } = authClient.useSession();
@@ -1071,12 +1083,28 @@ export default function NotificationsPage() {
         <div className="flex flex-wrap gap-2">
           {/* Short labels on phones keep both buttons on one row. */}
           <ReportMedicalConcernButton shortOnPhone />
+          {/* Admins start every task here: an announcement (with optional
+              checklist steps) or a standalone kennel move. */}
           {isAdmin && (
-            <Button aria-label="New Announcement" onClick={() => setDialog({ mode: "create" })}>
-              <Plus className="mr-1 h-4 w-4" />
-              <span className="sm:hidden">Announcement</span>
-              <span className="hidden sm:inline">New Announcement</span>
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button>
+                  <Plus className="mr-1 h-4 w-4" />
+                  New
+                  <ChevronDown className="ml-1 h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => setDialog({ mode: "create" })}>
+                  <Megaphone className="h-4 w-4" />
+                  Announcement
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setDialog({ mode: "move" })}>
+                  <Move className="h-4 w-4" />
+                  Kennel move
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
         </div>
       </div>
@@ -1278,14 +1306,22 @@ export default function NotificationsPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {dialog?.mode === "edit" ? "Edit Announcement" : "New Announcement"}
+              {dialog?.mode === "edit"
+                ? "Edit Announcement"
+                : dialog?.mode === "move"
+                  ? "Request Kennel Move"
+                  : "New Announcement"}
             </DialogTitle>
           </DialogHeader>
-          <NotificationForm
-            key={dialog?.mode === "edit" ? dialog.notification.id : "create"}
-            notification={dialog?.mode === "edit" ? dialog.notification : undefined}
-            onSuccess={close}
-          />
+          {dialog?.mode === "move" ? (
+            <KennelMoveRequestForm onSuccess={close} />
+          ) : (
+            <NotificationForm
+              key={dialog?.mode === "edit" ? dialog.notification.id : "create"}
+              notification={dialog?.mode === "edit" ? dialog.notification : undefined}
+              onSuccess={close}
+            />
+          )}
         </DialogContent>
       </Dialog>
 
