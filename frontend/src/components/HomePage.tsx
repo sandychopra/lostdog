@@ -247,7 +247,7 @@ function KennelsCard() {
   const toCheck = sorted.filter((k) => k.state !== KennelState.Occupied);
   return (
     <HomeCard title="Kennels" seeAll={{ to: "/kennels" }}>
-      <KennelGroup title="To check" kennels={toCheck} empty="Every kennel is occupied." />
+      <KennelGroup title="Unoccupied" kennels={toCheck} empty="Every kennel is occupied." />
       <KennelGroup title="Occupied" kennels={occupied} empty="No kennels are occupied." />
     </HomeCard>
   );
