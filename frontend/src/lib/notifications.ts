@@ -494,9 +494,16 @@ export function isAboutDepartedCat(notification: Notification): boolean {
   );
 }
 
+/** The card's type label. An Admin's post with steps reads "Task", one without "Announcement". */
+export function notificationTypeLabel(notification: Notification): string {
+  if (notification.type === NotificationType.Manual && notification.checklist) return "Task";
+  return NOTIFICATION_TYPE_LABELS[notification.type];
+}
+
 // The card's big line: who or what it's about. The type goes above it.
 export function notificationHeadline(notification: Notification): string {
-  if (notification.type === NotificationType.Manual) return notification.title ?? "Announcement";
+  if (notification.type === NotificationType.Manual)
+    return notification.title ?? notificationTypeLabel(notification);
   if (notification.cat) return notification.cat.name;
   const kennelNumber = kennelNumberOf(notification);
   if (kennelNumber !== null) return `Kennel ${kennelNumber}`;

@@ -7,7 +7,7 @@ import {
   KIND_FILTERS,
   type KindFilter,
   MEDICAL_TYPES,
-  NOTIFICATION_TYPE_LABELS,
+  notificationTypeLabel,
   type Notification,
   type SubAction,
   type SubActionKind,
@@ -48,7 +48,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "./ui/alert-dialog";
-import NotificationForm from "./NotificationForm";
+import NotificationForm, { type NotificationFormKind } from "./NotificationForm";
 import KennelMoveRequestForm from "./KennelMoveRequestForm";
 import {
   DropdownMenu,
@@ -74,6 +74,7 @@ import {
   CircleSlash,
   Clock,
   Filter,
+  ListChecks,
   Megaphone,
   MessageSquare,
   Move,
@@ -214,7 +215,7 @@ const SORT_COLUMNS: [SortColumn, string][] = [
 function sortValue(notification: Notification, column: SortColumn): string | number {
   switch (column) {
     case "type":
-      return NOTIFICATION_TYPE_LABELS[notification.type];
+      return notificationTypeLabel(notification);
     case "cat":
       return notification.cat?.name ?? "";
     case "kennel":
@@ -258,8 +259,8 @@ function pickupTargetOf(notification: Notification): PickupTarget {
 }
 
 type DialogState =
-  | { mode: "create" }
-  | { mode: "edit"; notification: EditingNotification }
+  | { mode: "create"; kind: NotificationFormKind }
+  | { mode: "edit"; kind: NotificationFormKind; notification: EditingNotification }
   | { mode: "move" }
   | null;
 
@@ -807,7 +808,7 @@ export default function NotificationsPage() {
 
   function renderCard(notification: Notification) {
     const status = statusBadge(notification);
-    const typeLabel = NOTIFICATION_TYPE_LABELS[notification.type];
+    const typeLabel = notificationTypeLabel(notification);
     const headline = notificationHeadline(notification);
     return (
       <Card
@@ -821,7 +822,11 @@ export default function NotificationsPage() {
           // Not about a kennel (e.g. a general post): a plain notification mark
           // instead of an empty kennel tile.
           <div className="grid h-14 w-13 shrink-0 place-content-center rounded-lg bg-secondary text-navy">
-            <Megaphone className="size-6" aria-hidden="true" />
+            {notification.checklist ? (
+              <ListChecks className="size-6" aria-hidden="true" />
+            ) : (
+              <Megaphone className="size-6" aria-hidden="true" />
+            )}
           </div>
         ) : (
           <KennelTile number={kennelNumberOf(notification)} attention={isOverdue(notification)} />
@@ -1045,6 +1050,7 @@ export default function NotificationsPage() {
               onClick={() =>
                 setDialog({
                   mode: "edit",
+                  kind: notification.checklist ? "task" : "announcement",
                   notification: {
                     id: notification.id,
                     title: notification.title,
@@ -1081,8 +1087,7 @@ export default function NotificationsPage() {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-bold">Notifications</h1>
         <div className="flex flex-wrap gap-2">
-          {/* Short labels on phones keep both buttons on one row. */}
-          <ReportMedicalConcernButton shortOnPhone />
+          <ReportMedicalConcernButton />
           {/* Admins start every task here: an announcement (with optional
               checklist steps) or a standalone kennel move. */}
           {isAdmin && (
@@ -1095,9 +1100,15 @@ export default function NotificationsPage() {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => setDialog({ mode: "create" })}>
+                <DropdownMenuItem
+                  onClick={() => setDialog({ mode: "create", kind: "announcement" })}
+                >
                   <Megaphone className="h-4 w-4" />
                   Announcement
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setDialog({ mode: "create", kind: "task" })}>
+                  <ListChecks className="h-4 w-4" />
+                  Task
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setDialog({ mode: "move" })}>
                   <Move className="h-4 w-4" />
@@ -1306,18 +1317,19 @@ export default function NotificationsPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {dialog?.mode === "edit"
-                ? "Edit Announcement"
-                : dialog?.mode === "move"
-                  ? "Request Kennel Move"
-                  : "New Announcement"}
+              {dialog?.mode === "move"
+                ? "Request Kennel Move"
+                : `${dialog?.mode === "edit" ? "Edit" : "New"} ${
+                    dialog?.kind === "task" ? "Task" : "Announcement"
+                  }`}
             </DialogTitle>
           </DialogHeader>
           {dialog?.mode === "move" ? (
             <KennelMoveRequestForm onSuccess={close} />
           ) : (
             <NotificationForm
-              key={dialog?.mode === "edit" ? dialog.notification.id : "create"}
+              key={dialog?.mode === "edit" ? dialog.notification.id : `create-${dialog?.kind}`}
+              kind={dialog?.kind}
               notification={dialog?.mode === "edit" ? dialog.notification : undefined}
               onSuccess={close}
             />

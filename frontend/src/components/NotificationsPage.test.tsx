@@ -301,7 +301,7 @@ describe("NotificationsPage card header", () => {
 });
 
 describe("NotificationsPage header buttons", () => {
-  test("show short labels on phones but keep their full names", async () => {
+  test("Report concern is short on screen but keeps its full name", async () => {
     current = notifications;
     role = "Admin";
     try {
@@ -309,7 +309,9 @@ describe("NotificationsPage header buttons", () => {
       const report = screen.getByRole("button", {
         name: "Report urgent medical or behavior concern",
       });
-      expect(within(report).getByText("Report concern").className).toContain("sm:hidden");
+      expect(report.textContent).toBe("Report concern");
+      expect(report.className).toContain("text-primary");
+      expect(report.getAttribute("title")).toBe("Report urgent medical or behavior concern");
     } finally {
       role = "Volunteer";
     }
@@ -323,6 +325,7 @@ describe("NotificationsPage header buttons", () => {
       await renderPage();
       await user.click(screen.getByRole("button", { name: "New" }));
       expect(screen.getByRole("menuitem", { name: "Announcement" })).toBeTruthy();
+      expect(screen.getByRole("menuitem", { name: "Task" })).toBeTruthy();
       await user.click(screen.getByRole("menuitem", { name: "Kennel move" }));
       const dialog = await screen.findByRole("dialog");
       expect(within(dialog).getByText("Request Kennel Move")).toBeTruthy();
@@ -741,6 +744,8 @@ describe("NotificationsPage checklist undo", () => {
       await screen.findByText("Prep");
       expect(screen.getByRole("button", { name: "Cancel task" })).toBeTruthy();
       expect(screen.queryByRole("button", { name: "Mark done" })).toBeNull();
+      // A post with steps is labelled a Task, not an Announcement.
+      expect(cardWithType("Task")).toBeTruthy();
     } finally {
       role = "Volunteer";
     }

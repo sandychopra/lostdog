@@ -9,7 +9,7 @@ import { shiftTypeLabel } from "shared/constants/shiftType.ts";
 import { api } from "../lib/api";
 import { authClient } from "../lib/auth-client";
 import {
-  NOTIFICATION_TYPE_LABELS,
+  notificationTypeLabel,
   isAboutDepartedCat,
   isNotYetDue,
   kindOf,
@@ -187,9 +187,7 @@ function NeedsActionCard({ notifications }: { notifications: Notification[] }) {
       <ul className="divide-y">
         {open.slice(0, NEEDS_ACTION_SHOWN).map((n) => (
           <li key={n.id} className="py-2 first:pt-0 last:pb-0">
-            <span className="text-xs text-muted-foreground">
-              {NOTIFICATION_TYPE_LABELS[n.type]}
-            </span>
+            <span className="text-xs text-muted-foreground">{notificationTypeLabel(n)}</span>
             <p className="font-medium">{notificationHeadline(n)}</p>
           </li>
         ))}
@@ -215,9 +213,7 @@ function MedicalCard({ notifications }: { notifications: Notification[] }) {
         <ul className="divide-y">
           {open.slice(0, NEEDS_ACTION_SHOWN).map((n) => (
             <li key={n.id} className="py-2 first:pt-0 last:pb-0">
-              <span className="text-xs text-muted-foreground">
-                {NOTIFICATION_TYPE_LABELS[n.type]}
-              </span>
+              <span className="text-xs text-muted-foreground">{notificationTypeLabel(n)}</span>
               <p className="font-medium">{notificationHeadline(n)}</p>
               {n.type === NotificationType.MedicalConcern && n.message && (
                 <p className="line-clamp-2 text-sm text-muted-foreground">{n.message}</p>
@@ -337,9 +333,10 @@ function LastShiftCard() {
 }
 
 function AnnouncementsCard({ notifications }: { notifications: Notification[] }) {
-  // The query already covers only the last ANNOUNCEMENT_DAYS days.
+  // The query already covers only the last ANNOUNCEMENT_DAYS days. Tasks (posts
+  // with steps) show under Needs action instead.
   const recent = notifications
-    .filter((n) => n.type === NotificationType.Manual)
+    .filter((n) => n.type === NotificationType.Manual && !n.checklist)
     .slice(0, ANNOUNCEMENTS_SHOWN);
   if (recent.length === 0) return null;
   return (
