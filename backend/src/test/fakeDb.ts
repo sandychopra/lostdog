@@ -166,6 +166,16 @@ export function createFakeDb(options: FakeDbOptions = {}) {
         Object.assign(row, args.data);
         return { ...row };
       },
+      upsert: async (args: {
+        where: Where;
+        create: Record<string, unknown>;
+        update: Record<string, unknown>;
+      }) => {
+        const row = find(args.where)[0];
+        if (!row) return { ...insert(name, args.create) };
+        Object.assign(row, args.update);
+        return { ...row };
+      },
       updateMany: async (args: { where?: Where; data: Record<string, unknown> }) => {
         const hit = find(args.where);
         for (const row of hit) Object.assign(row, args.data);

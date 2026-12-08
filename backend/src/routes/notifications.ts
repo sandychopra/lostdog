@@ -23,7 +23,7 @@ const router = Router();
 
 // Email-outbox bookkeeping (attempt count, raw email-provider error) is internal and
 // never sent to clients.
-const outboxOmit = { emailAttempts: true, emailLastError: true } as const;
+const outboxOmit = { emailAttempts: true, emailLastError: true, emailSkipped: true } as const;
 
 const notificationInclude = {
   cat: {
