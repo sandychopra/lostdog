@@ -324,6 +324,7 @@ describe("NotificationsPage header buttons", () => {
       await renderPage();
       await user.click(screen.getByRole("button", { name: "New" }));
       expect(screen.getByRole("menuitem", { name: "Announcement" })).toBeTruthy();
+      expect(screen.getByRole("menuitem", { name: "Task" })).toBeTruthy();
       await user.click(screen.getByRole("menuitem", { name: "Kennel move" }));
       const dialog = await screen.findByRole("dialog");
       expect(within(dialog).getByText("Request Kennel Move")).toBeTruthy();
@@ -742,6 +743,8 @@ describe("NotificationsPage checklist undo", () => {
       await screen.findByText("Prep");
       expect(screen.getByRole("button", { name: "Cancel task" })).toBeTruthy();
       expect(screen.queryByRole("button", { name: "Mark done" })).toBeNull();
+      // A post with steps is labelled a Task, not an Announcement.
+      expect(cardWithType("Task")).toBeTruthy();
     } finally {
       role = "Volunteer";
     }
