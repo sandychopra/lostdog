@@ -469,10 +469,20 @@ export default function NotificationsPage() {
     mutationFn: (id: number) => api.patch(`/api/sign-tasks/${id}/uncomplete`),
     onSuccess: invalidateAll,
   });
+  const uncompleteKennelMove = useMutation({
+    mutationFn: (id: number) => api.patch(`/api/kennel-move-requests/${id}/uncomplete`),
+    onSuccess: () => {
+      invalidateAll();
+      queryClient.invalidateQueries({ queryKey: ["cats"] });
+      queryClient.invalidateQueries({ queryKey: ["kennels"] });
+    },
+  });
   const uncompleteChecklistAction = useMutation({
     mutationFn: (id: number) => api.patch(`/api/kennel-prep-checklists/actions/${id}/uncomplete`),
     onSuccess: () => {
       invalidateAll();
+      // Undoing a move step moves the cat back.
+      queryClient.invalidateQueries({ queryKey: ["cats"] });
       queryClient.invalidateQueries({ queryKey: ["kennels"] });
     },
   });
@@ -517,7 +527,10 @@ export default function NotificationsPage() {
       case "confirmPickup":
         return confirmPickup.isPending && confirmPickup.variables === id;
       case "kennelMove":
-        return completeKennelMove.isPending && completeKennelMove.variables === id;
+        return (
+          (completeKennelMove.isPending && completeKennelMove.variables === id) ||
+          (uncompleteKennelMove.isPending && uncompleteKennelMove.variables === id)
+        );
       case "checklistAction":
         return (
           (completeChecklistAction.isPending && completeChecklistAction.variables === id) ||
@@ -569,6 +582,9 @@ export default function NotificationsPage() {
       case "kennelReset":
         uncompleteKennelReset.mutate(action.id);
         break;
+      case "kennelMove":
+        uncompleteKennelMove.mutate(action.id);
+        break;
       case "checklistAction":
         uncompleteChecklistAction.mutate(action.id);
         break;
@@ -587,7 +603,7 @@ export default function NotificationsPage() {
       case "confirmPickup":
         return failed(confirmPickup);
       case "kennelMove":
-        return failed(completeKennelMove);
+        return failed(completeKennelMove) ?? failed(uncompleteKennelMove);
       case "checklistAction":
         return failed(completeChecklistAction) ?? failed(uncompleteChecklistAction);
       case "pickupPending":

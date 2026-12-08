@@ -8,6 +8,7 @@ import {
   completeKennelMoveRequest,
   createKennelMoveRequest,
   InvalidKennelMoveError,
+  uncompleteKennelMoveRequest,
 } from "./kennelMoveRequests.ts";
 
 const ADMIN = "admin-1";
@@ -182,5 +183,68 @@ describe("cancelKennelMoveRequest", () => {
       cancelKennelMoveRequest(db.tx, { kennelMoveRequestId: request.id, actorId: ADMIN }),
     ).rejects.toBeInstanceOf(InvalidKennelMoveError);
     expect(db.get("kennelMoveRequest", request.id).state).toBe(TaskState.Done);
+  });
+});
+
+describe("uncompleteKennelMoveRequest", () => {
+  async function doneMove() {
+    const cat = db.insert("cat", { name: "Whiskers", kennelId: from.id, active: true });
+    const request = await requestCatMove(cat);
+    await completeKennelMoveRequest(db.tx, { kennelMoveRequestId: request.id, actorId: VOLUNTEER });
+    return { cat, request: db.get("kennelMoveRequest", request.id) };
+  }
+  const undo = (id: number) =>
+    uncompleteKennelMoveRequest(db.tx, { kennelMoveRequestId: id, actorId: VOLUNTEER });
+
+  test("puts the cat back, reopens the request and its card, and drops the reset it posted", async () => {
+    const { cat, request } = await doneMove();
+    expect(from.state).toBe(KennelState.NeedsReset);
+
+    await undo(request.id);
+
+    expect(cat.kennelId).toBe(from.id);
+    expect(from.state).toBe(KennelState.Occupied);
+    expect(to.state).toBe(KennelState.Ready);
+    expect(request).toMatchObject({ state: TaskState.Open, completedById: null });
+    expect(db.get("notification", request.notificationId as number).resolved).toBe(false);
+    expect(
+      db.where("notification", { type: NotificationType.KennelNeedsReset, resolved: false }),
+    ).toHaveLength(0);
+  });
+
+  test("works after the kennel it left was reset", async () => {
+    const { cat, request } = await doneMove();
+    from.state = KennelState.Ready;
+    for (const n of db.where("notification", { type: NotificationType.KennelNeedsReset })) {
+      n.resolved = true;
+    }
+
+    await undo(request.id);
+
+    expect(cat.kennelId).toBe(from.id);
+    expect(from.state).toBe(KennelState.Occupied);
+  });
+
+  test("won't undo once the cat has left the roster", async () => {
+    const { cat, request } = await doneMove();
+    cat.active = false;
+    cat.kennelId = null;
+
+    await expect(undo(request.id)).rejects.toBeInstanceOf(InvalidKennelMoveError);
+    expect(request.state).toBe(TaskState.Done);
+  });
+
+  test("won't undo once another cat is in the kennel it left", async () => {
+    const { request } = await doneMove();
+    db.insert("cat", { name: "Sprite", kennelId: from.id, active: true });
+
+    await expect(undo(request.id)).rejects.toThrow("has been filled since");
+  });
+
+  test("rejects a request that isn't done", async () => {
+    const cat = db.insert("cat", { kennelId: from.id, active: true });
+    const request = await requestCatMove(cat);
+
+    await expect(undo(request.id)).rejects.toBeInstanceOf(InvalidKennelMoveError);
   });
 });

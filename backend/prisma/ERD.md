@@ -253,6 +253,7 @@ erDiagram
     Boolean completed 
     String completed_by_id "❓"
     DateTime completed_at "❓"
+    Int moved_from_kennel_id "❓"
     }
   
 

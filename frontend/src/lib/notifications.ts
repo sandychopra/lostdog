@@ -205,8 +205,8 @@ export function getSubActions(notification: Notification): SubAction[] {
   if (notification.checklist) {
     const actions = [...notification.checklist.actions].sort((a, b) => a.order - b.order);
     const firstIncompleteIndex = actions.findIndex((a) => !a.completed);
-    // Only the most recently done step can be undone, and never a move (that
-    // really moved a cat — a new move request puts it back).
+    // Only the most recently done step can be undone (a move puts the cat
+    // back, while nothing has changed since — the server checks).
     const lastDoneIndex = actions.findLastIndex((a) => a.completed);
     return actions.map((action, index) => ({
       kind: "checklistAction",
@@ -221,10 +221,7 @@ export function getSubActions(notification: Notification): SubAction[] {
       completedByName: action.completedBy?.name,
       completedAt: action.completedAt,
       enabled: !action.completed && index === firstIncompleteIndex,
-      canUndo:
-        action.completed &&
-        index === lastDoneIndex &&
-        action.actionType !== ChecklistActionType.MoveCat,
+      canUndo: action.completed && index === lastDoneIndex,
     }));
   }
 
@@ -323,6 +320,8 @@ export function getSubActions(notification: Notification): SubAction[] {
           completedByName: request.completedBy?.name,
           completedAt: request.completedAt,
           enabled: true,
+          // Unticking puts the cat back, while nothing has changed since.
+          canUndo: true,
         },
       ];
     }

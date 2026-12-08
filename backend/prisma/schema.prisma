@@ -603,22 +603,25 @@ model KennelPrepChecklist {
 // exactly one of catId/groupId; FreeText needs description only (no kennel/
 // cat/group) — used for ad-hoc, non-kennel tasks on a Manual notification.
 model ChecklistAction {
-  id            Int                 @id @default(autoincrement())
-  checklistId   Int                 @map("checklist_id")
-  checklist     KennelPrepChecklist @relation(fields: [checklistId], references: [id], onDelete: Cascade)
-  order         Int
-  actionType    ChecklistActionType @map("action_type")
-  kennelId      Int?                @map("kennel_id")
-  kennel        Kennel?             @relation(fields: [kennelId], references: [id])
-  catId         Int?                @map("cat_id")
-  cat           Cat?                @relation(fields: [catId], references: [id])
-  groupId       Int?                @map("group_id")
-  group         Group?              @relation(fields: [groupId], references: [id])
-  description   String?
-  completed     Boolean             @default(false)
-  completedById String?             @map("completed_by_id")
-  completedBy   User?               @relation(fields: [completedById], references: [id])
-  completedAt   DateTime?           @map("completed_at")
+  id                Int                 @id @default(autoincrement())
+  checklistId       Int                 @map("checklist_id")
+  checklist         KennelPrepChecklist @relation(fields: [checklistId], references: [id], onDelete: Cascade)
+  order             Int
+  actionType        ChecklistActionType @map("action_type")
+  kennelId          Int?                @map("kennel_id")
+  kennel            Kennel?             @relation(fields: [kennelId], references: [id])
+  catId             Int?                @map("cat_id")
+  cat               Cat?                @relation(fields: [catId], references: [id])
+  groupId           Int?                @map("group_id")
+  group             Group?              @relation(fields: [groupId], references: [id])
+  description       String?
+  completed         Boolean             @default(false)
+  completedById     String?             @map("completed_by_id")
+  completedBy       User?               @relation(fields: [completedById], references: [id])
+  completedAt       DateTime?           @map("completed_at")
+  // MoveCat only: the kennel the occupant was in when the step was ticked, so
+  // a mistaken tick can be undone. Null on moves completed before undo existed.
+  movedFromKennelId Int?                @map("moved_from_kennel_id")
 
   @@unique([checklistId, order])
   @@map("checklist_action")
