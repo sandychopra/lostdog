@@ -1,5 +1,5 @@
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
-import { KeyRound, LogOut, Mail, MessageSquareText } from "lucide-react";
+import { KeyRound, Lightbulb, LogOut, Mail, MessageSquareText, UserCog } from "lucide-react";
 import { Role } from "shared/constants/role.ts";
 import { authClient } from "../lib/auth-client";
 import { useReportShortcut } from "../lib/useMyDraft";
@@ -10,6 +10,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 
@@ -20,8 +21,14 @@ export const NAV_ITEMS = [
   { to: "/cats", label: "Cats" },
   { to: "/kennels", label: "Kennels" },
   { to: "/photos", label: "Photos" },
-  { to: "/users", label: "Users", adminOnly: true },
-  { to: "/reminders", label: "Reminders", adminOnly: true },
+];
+
+// Admin-only, now-and-then pages: in the account menu (and the phone More
+// sheet) under an "Admin" heading, to keep the top bar short.
+export const ADMIN_PAGES = [
+  { to: "/users", label: "Users", icon: UserCog },
+  { to: "/reminders", label: "Reminders", icon: Lightbulb },
+  { to: "/email-settings", label: "Email settings", icon: Mail },
 ];
 
 export function initialsOf(name: string | undefined): string {
@@ -56,9 +63,8 @@ export default function Navbar() {
   const ReportIcon = reportShortcut.icon;
   const { pathname } = useLocation();
 
-  const items = session
-    ? NAV_ITEMS.filter((item) => !item.adminOnly || session.user.role === Role.Admin)
-    : [];
+  const items = session ? NAV_ITEMS : [];
+  const isAdmin = session?.user.role === Role.Admin;
 
   return (
     <header className="border-b-4 border-gold bg-navy pt-[env(safe-area-inset-top)] text-white">
@@ -122,20 +128,28 @@ export default function Navbar() {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <div className="px-2 py-1.5 text-sm font-bold text-navy">{session.user.name}</div>
+                  {isAdmin && (
+                    <>
+                      <div className="px-2 pt-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                        Admin
+                      </div>
+                      {ADMIN_PAGES.map(({ to, label, icon: Icon }) => (
+                        <DropdownMenuItem key={to} asChild>
+                          <Link to={to}>
+                            <Icon className="size-4" />
+                            {label}
+                          </Link>
+                        </DropdownMenuItem>
+                      ))}
+                      <DropdownMenuSeparator />
+                    </>
+                  )}
                   <DropdownMenuItem asChild>
                     <Link to="/feedback" state={{ from: pathname }}>
                       <MessageSquareText className="size-4" />
                       Feedback
                     </Link>
                   </DropdownMenuItem>
-                  {session.user.role === Role.Admin && (
-                    <DropdownMenuItem asChild>
-                      <Link to="/email-settings">
-                        <Mail className="size-4" />
-                        Email settings
-                      </Link>
-                    </DropdownMenuItem>
-                  )}
                   <DropdownMenuItem asChild>
                     <Link to="/account/password">
                       <KeyRound className="size-4" />

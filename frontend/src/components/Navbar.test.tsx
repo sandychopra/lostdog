@@ -1,5 +1,5 @@
 import { describe, expect, mock, test } from "bun:test";
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithQuery } from "../test/render";
 
@@ -19,17 +19,42 @@ mock.module("../lib/api", () => ({
 const { default: Navbar } = await import("./Navbar");
 
 describe("Navbar", () => {
-  test("shows Users only to Admins", () => {
-    role = "Volunteer";
-    const { unmount } = renderWithQuery(<Navbar />);
-    expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
-    expect(screen.getByRole("link", { name: "Notifications" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Users" })).not.toBeInTheDocument();
-    unmount();
+  test("the top bar has the same pages for everyone; Admin pages aren't in it", () => {
+    for (const r of ["Volunteer", "Admin"]) {
+      role = r;
+      const { unmount } = renderWithQuery(<Navbar />);
+      expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
+      expect(screen.getByRole("link", { name: "Notifications" })).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Users" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Reminders" })).not.toBeInTheDocument();
+      unmount();
+    }
+  });
 
+  test("an Admin's account menu holds the Admin pages", async () => {
     role = "Admin";
+    const user = userEvent.setup();
     renderWithQuery(<Navbar />);
-    expect(screen.getByRole("link", { name: "Users" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Account menu for/ }));
+    const menu = within(await screen.findByRole("menu"));
+    expect(menu.getByText("Admin")).toBeInTheDocument();
+    expect(menu.getByRole("menuitem", { name: "Users" })).toHaveAttribute("href", "/users");
+    expect(menu.getByRole("menuitem", { name: "Reminders" })).toHaveAttribute("href", "/reminders");
+    expect(menu.getByRole("menuitem", { name: "Email settings" })).toHaveAttribute(
+      "href",
+      "/email-settings",
+    );
+  });
+
+  test("a Volunteer's account menu has no Admin pages", async () => {
+    role = "Volunteer";
+    const user = userEvent.setup();
+    renderWithQuery(<Navbar />);
+    await user.click(screen.getByRole("button", { name: /^Account menu for/ }));
+    const menu = within(await screen.findByRole("menu"));
+    expect(menu.queryByText("Admin")).toBeNull();
+    expect(menu.queryByRole("menuitem", { name: "Users" })).toBeNull();
+    expect(menu.queryByRole("menuitem", { name: "Email settings" })).toBeNull();
   });
 
   test("New Report opens a new report when there's no open draft", async () => {
