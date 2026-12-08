@@ -205,8 +205,8 @@ export function getSubActions(notification: Notification): SubAction[] {
   if (notification.checklist) {
     const actions = [...notification.checklist.actions].sort((a, b) => a.order - b.order);
     const firstIncompleteIndex = actions.findIndex((a) => !a.completed);
-    // Only the most recently done step can be undone, and never a move (that
-    // really moved a cat — a new move request puts it back).
+    // Only the most recently done step can be undone (a move puts the cat
+    // back, while nothing has changed since — the server checks).
     const lastDoneIndex = actions.findLastIndex((a) => a.completed);
     return actions.map((action, index) => ({
       kind: "checklistAction",
@@ -221,10 +221,7 @@ export function getSubActions(notification: Notification): SubAction[] {
       completedByName: action.completedBy?.name,
       completedAt: action.completedAt,
       enabled: !action.completed && index === firstIncompleteIndex,
-      canUndo:
-        action.completed &&
-        index === lastDoneIndex &&
-        action.actionType !== ChecklistActionType.MoveCat,
+      canUndo: action.completed && index === lastDoneIndex,
     }));
   }
 
@@ -323,6 +320,8 @@ export function getSubActions(notification: Notification): SubAction[] {
           completedByName: request.completedBy?.name,
           completedAt: request.completedAt,
           enabled: true,
+          // Unticking puts the cat back, while nothing has changed since.
+          canUndo: true,
         },
       ];
     }
@@ -495,9 +494,16 @@ export function isAboutDepartedCat(notification: Notification): boolean {
   );
 }
 
+/** The card's type label. An Admin's post with steps reads "Task", one without "Announcement". */
+export function notificationTypeLabel(notification: Notification): string {
+  if (notification.type === NotificationType.Manual && notification.checklist) return "Task";
+  return NOTIFICATION_TYPE_LABELS[notification.type];
+}
+
 // The card's big line: who or what it's about. The type goes above it.
 export function notificationHeadline(notification: Notification): string {
-  if (notification.type === NotificationType.Manual) return notification.title ?? "Announcement";
+  if (notification.type === NotificationType.Manual)
+    return notification.title ?? notificationTypeLabel(notification);
   if (notification.cat) return notification.cat.name;
   const kennelNumber = kennelNumberOf(notification);
   if (kennelNumber !== null) return `Kennel ${kennelNumber}`;

@@ -56,16 +56,24 @@ const taskFormSchema = z
     }
   });
 
-const createNotificationFormSchema = z
-  .object({
-    title: z.string().trim().min(1, "Title is required").max(200, "Title is too long"),
-    message: z.string(),
-    tasks: z.array(taskFormSchema),
-  })
-  .refine((data) => data.tasks.length > 0 || data.message.trim().length > 0, {
-    error: "Message is required when there are no tasks",
-    path: ["message"],
-  });
+const titleSchema = z.string().trim().min(1, "Title is required").max(200, "Title is too long");
+
+// An announcement is a message with nothing to tick off.
+const createAnnouncementFormSchema = z.object({
+  title: titleSchema,
+  message: z.string().trim().min(1, "Message is required"),
+  tasks: z.array(taskFormSchema).max(0),
+});
+
+// A task is a checklist: at least one step, with an optional note.
+const createTaskFormSchema = z.object({
+  title: titleSchema,
+  message: z.string(),
+  tasks: z.array(taskFormSchema).min(1, "Add at least one step"),
+});
+
+/** What the Admin is posting: a message-only announcement, or a task with steps. */
+export type NotificationFormKind = "announcement" | "task";
 
 interface Occupant {
   value: string;
@@ -87,13 +95,13 @@ function TaskFields({ form, index, kennels, occupants, onRemove }: TaskFieldsPro
   return (
     <Card size="sm" className="gap-2 p-3 text-base">
       <div className="flex items-center justify-between">
-        <span className="text-sm font-medium text-muted-foreground">Task {index + 1}</span>
+        <span className="text-sm font-medium text-muted-foreground">Step {index + 1}</span>
         <Button
           variant="ghost"
           size="icon"
           type="button"
           onClick={onRemove}
-          aria-label="Remove task"
+          aria-label="Remove step"
         >
           <Trash2 className="h-4 w-4" />
         </Button>
@@ -180,11 +188,24 @@ interface NotificationData {
 
 interface NotificationFormProps {
   notification?: NotificationData;
+  kind?: NotificationFormKind;
   onSuccess: () => void;
 }
 
-export default function NotificationForm({ notification, onSuccess }: NotificationFormProps) {
+const EMPTY_STEP: TaskFormValues = {
+  actionType: ChecklistActionType.FreeText,
+  description: "",
+  kennelId: "",
+  occupant: "",
+};
+
+export default function NotificationForm({
+  notification,
+  kind = "announcement",
+  onSuccess,
+}: NotificationFormProps) {
   const isEdit = !!notification;
+  const isTask = kind === "task";
   const queryClient = useQueryClient();
 
   const { data: kennels } = useQuery({
@@ -193,7 +214,7 @@ export default function NotificationForm({ notification, onSuccess }: Notificati
       const { data } = await api.get<{ kennels: Kennel[] }>("/api/kennels");
       return data.kennels;
     },
-    enabled: !isEdit,
+    enabled: isTask && !isEdit,
   });
 
   const { data: cats } = useQuery({
@@ -202,7 +223,7 @@ export default function NotificationForm({ notification, onSuccess }: Notificati
       const { data } = await api.get<{ cats: Cat[] }>("/api/cats");
       return data.cats;
     },
-    enabled: !isEdit,
+    enabled: isTask && !isEdit,
   });
 
   const ungroupedCats = (cats ?? []).filter((c) => c.groupId === null);
@@ -222,12 +243,15 @@ export default function NotificationForm({ notification, onSuccess }: Notificati
     resolver: zodResolver(
       (isEdit
         ? updateManualNotificationSchema
-        : createNotificationFormSchema) as typeof createNotificationFormSchema,
+        : isTask
+          ? createTaskFormSchema
+          : createAnnouncementFormSchema) as typeof createTaskFormSchema,
     ),
     defaultValues: {
       title: notification?.title ?? "",
       message: notification?.message ?? "",
-      tasks: [],
+      // A new task starts with one step to fill in.
+      tasks: isTask && !isEdit ? [EMPTY_STEP] : [],
     },
   });
 
@@ -290,7 +314,7 @@ export default function NotificationForm({ notification, onSuccess }: Notificati
           <ErrorMessage message={form.formState.errors.title?.message} />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="message">Message</Label>
+          <Label htmlFor="message">{isTask ? "Note (optional)" : "Message"}</Label>
           <Textarea
             id="message"
             className="min-h-24"
@@ -299,26 +323,20 @@ export default function NotificationForm({ notification, onSuccess }: Notificati
           />
           <ErrorMessage message={form.formState.errors.message?.message} />
         </div>
-        {!isEdit && (
+        {isTask && !isEdit && (
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <Label>Tasks</Label>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() =>
-                  append({
-                    actionType: ChecklistActionType.FreeText,
-                    description: "",
-                    kennelId: "",
-                    occupant: "",
-                  })
-                }
-              >
+              <Label>Steps</Label>
+              <Button type="button" variant="secondary" onClick={() => append(EMPTY_STEP)}>
                 <Plus className="mr-1 h-4 w-4" />
-                Add Task
+                Add Step
               </Button>
             </div>
+            <ErrorMessage
+              message={
+                form.formState.errors.tasks?.message ?? form.formState.errors.tasks?.root?.message
+              }
+            />
             {fields.map((field, index) => (
               <TaskFields
                 key={field.id}
@@ -347,7 +365,9 @@ export default function NotificationForm({ notification, onSuccess }: Notificati
                 : "Save Changes"
               : mutation.isPending
                 ? "Posting..."
-                : "Post Announcement"}
+                : isTask
+                  ? "Post Task"
+                  : "Post Announcement"}
           </Button>
         </div>
       </div>

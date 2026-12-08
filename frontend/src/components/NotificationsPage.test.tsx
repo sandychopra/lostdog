@@ -301,7 +301,7 @@ describe("NotificationsPage card header", () => {
 });
 
 describe("NotificationsPage header buttons", () => {
-  test("show short labels on phones but keep their full names", async () => {
+  test("Report concern is short on screen but keeps its full name", async () => {
     current = notifications;
     role = "Admin";
     try {
@@ -309,12 +309,36 @@ describe("NotificationsPage header buttons", () => {
       const report = screen.getByRole("button", {
         name: "Report urgent medical or behavior concern",
       });
-      expect(within(report).getByText("Report concern").className).toContain("sm:hidden");
-      const announce = screen.getByRole("button", { name: "New Announcement" });
-      expect(within(announce).getByText("Announcement").className).toContain("sm:hidden");
+      expect(report.textContent).toBe("Report concern");
+      expect(report.className).toContain("text-primary");
+      expect(report.getAttribute("title")).toBe("Report urgent medical or behavior concern");
     } finally {
       role = "Volunteer";
     }
+  });
+
+  test("an Admin starts an announcement or a kennel move from the New menu", async () => {
+    current = notifications;
+    role = "Admin";
+    try {
+      const user = userEvent.setup();
+      await renderPage();
+      await user.click(screen.getByRole("button", { name: "New" }));
+      expect(screen.getByRole("menuitem", { name: "Announcement" })).toBeTruthy();
+      expect(screen.getByRole("menuitem", { name: "Task" })).toBeTruthy();
+      await user.click(screen.getByRole("menuitem", { name: "Kennel move" }));
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).getByText("Request Kennel Move")).toBeTruthy();
+      expect(within(dialog).getByLabelText("Move out of")).toBeTruthy();
+    } finally {
+      role = "Volunteer";
+    }
+  });
+
+  test("a Volunteer has no New menu", async () => {
+    current = notifications;
+    await renderPage();
+    expect(screen.queryByRole("button", { name: "New" })).toBeNull();
   });
 });
 
@@ -720,6 +744,8 @@ describe("NotificationsPage checklist undo", () => {
       await screen.findByText("Prep");
       expect(screen.getByRole("button", { name: "Cancel task" })).toBeTruthy();
       expect(screen.queryByRole("button", { name: "Mark done" })).toBeNull();
+      // A post with steps is labelled a Task, not an Announcement.
+      expect(cardWithType("Task")).toBeTruthy();
     } finally {
       role = "Volunteer";
     }
@@ -760,7 +786,8 @@ describe("NotificationsPage checklist undo", () => {
     );
   });
 
-  test("a done move step can't be unticked", async () => {
+  test("a done move step can be unticked, which moves the cat back", async () => {
+    const user = userEvent.setup();
     current = [
       notification(21, "Manual", {
         title: "Prep",
@@ -770,7 +797,43 @@ describe("NotificationsPage checklist undo", () => {
     renderShowingAll();
     await screen.findByText("Prep");
 
-    expect(checkboxes()[0]!.hasAttribute("disabled")).toBe(true);
+    expect(checkboxes()[0]!.hasAttribute("disabled")).toBe(false);
+    await user.click(checkboxes()[0]!);
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith("/api/kennel-prep-checklists/actions/4/uncomplete"),
+    );
+  });
+
+  test("a done move request can be unticked too", async () => {
+    const user = userEvent.setup();
+    current = [
+      notification(22, "KennelMoveRequested", {
+        cat: pepsi,
+        resolved: true,
+        resolvedAt: now,
+        kennelMoveRequests: [
+          {
+            id: 9,
+            cat: { id: 1, name: "Pepsi" },
+            group: null,
+            fromKennel: { id: 2, number: 2 },
+            toKennel: { id: 6, number: 6 },
+            state: "Done",
+            completedBy: { name: "Vera" },
+            completedAt: now,
+          },
+        ],
+      }),
+    ];
+    renderShowingAll();
+    await screen.findByText(/Move Pepsi — kennel 2 → kennel 6/);
+
+    const box = checkboxes()[0]!;
+    expect(box.hasAttribute("disabled")).toBe(false);
+    await user.click(box);
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith("/api/kennel-move-requests/9/uncomplete"),
+    );
   });
 });
 

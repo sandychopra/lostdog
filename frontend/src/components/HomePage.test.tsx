@@ -167,7 +167,7 @@ describe("HomePage", () => {
     ];
     renderWithQuery(<HomePage />);
     await screen.findByRole("heading", { name: "Kennels" });
-    const toCheck = within(screen.getByRole("region", { name: "To check" }));
+    const toCheck = within(screen.getByRole("region", { name: "Unoccupied" }));
     expect(toCheck.getByRole("link", { name: "Kennel 1: Empty" })).toHaveAttribute(
       "href",
       "/kennels/1",

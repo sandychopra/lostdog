@@ -10,6 +10,7 @@ import {
   cancelKennelMoveRequest,
   completeKennelMoveRequest,
   InvalidKennelMoveError,
+  uncompleteKennelMoveRequest,
 } from "../lib/kennelMoveRequests.ts";
 import { isKennelOccupied } from "../lib/kennelResets.ts";
 
@@ -117,6 +118,37 @@ router.patch("/:id/complete", requireAuth, async (req, res: Response) => {
   try {
     await prisma.$transaction((tx) =>
       completeKennelMoveRequest(tx, { kennelMoveRequestId: id, actorId }),
+    );
+  } catch (err) {
+    if (err instanceof InvalidKennelMoveError) {
+      res.status(409).json({ error: err.message });
+      return;
+    }
+    throw err;
+  }
+
+  const kennelMoveRequest = await prisma.kennelMoveRequest.findUniqueOrThrow({
+    where: { id },
+    include: kennelMoveRequestInclude,
+  });
+  res.json({ kennelMoveRequest });
+});
+
+// Undoes a mistaken completion — any authenticated user, like unticking a
+// sign or a kennel reset — while the move hasn't been overtaken.
+router.patch("/:id/uncomplete", requireAuth, async (req, res: Response) => {
+  const id = Number(req.params.id);
+  const actorId = (req as AuthedRequest).session.user.id;
+
+  const existing = await prisma.kennelMoveRequest.findUnique({ where: { id } });
+  if (!existing) {
+    res.status(404).json({ error: "Kennel move request not found" });
+    return;
+  }
+
+  try {
+    await prisma.$transaction((tx) =>
+      uncompleteKennelMoveRequest(tx, { kennelMoveRequestId: id, actorId }),
     );
   } catch (err) {
     if (err instanceof InvalidKennelMoveError) {

@@ -1,5 +1,5 @@
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
-import { KeyRound, LogOut, MessageSquareText } from "lucide-react";
+import { KeyRound, LogOut, Mail, MessageSquareText } from "lucide-react";
 import { Role } from "shared/constants/role.ts";
 import { authClient } from "../lib/auth-client";
 import { useReportShortcut } from "../lib/useMyDraft";
@@ -128,6 +128,14 @@ export default function Navbar() {
                       Feedback
                     </Link>
                   </DropdownMenuItem>
+                  {session.user.role === Role.Admin && (
+                    <DropdownMenuItem asChild>
+                      <Link to="/email-settings">
+                        <Mail className="size-4" />
+                        Email settings
+                      </Link>
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem asChild>
                     <Link to="/account/password">
                       <KeyRound className="size-4" />

@@ -258,13 +258,55 @@ describe("uncompleteChecklistAction", () => {
     expect(db.get("checklistAction", sweep!.id).completed).toBe(false);
   });
 
-  test("rejects undoing a move step", async () => {
+  test("undoing a move step puts the cat back and empties the kennel it moved into", async () => {
+    const { actions, notification } = await postScopeExample();
+    await complete(actions[0]!);
+    await complete(actions[1]!);
+    expect(db.get("checklistAction", actions[1]!.id).movedFromKennelId).toBe(kennel6.id);
+
+    await undo(actions[1]!);
+
+    expect(pepsi.kennelId).toBe(kennel6.id);
+    expect(kennel6.state).toBe(KennelState.Occupied);
+    // Step 0 had just reset kennel 5, so it's Ready again for the move.
+    expect(kennel5.state).toBe(KennelState.Ready);
+    expect(db.get("checklistAction", actions[1]!.id)).toMatchObject({
+      completed: false,
+      movedFromKennelId: null,
+    });
+    expect(notification.resolved).toBe(false);
+    expect(db.where("activityLog", { entityType: "Cat", entityId: pepsi.id }).at(-1)).toMatchObject(
+      { description: "Moved from kennel 5 to kennel 6" },
+    );
+  });
+
+  test("won't undo a move once the cat has moved again", async () => {
     const { actions } = await postScopeExample();
     await complete(actions[0]!);
     await complete(actions[1]!);
+    const kennel7 = db.insert("kennel", { number: 7, state: KennelState.Ready });
+    pepsi.kennelId = kennel7.id;
 
-    await expect(undo(actions[1]!)).rejects.toThrow("move can't be undone");
-    expect(pepsi.kennelId).toBe(kennel5.id);
+    await expect(undo(actions[1]!)).rejects.toThrow("moved again");
+    expect(db.get("checklistAction", actions[1]!.id).completed).toBe(true);
+  });
+
+  test("won't undo a move once the kennel it left has been filled", async () => {
+    const { actions } = await postScopeExample();
+    await complete(actions[0]!);
+    await complete(actions[1]!);
+    db.insert("cat", { name: "Sprite", kennelId: kennel6.id, active: true });
+
+    await expect(undo(actions[1]!)).rejects.toThrow("kennel 6 has been filled");
+  });
+
+  test("a move ticked before undo existed can't be undone here", async () => {
+    const { actions } = await postScopeExample();
+    await complete(actions[0]!);
+    await complete(actions[1]!);
+    db.get("checklistAction", actions[1]!.id).movedFromKennelId = null;
+
+    await expect(undo(actions[1]!)).rejects.toThrow("post a new move request");
   });
 
   test("rejects undoing a reset step once the kennel is no longer Ready", async () => {

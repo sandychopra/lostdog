@@ -28,7 +28,7 @@ const router = Router();
 
 // Email-outbox bookkeeping (attempt count, raw email-provider error) is internal and
 // never sent to clients.
-const outboxOmit = { emailAttempts: true, emailLastError: true } as const;
+const outboxOmit = { emailAttempts: true, emailLastError: true, emailSkipped: true } as const;
 
 const shiftReportInclude = {
   author: { select: { id: true, name: true } },
@@ -659,6 +659,8 @@ router.post("/:id/unsubmit", requireAuth, async (req, res: Response) => {
         emailSentAt: null,
         emailAttempts: 0,
         emailLastError: null,
+        // Resubmitting follows the email setting at that time.
+        emailSkipped: false,
       },
     });
     const shiftReport = await tx.shiftReport.findUniqueOrThrow({

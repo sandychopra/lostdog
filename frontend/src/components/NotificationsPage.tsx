@@ -7,7 +7,7 @@ import {
   KIND_FILTERS,
   type KindFilter,
   MEDICAL_TYPES,
-  NOTIFICATION_TYPE_LABELS,
+  notificationTypeLabel,
   type Notification,
   type SubAction,
   type SubActionKind,
@@ -48,7 +48,14 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "./ui/alert-dialog";
-import NotificationForm from "./NotificationForm";
+import NotificationForm, { type NotificationFormKind } from "./NotificationForm";
+import KennelMoveRequestForm from "./KennelMoveRequestForm";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 import { ReportMedicalConcernButton } from "./MedicalConcernDialog";
 import AppLayout from "./AppLayout";
 import Pagination from "./Pagination";
@@ -67,8 +74,10 @@ import {
   CircleSlash,
   Clock,
   Filter,
+  ListChecks,
   Megaphone,
   MessageSquare,
+  Move,
   Pill,
   SlidersHorizontal,
   X,
@@ -206,7 +215,7 @@ const SORT_COLUMNS: [SortColumn, string][] = [
 function sortValue(notification: Notification, column: SortColumn): string | number {
   switch (column) {
     case "type":
-      return NOTIFICATION_TYPE_LABELS[notification.type];
+      return notificationTypeLabel(notification);
     case "cat":
       return notification.cat?.name ?? "";
     case "kennel":
@@ -249,7 +258,11 @@ function pickupTargetOf(notification: Notification): PickupTarget {
   };
 }
 
-type DialogState = { mode: "create" } | { mode: "edit"; notification: EditingNotification } | null;
+type DialogState =
+  | { mode: "create"; kind: NotificationFormKind }
+  | { mode: "edit"; kind: NotificationFormKind; notification: EditingNotification }
+  | { mode: "move" }
+  | null;
 
 export default function NotificationsPage() {
   const { data: session } = authClient.useSession();
@@ -469,10 +482,20 @@ export default function NotificationsPage() {
     mutationFn: (id: number) => api.patch(`/api/sign-tasks/${id}/uncomplete`),
     onSuccess: invalidateAll,
   });
+  const uncompleteKennelMove = useMutation({
+    mutationFn: (id: number) => api.patch(`/api/kennel-move-requests/${id}/uncomplete`),
+    onSuccess: () => {
+      invalidateAll();
+      queryClient.invalidateQueries({ queryKey: ["cats"] });
+      queryClient.invalidateQueries({ queryKey: ["kennels"] });
+    },
+  });
   const uncompleteChecklistAction = useMutation({
     mutationFn: (id: number) => api.patch(`/api/kennel-prep-checklists/actions/${id}/uncomplete`),
     onSuccess: () => {
       invalidateAll();
+      // Undoing a move step moves the cat back.
+      queryClient.invalidateQueries({ queryKey: ["cats"] });
       queryClient.invalidateQueries({ queryKey: ["kennels"] });
     },
   });
@@ -517,7 +540,10 @@ export default function NotificationsPage() {
       case "confirmPickup":
         return confirmPickup.isPending && confirmPickup.variables === id;
       case "kennelMove":
-        return completeKennelMove.isPending && completeKennelMove.variables === id;
+        return (
+          (completeKennelMove.isPending && completeKennelMove.variables === id) ||
+          (uncompleteKennelMove.isPending && uncompleteKennelMove.variables === id)
+        );
       case "checklistAction":
         return (
           (completeChecklistAction.isPending && completeChecklistAction.variables === id) ||
@@ -569,6 +595,9 @@ export default function NotificationsPage() {
       case "kennelReset":
         uncompleteKennelReset.mutate(action.id);
         break;
+      case "kennelMove":
+        uncompleteKennelMove.mutate(action.id);
+        break;
       case "checklistAction":
         uncompleteChecklistAction.mutate(action.id);
         break;
@@ -587,7 +616,7 @@ export default function NotificationsPage() {
       case "confirmPickup":
         return failed(confirmPickup);
       case "kennelMove":
-        return failed(completeKennelMove);
+        return failed(completeKennelMove) ?? failed(uncompleteKennelMove);
       case "checklistAction":
         return failed(completeChecklistAction) ?? failed(uncompleteChecklistAction);
       case "pickupPending":
@@ -779,7 +808,7 @@ export default function NotificationsPage() {
 
   function renderCard(notification: Notification) {
     const status = statusBadge(notification);
-    const typeLabel = NOTIFICATION_TYPE_LABELS[notification.type];
+    const typeLabel = notificationTypeLabel(notification);
     const headline = notificationHeadline(notification);
     return (
       <Card
@@ -793,7 +822,11 @@ export default function NotificationsPage() {
           // Not about a kennel (e.g. a general post): a plain notification mark
           // instead of an empty kennel tile.
           <div className="grid h-14 w-13 shrink-0 place-content-center rounded-lg bg-secondary text-navy">
-            <Megaphone className="size-6" aria-hidden="true" />
+            {notification.checklist ? (
+              <ListChecks className="size-6" aria-hidden="true" />
+            ) : (
+              <Megaphone className="size-6" aria-hidden="true" />
+            )}
           </div>
         ) : (
           <KennelTile number={kennelNumberOf(notification)} attention={isOverdue(notification)} />
@@ -1017,6 +1050,7 @@ export default function NotificationsPage() {
               onClick={() =>
                 setDialog({
                   mode: "edit",
+                  kind: notification.checklist ? "task" : "announcement",
                   notification: {
                     id: notification.id,
                     title: notification.title,
@@ -1053,14 +1087,35 @@ export default function NotificationsPage() {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-bold">Notifications</h1>
         <div className="flex flex-wrap gap-2">
-          {/* Short labels on phones keep both buttons on one row. */}
-          <ReportMedicalConcernButton shortOnPhone />
+          <ReportMedicalConcernButton />
+          {/* Admins start every task here: an announcement (with optional
+              checklist steps) or a standalone kennel move. */}
           {isAdmin && (
-            <Button aria-label="New Announcement" onClick={() => setDialog({ mode: "create" })}>
-              <Plus className="mr-1 h-4 w-4" />
-              <span className="sm:hidden">Announcement</span>
-              <span className="hidden sm:inline">New Announcement</span>
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button>
+                  <Plus className="mr-1 h-4 w-4" />
+                  New
+                  <ChevronDown className="ml-1 h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  onClick={() => setDialog({ mode: "create", kind: "announcement" })}
+                >
+                  <Megaphone className="h-4 w-4" />
+                  Announcement
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setDialog({ mode: "create", kind: "task" })}>
+                  <ListChecks className="h-4 w-4" />
+                  Task
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setDialog({ mode: "move" })}>
+                  <Move className="h-4 w-4" />
+                  Kennel move
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
         </div>
       </div>
@@ -1262,14 +1317,23 @@ export default function NotificationsPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {dialog?.mode === "edit" ? "Edit Announcement" : "New Announcement"}
+              {dialog?.mode === "move"
+                ? "Request Kennel Move"
+                : `${dialog?.mode === "edit" ? "Edit" : "New"} ${
+                    dialog?.kind === "task" ? "Task" : "Announcement"
+                  }`}
             </DialogTitle>
           </DialogHeader>
-          <NotificationForm
-            key={dialog?.mode === "edit" ? dialog.notification.id : "create"}
-            notification={dialog?.mode === "edit" ? dialog.notification : undefined}
-            onSuccess={close}
-          />
+          {dialog?.mode === "move" ? (
+            <KennelMoveRequestForm onSuccess={close} />
+          ) : (
+            <NotificationForm
+              key={dialog?.mode === "edit" ? dialog.notification.id : `create-${dialog?.kind}`}
+              kind={dialog?.kind}
+              notification={dialog?.mode === "edit" ? dialog.notification : undefined}
+              onSuccess={close}
+            />
+          )}
         </DialogContent>
       </Dialog>
 
