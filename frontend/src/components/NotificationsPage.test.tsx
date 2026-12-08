@@ -760,7 +760,8 @@ describe("NotificationsPage checklist undo", () => {
     );
   });
 
-  test("a done move step can't be unticked", async () => {
+  test("a done move step can be unticked, which moves the cat back", async () => {
+    const user = userEvent.setup();
     current = [
       notification(21, "Manual", {
         title: "Prep",
@@ -770,7 +771,43 @@ describe("NotificationsPage checklist undo", () => {
     renderShowingAll();
     await screen.findByText("Prep");
 
-    expect(checkboxes()[0]!.hasAttribute("disabled")).toBe(true);
+    expect(checkboxes()[0]!.hasAttribute("disabled")).toBe(false);
+    await user.click(checkboxes()[0]!);
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith("/api/kennel-prep-checklists/actions/4/uncomplete"),
+    );
+  });
+
+  test("a done move request can be unticked too", async () => {
+    const user = userEvent.setup();
+    current = [
+      notification(22, "KennelMoveRequested", {
+        cat: pepsi,
+        resolved: true,
+        resolvedAt: now,
+        kennelMoveRequests: [
+          {
+            id: 9,
+            cat: { id: 1, name: "Pepsi" },
+            group: null,
+            fromKennel: { id: 2, number: 2 },
+            toKennel: { id: 6, number: 6 },
+            state: "Done",
+            completedBy: { name: "Vera" },
+            completedAt: now,
+          },
+        ],
+      }),
+    ];
+    renderShowingAll();
+    await screen.findByText(/Move Pepsi — kennel 2 → kennel 6/);
+
+    const box = checkboxes()[0]!;
+    expect(box.hasAttribute("disabled")).toBe(false);
+    await user.click(box);
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith("/api/kennel-move-requests/9/uncomplete"),
+    );
   });
 });
 

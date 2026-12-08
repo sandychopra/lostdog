@@ -5,6 +5,7 @@ import { ActivityAction, ActivityEntityType } from "shared/constants/activityLog
 import type { Prisma } from "../generated/prisma/client.ts";
 import { logActivity, logOccupantMoved } from "./activityLog.ts";
 import { isKennelOccupied, markKennelOccupied, markKennelReady } from "./kennelResets.ts";
+import { InvalidKennelMoveError, moveOccupantBack } from "./kennelMoveRequests.ts";
 
 export class InvalidChecklistActionError extends Error {}
 
@@ -67,6 +68,7 @@ export async function completeChecklistAction(
     );
   }
 
+  let movedFromKennelId: number | null = null;
   if (action.actionType === ChecklistActionType.ResetKennel) {
     // A kennel is Ready only when it's empty, so the occupant must be moved out
     // first (an earlier move step, or an Admin reassignment).
@@ -123,12 +125,19 @@ export async function completeChecklistAction(
       toKennelId: action.kennelId!,
       actorId: args.actorId,
     });
+    movedFromKennelId = fromKennelId;
   }
   // FreeText: no side effect beyond marking it completed below.
 
   await tx.checklistAction.update({
     where: { id: action.id },
-    data: { completed: true, completedById: args.actorId, completedAt: new Date() },
+    data: {
+      completed: true,
+      completedById: args.actorId,
+      completedAt: new Date(),
+      // Where a move came from, so a mistaken tick can be undone.
+      ...(movedFromKennelId !== null && { movedFromKennelId }),
+    },
   });
 
   const remainingIncomplete = await tx.checklistAction.count({
@@ -144,9 +153,9 @@ export async function completeChecklistAction(
 
 /**
  * Undoes the checklist's most recently completed step, for a mistaken checkoff.
- * Only a free-text or reset-kennel step can be undone: a move really moved a
- * cat, so a wrong one is fixed with a new move request instead. Reopens the
- * checklist's notification if completing the step had closed it.
+ * A move step puts the cat or group back where it came from (see
+ * moveOccupantBack), while nothing has changed since. Reopens the checklist's
+ * notification if completing the step had closed it.
  */
 export async function uncompleteChecklistAction(
   tx: Tx,
@@ -158,17 +167,33 @@ export async function uncompleteChecklistAction(
   if (!action.completed) {
     throw new InvalidChecklistActionError(`Checklist action ${action.id} is not completed`);
   }
-  if (action.actionType === ChecklistActionType.MoveCat) {
-    throw new InvalidChecklistActionError(
-      "A move can't be undone — post a new move request to put the cat back",
-    );
-  }
-
   const laterCompleted = await tx.checklistAction.count({
     where: { checklistId: action.checklistId, order: { gt: action.order }, completed: true },
   });
   if (laterCompleted > 0) {
     throw new InvalidChecklistActionError("Only the most recently completed step can be undone");
+  }
+
+  if (action.actionType === ChecklistActionType.MoveCat) {
+    if (action.movedFromKennelId === null) {
+      throw new InvalidChecklistActionError(
+        "This move was done before moves could be undone — post a new move request to put it back",
+      );
+    }
+    try {
+      await moveOccupantBack(tx, {
+        catId: action.catId,
+        groupId: action.groupId,
+        fromKennelId: action.movedFromKennelId,
+        toKennelId: action.kennelId!,
+        actorId: args.actorId,
+      });
+    } catch (err) {
+      if (err instanceof InvalidKennelMoveError) {
+        throw new InvalidChecklistActionError(err.message);
+      }
+      throw err;
+    }
   }
 
   if (action.actionType === ChecklistActionType.ResetKennel) {
@@ -195,7 +220,7 @@ export async function uncompleteChecklistAction(
 
   await tx.checklistAction.update({
     where: { id: action.id },
-    data: { completed: false, completedById: null, completedAt: null },
+    data: { completed: false, completedById: null, completedAt: null, movedFromKennelId: null },
   });
   await tx.notification.updateMany({
     where: { checklistId: action.checklistId, resolved: true, dismissed: false },

@@ -1,7 +1,12 @@
 import { TaskState } from "shared/constants/taskState.ts";
 import { NotificationType } from "shared/constants/notificationType.ts";
 import type { Prisma } from "../generated/prisma/client.ts";
-import { isKennelOccupied, markKennelNeedsReset, markKennelOccupied } from "./kennelResets.ts";
+import {
+  isKennelOccupied,
+  markKennelNeedsReset,
+  markKennelOccupied,
+  markKennelReady,
+} from "./kennelResets.ts";
 import { logOccupantMoved } from "./activityLog.ts";
 
 export class InvalidKennelMoveError extends Error {}
@@ -121,6 +126,117 @@ export async function cancelKennelMoveRequest(
     await tx.notification.update({
       where: { id: request.notificationId },
       data: { resolved: true, resolvedAt: new Date(), resolvedById: args.actorId },
+    });
+  }
+}
+
+/**
+ * Puts a cat or group that was moved back where it came from, for undoing a
+ * mistaken move tick (a move request or a checklist Move step). Only while
+ * nothing has happened since: the occupant is still in the kennel it was
+ * moved to, and the kennel it left is still empty and not archived. The
+ * kennel it moved into is empty again: Ready, or NeedsReset if it still has
+ * an open reset card. Throws InvalidKennelMoveError otherwise.
+ */
+export async function moveOccupantBack(
+  tx: Tx,
+  args: {
+    catId: number | null;
+    groupId: number | null;
+    /** Where the occupant was before the move, and goes back to. */
+    fromKennelId: number;
+    /** Where the move put it. */
+    toKennelId: number;
+    actorId: string;
+  },
+): Promise<void> {
+  const currentKennelId =
+    args.catId !== null
+      ? await tx.cat
+          .findUniqueOrThrow({ where: { id: args.catId } })
+          .then((cat) => (cat.active ? cat.kennelId : null))
+      : ((await tx.group.findUnique({ where: { id: args.groupId! } }))?.kennelId ?? null);
+  if (currentKennelId !== args.toKennelId) {
+    throw new InvalidKennelMoveError("Can't undo — it has moved again or left since");
+  }
+
+  const from = await tx.kennel.findUniqueOrThrow({ where: { id: args.fromKennelId } });
+  if (from.deletedAt !== null) {
+    throw new InvalidKennelMoveError(`Can't undo — kennel ${from.number} has been archived`);
+  }
+  if (await isKennelOccupied(tx, args.fromKennelId)) {
+    throw new InvalidKennelMoveError(`Can't undo — kennel ${from.number} has been filled since`);
+  }
+
+  if (args.catId !== null) {
+    await tx.cat.update({ where: { id: args.catId }, data: { kennelId: args.fromKennelId } });
+  } else {
+    await tx.group.update({ where: { id: args.groupId! }, data: { kennelId: args.fromKennelId } });
+  }
+  await markKennelOccupied(tx, args.fromKennelId, args.actorId);
+
+  const openReset = await tx.notification.findFirst({
+    where: { type: NotificationType.KennelNeedsReset, kennelId: args.toKennelId, resolved: false },
+  });
+  if (openReset) {
+    await markKennelNeedsReset(tx, args.toKennelId, args.actorId);
+  } else {
+    await markKennelReady(tx, args.toKennelId, args.actorId);
+  }
+
+  await logOccupantMoved(tx, {
+    catId: args.catId,
+    groupId: args.groupId,
+    fromKennelId: args.toKennelId,
+    toKennelId: args.fromKennelId,
+    actorId: args.actorId,
+  });
+}
+
+/**
+ * Undoes a completed move request (any Volunteer or Admin, like unticking a
+ * sign or a reset): the occupant goes back, the request is open again and its
+ * card reopens. The reset card the move posted for the kennel it left is
+ * removed, since that kennel is occupied again.
+ */
+export async function uncompleteKennelMoveRequest(
+  tx: Tx,
+  args: { kennelMoveRequestId: number; actorId: string },
+) {
+  const request = await tx.kennelMoveRequest.findUniqueOrThrow({
+    where: { id: args.kennelMoveRequestId },
+  });
+  if (request.state !== TaskState.Done) {
+    throw new InvalidKennelMoveError(`Kennel move request ${request.id} is not done`);
+  }
+
+  await moveOccupantBack(tx, {
+    catId: request.catId,
+    groupId: request.groupId,
+    fromKennelId: request.fromKennelId,
+    toKennelId: request.toKennelId,
+    actorId: args.actorId,
+  });
+
+  // Completing the move posted a reset card for the kennel it left (newer
+  // than this request's own card); it's occupied again, so that card goes.
+  await tx.notification.deleteMany({
+    where: {
+      type: NotificationType.KennelNeedsReset,
+      kennelId: request.fromKennelId,
+      resolved: false,
+      ...(request.notificationId !== null ? { id: { gt: request.notificationId } } : {}),
+    },
+  });
+
+  await tx.kennelMoveRequest.update({
+    where: { id: request.id },
+    data: { state: TaskState.Open, completedById: null, completedAt: null },
+  });
+  if (request.notificationId !== null) {
+    await tx.notification.update({
+      where: { id: request.notificationId },
+      data: { resolved: false, resolvedAt: null, resolvedById: null },
     });
   }
 }
