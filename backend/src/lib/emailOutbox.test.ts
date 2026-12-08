@@ -49,14 +49,25 @@ function fakeDelegate(rows: Row[], hooks: { afterFind?: () => void }) {
 
 const notifications: Row[] = [];
 const shiftReports: Row[] = [];
+const emailSettings: { key: string; enabled: boolean }[] = [];
 const hooks: { afterFind?: () => void } = {};
 
 mock.module("./prisma.ts", () => ({
   prisma: {
     notification: fakeDelegate(notifications, hooks),
     shiftReport: fakeDelegate(shiftReports, hooks),
+    emailSetting: {
+      findMany: async ({ where }: { where: { enabled: boolean } }) =>
+        emailSettings.filter((s) => s.enabled === where.enabled),
+    },
   },
 }));
+
+function setEmail(key: string, enabled: boolean) {
+  const existing = emailSettings.find((s) => s.key === key);
+  if (existing) existing.enabled = enabled;
+  else emailSettings.push({ key, enabled });
+}
 
 const { flushPendingEmails, MAX_EMAIL_ATTEMPTS } = await import("./emailOutbox.ts");
 
@@ -72,8 +83,10 @@ function addNotification(overrides: Partial<Row> = {}): Row {
     kennel: null,
     createdBy: null,
     checklist: null,
+    checklistId: null,
     kennelMoveRequests: [],
     emailSent: false,
+    emailSkipped: false,
     emailAttempts: 0,
     emailLastError: null,
     ...overrides,
@@ -100,6 +113,7 @@ function addShiftReport(overrides: Partial<Row> = {}): Row {
     medicalNotes: [],
     kennelsStatus: [],
     emailSentAt: null,
+    emailSkipped: false,
     emailAttempts: 0,
     emailLastError: null,
     ...overrides,
@@ -128,6 +142,7 @@ const failingMailer: Mailer = {
 beforeEach(() => {
   notifications.length = 0;
   shiftReports.length = 0;
+  emailSettings.length = 0;
   hooks.afterFind = undefined;
 });
 
@@ -239,5 +254,60 @@ describe("flushPendingEmails", () => {
 
     expect(sent.map((m) => m.subject)).toEqual(["First", "Second"]);
     expect(notifications.every((a) => a.emailSent)).toBe(true);
+  });
+
+  describe("email settings", () => {
+    test("a type switched off is skipped, and stays unsent once switched back on", async () => {
+      setEmail("KennelNeedsReset", false);
+      const reset = addNotification({
+        type: "KennelNeedsReset",
+        title: null,
+        kennel: { id: 1, number: 3 },
+      });
+      const post = addNotification({ title: "Still emailed" });
+      const { mailer, sent } = recordingMailer();
+
+      await flushPendingEmails(mailer);
+
+      expect(sent.map((m) => m.subject)).toEqual(["Still emailed"]);
+      expect(reset.emailSkipped).toBe(true);
+      expect(reset.emailSent).toBe(false);
+      expect(reset.emailAttempts).toBe(0);
+
+      setEmail("KennelNeedsReset", true);
+      await flushPendingEmails(mailer);
+      expect(sent).toHaveLength(1);
+      expect(post.emailSent).toBe(true);
+    });
+
+    test("Announcement and Task are switched separately", async () => {
+      setEmail("Task", false);
+      const announcement = addNotification({ title: "Vet visit" });
+      const task = addNotification({ title: "Deep clean", checklistId: 7 });
+      const { mailer, sent } = recordingMailer();
+
+      await flushPendingEmails(mailer);
+
+      expect(sent.map((m) => m.subject)).toEqual(["Vet visit"]);
+      expect(announcement.emailSent).toBe(true);
+      expect(task.emailSkipped).toBe(true);
+    });
+
+    test("shift reports can be switched off; a resubmit with them on again is emailed", async () => {
+      setEmail("ShiftReport", false);
+      const report = addShiftReport();
+      const { mailer, sent } = recordingMailer();
+
+      await flushPendingEmails(mailer);
+      expect(sent).toHaveLength(0);
+      expect(report.emailSkipped).toBe(true);
+
+      // Unsubmit + resubmit re-arms the email (emailSkipped back to false).
+      setEmail("ShiftReport", true);
+      report.emailSkipped = false;
+      await flushPendingEmails(mailer);
+      expect(sent).toHaveLength(1);
+      expect(report.emailSentAt).toBeInstanceOf(Date);
+    });
   });
 });

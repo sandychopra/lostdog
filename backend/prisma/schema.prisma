@@ -195,6 +195,7 @@ model User {
   feedback                  Feedback[]
   feedbackComments          FeedbackComment[]
   feedbackAttachments       FeedbackAttachment[]
+  updatedEmailSettings      EmailSetting[]
 
   @@unique([email])
   @@map("user")
@@ -325,6 +326,18 @@ model Litter {
 
 // Friendly shift reminders shown one at a time on Home ("take toys down from
 // the kennel tops", …). Admins manage the list; hidden ones stay for reuse.
+// Admin on/off switch per automatic email (keys in
+// shared/constants/emailSetting.ts). A key with no row is on.
+model EmailSetting {
+  key         String   @id
+  enabled     Boolean
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  updatedById String?  @map("updated_by_id")
+  updatedBy   User?    @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("email_setting")
+}
+
 model Reminder {
   id        Int      @id @default(autoincrement())
   text      String
@@ -377,6 +390,9 @@ model ShiftReport {
   emailSentAt        DateTime?           @map("email_sent_at")
   emailAttempts      Int                 @default(0) @map("email_attempts")
   emailLastError     String?             @map("email_last_error")
+  // Set when the report was submitted while its email was turned off
+  // (EmailSetting); such a report is never emailed.
+  emailSkipped       Boolean             @default(false) @map("email_skipped")
   // Set when the author unsubmits a report whose email already went out, so
   // the email sent on resubmit is labelled "(Updated)".
   resubmitted        Boolean             @default(false) @map("resubmitted")
@@ -660,6 +676,8 @@ model Notification {
   emailSent      Boolean              @default(false) @map("email_sent")
   emailAttempts  Int                  @default(0) @map("email_attempts")
   emailLastError String?              @map("email_last_error")
+  /// Created while its email type was turned off (EmailSetting): never emailed.
+  emailSkipped   Boolean              @default(false) @map("email_skipped")
   createdAt      DateTime             @default(now()) @map("created_at")
 
   signTasks          SignTask[]

@@ -6,6 +6,7 @@ import ResetPasswordPage from "./components/ResetPasswordPage";
 import ChangePasswordPage from "./components/ChangePasswordPage";
 import UsersPage from "./components/UsersPage";
 import RemindersPage from "./components/RemindersPage";
+import EmailSettingsPage from "./components/EmailSettingsPage";
 import KennelsPage from "./components/KennelsPage";
 import CatsPage from "./components/CatsPage";
 import ShiftReportsPage from "./components/ShiftReportsPage";
@@ -178,6 +179,16 @@ export default function App() {
             <RequireAuth>
               <RequireAdmin>
                 <RemindersPage />
+              </RequireAdmin>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/email-settings"
+          element={
+            <RequireAuth>
+              <RequireAdmin>
+                <EmailSettingsPage />
               </RequireAdmin>
             </RequireAuth>
           }

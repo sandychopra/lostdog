@@ -98,6 +98,14 @@ erDiagram
     }
   
 
+  "email_setting" {
+    String key "🗝️"
+    Boolean enabled 
+    DateTime updated_at 
+    String updated_by_id "❓"
+    }
+  
+
   "reminder" {
     Int id "🗝️"
     String text 
@@ -131,6 +139,7 @@ erDiagram
     DateTime email_sent_at "❓"
     Int email_attempts 
     String email_last_error "❓"
+    Boolean email_skipped 
     Boolean resubmitted 
     DateTime created_at 
     DateTime updated_at 
@@ -278,6 +287,7 @@ erDiagram
     Boolean email_sent 
     Int email_attempts 
     String email_last_error "❓"
+    Boolean email_skipped 
     DateTime created_at 
     }
   
@@ -374,6 +384,7 @@ erDiagram
     "cat" }o--|o "user" : "pickedUpBy"
     "cat" }o--|o "litter" : "litter"
     "group" }o--|o "kennel" : "kennel"
+    "email_setting" }o--|o "user" : "updatedBy"
     "shift_report" }o--|| "user" : "author"
     "shift_report_kennel_status" }o--|| "shift_report" : "shiftReport"
     "shift_report_kennel_status" }o--|| "kennel" : "kennel"

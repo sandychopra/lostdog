@@ -9,6 +9,7 @@ import {
   Lightbulb,
   KeyRound,
   LogOut,
+  Mail,
   Megaphone,
   Menu,
   MessageSquareText,
@@ -32,6 +33,7 @@ const MORE_ITEMS: {
   { to: "/photos", label: "Photos", icon: Camera },
   { to: "/users", label: "Users", icon: UserCog, adminOnly: true },
   { to: "/reminders", label: "Reminders", icon: Lightbulb, adminOnly: true },
+  { to: "/email-settings", label: "Email settings", icon: Mail, adminOnly: true },
   { to: "/feedback", label: "Feedback", icon: MessageSquareText },
 ];
 

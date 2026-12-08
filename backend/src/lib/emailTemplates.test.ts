@@ -39,6 +39,7 @@ function notification(overrides: Partial<NotificationForEmail>): NotificationFor
     emailSent: false,
     emailAttempts: 0,
     emailLastError: null,
+    emailSkipped: false,
     createdAt: new Date(),
     cat: { id: 1, name: "Pepsi", pickupAt: null, kennel: { id: 3, number: 3 }, group: null },
     kennel: null,
