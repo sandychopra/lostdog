@@ -117,8 +117,8 @@ describe("cat schemas", () => {
 });
 
 describe("changeCatStatusSchema", () => {
-  test("Picked Up is not a direct status target", () => {
-    expect(changeCatStatusSchema.safeParse({ status: "PickedUp" }).success).toBe(false);
+  test("Picked Up is accepted (the route hands it to confirmPickup)", () => {
+    expect(changeCatStatusSchema.parse({ status: "PickedUp" })).toEqual({ status: "PickedUp" });
   });
 
   test("an explicit null pickup stays null rather than becoming 1970", () => {
