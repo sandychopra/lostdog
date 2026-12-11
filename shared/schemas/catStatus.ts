@@ -2,10 +2,15 @@ import { z } from "zod";
 import { CatStatus } from "../constants/catStatus.ts";
 import { emptyToUndefined } from "./helpers.ts";
 
-// PickedUp is deliberately excluded — it's reachable only via Confirm Pickup
-// (a shift-report action), never a direct target of this Admin status-change endpoint.
+// PickedUp is handed to confirmPickup (no scheduled pickup needed); pickupAt is
+// ignored for it.
 export const changeCatStatusSchema = z.object({
-  status: z.enum([CatStatus.Available, CatStatus.PendingAdoption, CatStatus.Adopted]),
+  status: z.enum([
+    CatStatus.Available,
+    CatStatus.PendingAdoption,
+    CatStatus.Adopted,
+    CatStatus.PickedUp,
+  ]),
   pickupAt: z.preprocess(emptyToUndefined, z.coerce.date("Invalid date").optional().nullable()),
 });
 export type ChangeCatStatusInput = z.infer<typeof changeCatStatusSchema>;

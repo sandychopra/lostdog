@@ -252,32 +252,35 @@ model Verification {
 // --- Roster ---
 
 model Cat {
-  id              Int            @id @default(autoincrement())
-  name            String
-  ageYears        Int?           @map("age_years")
-  ageMonths       Int?           @map("age_months")
-  sex             String?
-  colorPattern    String?        @map("color_pattern")
-  collarColor     String?        @map("collar_color")
-  microchipNumber String?        @map("microchip_number")
-  kennelId        Int?           @map("kennel_id")
-  kennel          Kennel?        @relation(fields: [kennelId], references: [id])
-  groupId         Int?           @map("group_id")
-  group           Group?         @relation(fields: [groupId], references: [id])
-  status          CatStatus      @default(Available)
-  pickupAt        DateTime?      @map("pickup_at")
-  pickedUpById    String?        @map("picked_up_by_id")
-  pickedUpBy      User?          @relation("CatPickedUpBy", fields: [pickedUpById], references: [id])
-  pickedUpAt      DateTime?      @map("picked_up_at")
-  dewormerStatus  DewormerStatus @default(NotNeeded) @map("dewormer_status")
-  dewormerDueDate DateTime?      @map("dewormer_due_date") @db.Date
-  needsProbiotic  Boolean        @default(false) @map("needs_probiotic")
-  litterId        Int?           @map("litter_id")
-  litter          Litter?        @relation(fields: [litterId], references: [id])
-  active          Boolean        @default(true)
-  inactiveReason  String?        @map("inactive_reason")
-  createdAt       DateTime       @default(now()) @map("created_at")
-  updatedAt       DateTime       @updatedAt @map("updated_at")
+  id                 Int            @id @default(autoincrement())
+  name               String
+  ageYears           Int?           @map("age_years")
+  ageMonths          Int?           @map("age_months")
+  sex                String?
+  colorPattern       String?        @map("color_pattern")
+  collarColor        String?        @map("collar_color")
+  microchipNumber    String?        @map("microchip_number")
+  kennelId           Int?           @map("kennel_id")
+  kennel             Kennel?        @relation(fields: [kennelId], references: [id])
+  groupId            Int?           @map("group_id")
+  group              Group?         @relation(fields: [groupId], references: [id])
+  status             CatStatus      @default(Available)
+  pickupAt           DateTime?      @map("pickup_at")
+  pickedUpById       String?        @map("picked_up_by_id")
+  pickedUpBy         User?          @relation("CatPickedUpBy", fields: [pickedUpById], references: [id])
+  pickedUpAt         DateTime?      @map("picked_up_at")
+  // The status the cat was picked up from, so Undo pickup restores it. Null on
+  // pickups recorded before it was tracked (always Adopted then).
+  pickedUpFromStatus CatStatus?     @map("picked_up_from_status")
+  dewormerStatus     DewormerStatus @default(NotNeeded) @map("dewormer_status")
+  dewormerDueDate    DateTime?      @map("dewormer_due_date") @db.Date
+  needsProbiotic     Boolean        @default(false) @map("needs_probiotic")
+  litterId           Int?           @map("litter_id")
+  litter             Litter?        @relation(fields: [litterId], references: [id])
+  active             Boolean        @default(true)
+  inactiveReason     String?        @map("inactive_reason")
+  createdAt          DateTime       @default(now()) @map("created_at")
+  updatedAt          DateTime       @updatedAt @map("updated_at")
 
   individualEntries  CatEntry[]
   groupEntryDetails  GroupEntryCatDetail[]

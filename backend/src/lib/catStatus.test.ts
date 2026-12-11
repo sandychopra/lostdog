@@ -382,6 +382,9 @@ describe("changeCatStatus — illegal and no-op transitions", () => {
     [CatStatus.Available, CatStatus.Available],
     [CatStatus.PickedUp, CatStatus.Available],
     [CatStatus.PickedUp, CatStatus.Adopted],
+    // Picked Up goes through confirmPickup, never changeCatStatus.
+    [CatStatus.Adopted, CatStatus.PickedUp],
+    [CatStatus.Available, CatStatus.PickedUp],
   ] as const)("rejects %s → %s without side effects", async (from, to) => {
     const cat = seedCat({ status: from });
 
@@ -730,6 +733,109 @@ describe("undoPickup", () => {
   });
 });
 
+describe("confirmPickup from Change Status (no scheduled pickup needed)", () => {
+  const fromChangeStatus = (catId: number) =>
+    confirmPickup(db.tx, { catId, actorId: VOLUNTEER, requireScheduledPickup: false });
+
+  test("an Available cat goes straight to Picked Up, and undo makes it Available again", async () => {
+    const cat = seedCat();
+
+    await fromChangeStatus(cat.id);
+
+    expect(cat).toMatchObject({
+      status: CatStatus.PickedUp,
+      pickedUpFromStatus: CatStatus.Available,
+      active: false,
+      kennelId: null,
+    });
+    expect(kennel.state).toBe(KennelState.NeedsReset);
+
+    await undoPickup(db.tx, { catId: cat.id, actorId: ADMIN });
+
+    expect(cat).toMatchObject({
+      status: CatStatus.Available,
+      pickedUpFromStatus: null,
+      active: true,
+      kennelId: kennel.id,
+    });
+    expect(
+      activity("Cat", cat.id).some(
+        (a) =>
+          a.description ===
+          `Pickup undone: status changed from PickedUp to Available, back in kennel ${kennel.number}`,
+      ),
+    ).toBe(true);
+  });
+
+  test("a Pending cat with its sign up: the Pending card closes, and undo reopens it as Pending", async () => {
+    const group = db.insert("group", { kennelId: kennel.id });
+    const cat = seedCat({ kennelId: null, groupId: group.id });
+    seedCat({ name: "Sprite", kennelId: null, groupId: group.id });
+    seedCat({ name: "Nehi", kennelId: null, groupId: group.id });
+    await changeAndPostSign(cat.id, CatStatus.PendingAdoption);
+
+    await fromChangeStatus(cat.id);
+
+    expect(cat.status).toBe(CatStatus.PickedUp);
+    expect(openNotifications(cat.id).map((n) => n.type)).toEqual([NotificationType.PickedUp]);
+    // Kennel mates stay, so the Pending sign comes down as its own task.
+    expect(
+      db.where("signTask", {
+        catId: cat.id,
+        action: SignAction.RemovePending,
+        state: TaskState.Open,
+      }),
+    ).toHaveLength(1);
+
+    await undoPickup(db.tx, { catId: cat.id, actorId: ADMIN });
+
+    expect(cat.status).toBe(CatStatus.PendingAdoption);
+    expect(openNotifications(cat.id).map((n) => n.type)).toEqual([
+      NotificationType.PendingAdoption,
+    ]);
+  });
+
+  test("an Adopted cat with no pickup date can be picked up here, but not from its card", async () => {
+    const cat = seedCat({ status: CatStatus.Adopted, pickupAt: null });
+
+    await expect(
+      confirmPickup(db.tx, { catId: cat.id, actorId: VOLUNTEER }),
+    ).rejects.toBeInstanceOf(InvalidPickupError);
+    await fromChangeStatus(cat.id);
+
+    expect(cat).toMatchObject({
+      status: CatStatus.PickedUp,
+      pickedUpFromStatus: CatStatus.Adopted,
+    });
+  });
+
+  test.each([
+    [{ status: CatStatus.PickedUp, active: false }],
+    [{ status: CatStatus.Available, active: false }],
+  ])("rejects a cat that already left (%p)", async (overrides) => {
+    const cat = seedCat(overrides);
+
+    await expect(fromChangeStatus(cat.id)).rejects.toBeInstanceOf(InvalidPickupError);
+    expect(db.rows("notification")).toHaveLength(0);
+  });
+
+  test("undo of a pickup recorded before the earlier status was kept still gives Adopted", async () => {
+    const cat = seedCat();
+    await changeCatStatus(db.tx, {
+      catId: cat.id,
+      targetStatus: CatStatus.Adopted,
+      pickupAt: new Date("2026-12-05T17:00:00Z"),
+      actorId: ADMIN,
+    });
+    await confirmPickup(db.tx, { catId: cat.id, actorId: VOLUNTEER });
+    cat.pickedUpFromStatus = null;
+
+    await undoPickup(db.tx, { catId: cat.id, actorId: ADMIN });
+
+    expect(cat.status).toBe(CatStatus.Adopted);
+  });
+});
+
 describe("returnCatToRcc", () => {
   test("deactivates the cat, records the reason, empties its kennel and posts Returned to RCC", async () => {
     const cat = seedCat();
@@ -1042,6 +1148,7 @@ describe("readmitCat", () => {
       active: true,
       status: CatStatus.Available,
       pickupAt: null,
+      pickedUpFromStatus: null,
       pickedUpById: null,
       pickedUpAt: null,
       kennelId: kennel.id,
