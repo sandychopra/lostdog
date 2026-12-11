@@ -161,7 +161,7 @@ erDiagram
     Int group_id "❓"
     Int fecal_scores 
     Boolean fecal_empty 
-    Boolean pee 
+    Boolean pee "❓"
     String pee_poop_notes "❓"
     FoodAmount dry_food_amount "❓"
     String food_notes "❓"

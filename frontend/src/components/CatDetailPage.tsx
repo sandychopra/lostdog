@@ -33,7 +33,7 @@ interface HistoryEntry {
   entryType: "Individual" | "Group";
   fecalScores: number[];
   fecalEmpty: boolean;
-  pee: boolean;
+  pee: boolean | null;
   peePoopNotes: string | null;
   dryFoodAmount: string | null;
   wetFoodAmount: string | null;
@@ -88,7 +88,7 @@ function EntryDetails({ entry, catId }: { entry: HistoryEntry; catId: number }) 
         </p>
       )}
       <Detail label="Fecal score" value={formatFecalScore(entry) ?? undefined} />
-      <Detail label="Pee" value={entry.pee ? "Yes" : null} />
+      <Detail label="Pee" value={entry.pee === true ? "Yes" : entry.pee === false ? "No" : null} />
       <Detail label="Pee/poop notes" value={entry.peePoopNotes} />
       <Detail label="Dry food" value={entry.dryFoodAmount} />
       <Detail label="Wet food" value={own?.wetFoodAmount} />

@@ -289,12 +289,29 @@ describe("renderShiftReportEmail litter box and food", () => {
   test("splits each entry into a litter box line and a food line", () => {
     const { text } = renderShiftReportEmail(report);
     expect(text).toContain(
-      "Litter box:\n- Obsidian & Dovey: Fecal 5 · Pee: Yes\n- Carrie: Fecal Empty · Pee: No\n",
+      "Litter box:\n- Obsidian & Dovey: Fecal 5 · Pee: Yes\n- Carrie: Fecal None · Pee: No\n",
     );
     // Only the kennel mate with wet food gets a sub-line; Carrie had no food data.
     expect(text).toContain("Food:\n- Obsidian & Dovey: Dry All\n    Obsidian: Wet None\n\n");
     expect(text).not.toContain("    Dovey");
     expect(text).not.toMatch(/Food:[\s\S]*Carrie[\s\S]*Meet & greets/);
+  });
+
+  test("leaves pee out when it wasn't recorded, and says so when nothing was", () => {
+    const { text } = renderShiftReportEmail({
+      ...report,
+      catEntries: [
+        {
+          ...entry,
+          entryType: "Individual",
+          cat: { id: 4, name: "Carrie" },
+          fecalScores: [2],
+          pee: null,
+        },
+        { ...entry, entryType: "Individual", cat: { id: 5, name: "Regan" }, pee: null },
+      ],
+    } as unknown as ShiftReportForEmail);
+    expect(text).toContain("Litter box:\n- Carrie: Fecal 2\n- Regan: Not recorded\n");
   });
 
   test("bolds headings in the HTML copy and escapes volunteer text", () => {

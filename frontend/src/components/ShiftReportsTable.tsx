@@ -46,7 +46,7 @@ export interface CatEntry {
   group: { id: number; bonded: boolean; cats: { id: number; name: string }[] } | null;
   fecalScores: number[];
   fecalEmpty: boolean;
-  pee: boolean;
+  pee: boolean | null;
   peePoopNotes: string | null;
   dryFoodAmount: FoodAmount | null;
   foodNotes: string | null;

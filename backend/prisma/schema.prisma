@@ -446,12 +446,13 @@ model CatEntry {
   group         Group?       @relation(fields: [groupId], references: [id])
 
   // Shared by both variants
-  // Several scores can be recorded in one shift. fecalEmpty means the box was
-  // checked and empty, which differs from "not recorded" (no scores, not
-  // empty). It's never set alongside scores (enforced by the zod schema).
+  // Several scores can be recorded in one shift. fecalEmpty is the "None"
+  // answer (no bowel movement to score), which differs from "not recorded"
+  // (no scores, not None). It's never set alongside scores (enforced by the
+  // zod schema). pee is Pee (true) / No pee (false) / not recorded (null).
   fecalScores   Int[]       @default([]) @map("fecal_scores")
   fecalEmpty    Boolean     @default(false) @map("fecal_empty")
-  pee           Boolean     @default(false)
+  pee           Boolean?
   peePoopNotes  String?     @map("pee_poop_notes")
   dryFoodAmount FoodAmount? @map("dry_food_amount")
   foodNotes     String?     @map("food_notes")
