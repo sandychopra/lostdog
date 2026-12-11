@@ -11,8 +11,9 @@ const distinctCatIds = (message: string) =>
     .array(z.coerce.number().int().positive())
     .refine((ids) => new Set(ids).size === ids.length, message);
 
-// Several scores can be picked. "Empty" (fecalEmpty) is its own answer and
-// can't be combined with scores — see the refine in buildCatEntrySchema.
+// Several scores can be picked. "None" (fecalEmpty — no bowel movement to
+// score) is its own answer and can't be combined with scores — see the refine
+// in buildCatEntrySchema.
 const fecalScoresField = z
   .array(
     z.coerce
@@ -24,6 +25,9 @@ const fecalScoresField = z
   .refine((scores) => new Set(scores).size === scores.length, "Fecal scores must be distinct")
   .default([]);
 const fecalEmptyField = z.boolean().default(false);
+// Pee (true) / No pee (false) / not recorded yet (null). Submitting needs one
+// of the two answers (requireCatEntryAnswers); a draft can leave it blank.
+const peeField = z.boolean().nullable().default(null);
 
 // Native <select> elements always submit a string, so an unselected/"None"
 // option submits "" rather than omitting the field — z.enum(...).optional()
@@ -46,7 +50,7 @@ const individualCatEntrySchema = z.object({
   catId: z.coerce.number("Cat is required").int().positive("Cat is required"),
   fecalScores: fecalScoresField,
   fecalEmpty: fecalEmptyField,
-  pee: z.boolean().default(false),
+  pee: peeField,
   peePoopNotes: z.string().trim().optional().transform(emptyToUndefined),
   dryFoodAmount: foodAmountField,
   wetFoodAmount: foodAmountField,
@@ -60,7 +64,7 @@ function buildGroupCatEntrySchema(strict: boolean) {
     groupId: z.coerce.number("Group is required").int().positive("Group is required"),
     fecalScores: fecalScoresField,
     fecalEmpty: fecalEmptyField,
-    pee: z.boolean().default(false),
+    pee: peeField,
     peePoopNotes: z.string().trim().optional().transform(emptyToUndefined),
     dryFoodAmount: foodAmountField,
     foodNotes: z.string().trim().optional().transform(emptyToUndefined),
@@ -71,7 +75,7 @@ function buildGroupCatEntrySchema(strict: boolean) {
 type EntryContent = {
   fecalScores?: readonly unknown[];
   fecalEmpty?: boolean;
-  pee?: boolean;
+  pee?: boolean | null;
   peePoopNotes?: string | null;
   dryFoodAmount?: string | null;
   wetFoodAmount?: string | null;
@@ -95,6 +99,7 @@ export function isCatEntryUntouched(entry: EntryContent): boolean {
     (entry.fecalScores?.length ?? 0) > 0 ||
     entry.fecalEmpty === true ||
     entry.pee === true ||
+    entry.pee === false ||
     filled(entry.peePoopNotes) ||
     filled(entry.dryFoodAmount) ||
     filled(entry.wetFoodAmount) ||
@@ -118,7 +123,7 @@ function buildCatEntrySchema(strict: boolean) {
       { error: "Cats must be distinct within a group entry", path: ["catDetails"] },
     )
     .refine((entry) => !entry.fecalEmpty || entry.fecalScores.length === 0, {
-      error: "Empty can't be combined with fecal scores",
+      error: "None can't be combined with fecal scores",
       path: ["fecalScores"],
     })
     .refine((entry) => !strict || !isCatEntryUntouched(entry), {
@@ -213,8 +218,46 @@ export type PlayGroupInput = z.infer<ReturnType<typeof buildPlayGroupSchema>>;
 export type MedicalNoteInput = z.infer<ReturnType<typeof buildMedicalNoteSchema>>;
 export type KennelStatusInput = z.infer<typeof kennelStatusSchema>;
 
+const blank = (value: string | null | undefined) => !filled(value);
+
+/**
+ * Submitting needs every cat card answered: fecal score (or None), Pee or No
+ * pee, dry food, and wet food — per kennel mate on a group card, and not on a
+ * Mid-day report, which records no wet food. Notes stay optional. A card with
+ * nothing recorded already carries UNTOUCHED_ENTRY_MESSAGE, so it isn't
+ * flagged field by field too. Lives on the report (not the entry schema)
+ * because the wet food rule depends on the shift type.
+ */
+function requireCatEntryAnswers(
+  data: { shiftType?: string; catEntries: readonly CatEntryInput[] },
+  ctx: z.RefinementCtx,
+) {
+  const needsWetFood = data.shiftType !== ShiftType.MidDay;
+  data.catEntries.forEach((entry, i) => {
+    if (isCatEntryUntouched(entry)) return;
+    const issue = (path: (string | number)[], message: string) =>
+      ctx.addIssue({ code: "custom", message, path: ["catEntries", i, ...path] });
+    if (entry.fecalScores.length === 0 && !entry.fecalEmpty) {
+      issue(["fecalScores"], "Pick a fecal score or None");
+    }
+    if (entry.pee === null) issue(["pee"], "Pick Pee or No pee");
+    if (blank(entry.dryFoodAmount)) issue(["dryFoodAmount"], "Pick a dry food amount");
+    if (!needsWetFood) return;
+    if (entry.entryType === CatEntryType.Individual) {
+      if (blank(entry.wetFoodAmount)) issue(["wetFoodAmount"], "Pick a wet food amount");
+    } else {
+      entry.catDetails.forEach((detail, j) => {
+        if (blank(detail.wetFoodAmount)) {
+          issue(["catDetails", j, "wetFoodAmount"], "Pick a wet food amount");
+        }
+      });
+    }
+  });
+}
+
 export const createShiftReportSchema = z
   .object(buildShiftReportFields(true))
+  .superRefine(requireCatEntryAnswers)
   .refine((data) => !data.isSplitShift || data.shiftType !== ShiftType.MidDay, {
     error: "Split shift only applies to Morning or Evening",
     path: ["isSplitShift"],

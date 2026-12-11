@@ -474,7 +474,7 @@ export default function ShiftReportForm({
       catId,
       fecalScores: [],
       fecalEmpty: false,
-      pee: false,
+      pee: null,
       peePoopNotes: "",
       foodNotes: "",
     };
@@ -487,7 +487,7 @@ export default function ShiftReportForm({
       groupId,
       fecalScores: [],
       fecalEmpty: false,
-      pee: false,
+      pee: null,
       peePoopNotes: "",
       foodNotes: "",
       catDetails: (group?.cats ?? []).map((c) => ({
@@ -600,7 +600,7 @@ export default function ShiftReportForm({
             },
             {
               key: "catEntries",
-              label: "Food & Fecal Score",
+              label: "Food & Litter Box",
               count: catEntries.fields.length,
               anchorId: "section-cat-entries",
             },
@@ -709,7 +709,7 @@ export default function ShiftReportForm({
         <KennelStatusList form={form} kennelOptions={kennels ?? []} />
 
         <FormSection
-          title="Food & Fecal Score"
+          title="Food & Litter Box"
           count={catEntries.fields.length}
           anchorId="section-cat-entries"
           headerExtra={

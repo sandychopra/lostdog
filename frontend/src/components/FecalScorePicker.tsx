@@ -1,5 +1,6 @@
 import { FECAL_SCORES } from "shared/constants/fecalScore.ts";
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
+import { pickerPillClassName as pillClassName } from "./pickerPill";
 
 export interface FecalScoreValue {
   scores: number[];
@@ -13,10 +14,8 @@ interface FecalScorePickerProps {
 
 const EMPTY = "empty";
 
-const pillClassName =
-  "h-9 rounded-full bg-white px-3 text-foreground data-[state=on]:border-navy data-[state=on]:bg-navy data-[state=on]:text-white data-[state=on]:hover:bg-navy data-[state=on]:hover:text-white";
-
-// Several scores can be picked at once. "Empty" is mutually exclusive with
+// Several scores can be picked at once. "None" (no bowel movement — stored as
+// fecalEmpty) is mutually exclusive with
 // them: picking it clears the scores, and picking a score clears it. Nothing
 // selected means "not recorded".
 export function nextFecalScoreValue(current: FecalScoreValue, next: string[]): FecalScoreValue {
@@ -41,7 +40,7 @@ export default function FecalScorePicker({ value, onChange }: FecalScorePickerPr
       onValueChange={(next) => onChange(nextFecalScoreValue(value, next))}
     >
       <ToggleGroupItem value={EMPTY} className={pillClassName}>
-        Empty
+        None
       </ToggleGroupItem>
       {FECAL_SCORES.map((score) => (
         <ToggleGroupItem key={score} value={String(score)} className={`${pillClassName} w-9`}>

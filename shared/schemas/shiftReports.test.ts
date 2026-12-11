@@ -12,14 +12,22 @@ const individual = (overrides: Record<string, unknown> = {}) => ({
   entryType: "Individual",
   catId: 1,
   fecalScores: [4],
+  pee: true,
+  dryFoodAmount: "All",
+  wetFoodAmount: "Some",
   ...overrides,
 });
 
 const group = (overrides: Record<string, unknown> = {}) => ({
   entryType: "Group",
   groupId: 1,
+  fecalScores: [3],
   pee: true,
-  catDetails: [{ catId: 1 }, { catId: 2 }],
+  dryFoodAmount: "Most",
+  catDetails: [
+    { catId: 1, wetFoodAmount: "All" },
+    { catId: 2, wetFoodAmount: "Some" },
+  ],
   ...overrides,
 });
 
@@ -79,22 +87,25 @@ describe("createShiftReportSchema (submit)", () => {
   test("an untouched cat card can't be submitted", () => {
     const result = createShiftReportSchema.safeParse({
       ...base,
-      catEntries: [individual({ fecalScores: [] })],
+      catEntries: [
+        { entryType: "Individual", catId: 1, fecalScores: [], pee: null, peePoopNotes: "" },
+      ],
     });
 
-    expect(messages(result)).toContain(UNTOUCHED_ENTRY_MESSAGE);
+    // Just the one card-level message, not one per missing field.
+    expect(messages(result)).toEqual([UNTOUCHED_ENTRY_MESSAGE]);
   });
 
-  test("Empty can't be combined with fecal scores", () => {
+  test("None can't be combined with fecal scores", () => {
     const result = createShiftReportSchema.safeParse({
       ...base,
       catEntries: [individual({ fecalEmpty: true, fecalScores: [3] })],
     });
 
-    expect(messages(result)).toContain("Empty can't be combined with fecal scores");
+    expect(messages(result)).toContain("None can't be combined with fecal scores");
   });
 
-  test("Empty on its own counts as recorded", () => {
+  test("None on its own answers the fecal score", () => {
     const result = createShiftReportSchema.safeParse({
       ...base,
       catEntries: [individual({ fecalEmpty: true, fecalScores: [] })],
@@ -115,10 +126,102 @@ describe("createShiftReportSchema (submit)", () => {
   test("a blank food amount select is treated as not answered", () => {
     const result = createShiftReportSchema.parse({
       ...base,
-      catEntries: [individual({ dryFoodAmount: "", wetFoodAmount: "All" })],
+      shiftType: "MidDay",
+      catEntries: [individual({ dryFoodAmount: "None", wetFoodAmount: "" })],
     });
 
-    expect(result.catEntries[0]).toMatchObject({ dryFoodAmount: undefined, wetFoodAmount: "All" });
+    expect(result.catEntries[0]).toMatchObject({ dryFoodAmount: "None", wetFoodAmount: undefined });
+  });
+
+  describe("every cat card needs its litter box and food answers", () => {
+    const issuesFor = (data: unknown) =>
+      createShiftReportSchema
+        .safeParse(data)
+        .error?.issues.map((i) => ({ path: i.path.join("."), message: i.message })) ?? [];
+
+    test("a fully answered individual and group card submit", () => {
+      expect(
+        createShiftReportSchema.safeParse({ ...base, catEntries: [individual(), group()] }).success,
+      ).toBe(true);
+    });
+
+    test("No pee is an answer", () => {
+      const result = createShiftReportSchema.safeParse({
+        ...base,
+        catEntries: [individual({ pee: false })],
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data?.catEntries[0]?.pee).toBe(false);
+    });
+
+    test("flags each missing answer on an individual card, notes stay optional", () => {
+      const issues = issuesFor({
+        ...base,
+        catEntries: [
+          individual({
+            fecalScores: [],
+            pee: undefined,
+            dryFoodAmount: "",
+            wetFoodAmount: undefined,
+            foodNotes: "Ate slowly",
+          }),
+        ],
+      });
+
+      expect(issues).toEqual([
+        { path: "catEntries.0.fecalScores", message: "Pick a fecal score or None" },
+        { path: "catEntries.0.pee", message: "Pick Pee or No pee" },
+        { path: "catEntries.0.dryFoodAmount", message: "Pick a dry food amount" },
+        { path: "catEntries.0.wetFoodAmount", message: "Pick a wet food amount" },
+      ]);
+    });
+
+    test("a group card needs the shared answers and each kennel mate's wet food", () => {
+      const issues = issuesFor({
+        ...base,
+        catEntries: [
+          individual(),
+          group({
+            pee: null,
+            dryFoodAmount: undefined,
+            catDetails: [{ catId: 1, wetFoodAmount: "All" }, { catId: 2 }],
+          }),
+        ],
+      });
+
+      expect(issues).toEqual([
+        { path: "catEntries.1.pee", message: "Pick Pee or No pee" },
+        { path: "catEntries.1.dryFoodAmount", message: "Pick a dry food amount" },
+        { path: "catEntries.1.catDetails.1.wetFoodAmount", message: "Pick a wet food amount" },
+      ]);
+    });
+
+    test("a Mid-day report doesn't need wet food", () => {
+      const result = createShiftReportSchema.safeParse({
+        ...base,
+        shiftType: "MidDay",
+        catEntries: [
+          individual({ wetFoodAmount: undefined }),
+          group({ catDetails: [{ catId: 1 }, { catId: 2 }] }),
+        ],
+      });
+
+      expect(result.success).toBe(true);
+    });
+
+    test("a draft can leave any of them blank", () => {
+      const result = draftShiftReportSchema.safeParse({
+        ...base,
+        catEntries: [
+          individual({ fecalScores: [], pee: null, dryFoodAmount: undefined }),
+          group({ pee: undefined, catDetails: [{ catId: 1 }] }),
+        ],
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data?.catEntries[1]?.pee).toBeNull();
+    });
   });
 
   test("a group entry needs at least one cat when submitted", () => {
@@ -230,7 +333,7 @@ describe("draftShiftReportSchema (save in progress)", () => {
 
     expect(messages(result)).toEqual(
       expect.arrayContaining([
-        "Empty can't be combined with fecal scores",
+        "None can't be combined with fecal scores",
         "Kennels must be distinct",
       ]),
     );
@@ -239,7 +342,7 @@ describe("draftShiftReportSchema (save in progress)", () => {
 
 describe("isCatEntryUntouched", () => {
   test("an empty entry is untouched", () => {
-    expect(isCatEntryUntouched({ fecalScores: [], fecalEmpty: false, pee: false })).toBe(true);
+    expect(isCatEntryUntouched({ fecalScores: [], fecalEmpty: false, pee: null })).toBe(true);
   });
 
   test("whitespace-only notes don't count as recorded", () => {
@@ -248,6 +351,7 @@ describe("isCatEntryUntouched", () => {
 
   test.each([
     [{ pee: true }],
+    [{ pee: false }],
     [{ fecalEmpty: true }],
     [{ fecalScores: [5] }],
     [{ dryFoodAmount: "Some" }],

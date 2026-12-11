@@ -17,7 +17,7 @@ interface SummaryEntry {
   group?: { cats: { name: string }[] } | null;
   fecalScores?: readonly number[] | null;
   fecalEmpty?: boolean | null;
-  pee: boolean;
+  pee?: boolean | null;
   peePoopNotes?: string | null;
   dryFoodAmount?: string | null;
   wetFoodAmount?: string | null;
@@ -51,17 +51,17 @@ function parts(values: (string | null | undefined | false)[]): string {
   return values.filter((v): v is string => !!v).join(SUMMARY_SEPARATOR);
 }
 
-/** "Fecal 5, 7 · Pee: Yes · Notes: …" — every entry has one (pee is always set). */
+/** "Fecal 5, 7 · Pee: Yes · Notes: …"; parts not recorded are left out. */
 export function litterBoxSummary(entry: SummaryEntry): SummaryLine {
   const fecal = formatFecalScore(entry);
-  return {
-    label: catEntryLabel(entry),
-    text: parts([
-      fecal && `Fecal ${fecal}`,
-      `Pee: ${entry.pee ? "Yes" : "No"}`,
-      entry.peePoopNotes && `Notes: ${entry.peePoopNotes}`,
-    ]),
-  };
+  const text = parts([
+    fecal && `Fecal ${fecal}`,
+    entry.pee === true && "Pee: Yes",
+    entry.pee === false && "Pee: No",
+    entry.peePoopNotes && `Notes: ${entry.peePoopNotes}`,
+  ]);
+  // Submitting requires fecal and pee, so only a draft can get here blank.
+  return { label: catEntryLabel(entry), text: text || "Not recorded" };
 }
 
 /** "Dry All · Wet Some · Notes: …", or null when nothing about food was recorded. */
