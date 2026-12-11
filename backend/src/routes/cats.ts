@@ -7,6 +7,7 @@ import {
 } from "shared/schemas/cats.ts";
 import { changeCatStatusSchema, returnToRccSchema } from "shared/schemas/catStatus.ts";
 import { DewormerStatus } from "shared/constants/dewormerStatus.ts";
+import { CatStatus } from "shared/constants/catStatus.ts";
 import { Role } from "shared/constants/role.ts";
 import { ActivityAction, ActivityEntityType } from "shared/constants/activityLog.ts";
 import { requireAuth, type AuthedRequest } from "../middleware/requireAuth.ts";
@@ -425,17 +426,22 @@ router.patch("/:id/status", requireAuth, async (req, res: Response) => {
 
   try {
     const cat = await prisma.$transaction(async (tx) => {
-      await changeCatStatus(tx, {
-        catId: id,
-        targetStatus: data.status,
-        pickupAt: data.pickupAt,
-        actorId,
-      });
+      if (data.status === CatStatus.PickedUp) {
+        // From Change Status a pickup needs no scheduled date (see confirmPickup).
+        await confirmPickup(tx, { catId: id, actorId, requireScheduledPickup: false });
+      } else {
+        await changeCatStatus(tx, {
+          catId: id,
+          targetStatus: data.status,
+          pickupAt: data.pickupAt,
+          actorId,
+        });
+      }
       return tx.cat.findUniqueOrThrow({ where: { id }, include: catInclude });
     });
-    res.json({ cat });
+    res.json({ cat: forViewer(cat, req) });
   } catch (err) {
-    if (err instanceof InvalidCatStatusTransitionError) {
+    if (err instanceof InvalidCatStatusTransitionError || err instanceof InvalidPickupError) {
       res.status(409).json({ error: err.message });
       return;
     }

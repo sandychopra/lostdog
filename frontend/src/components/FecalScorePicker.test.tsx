@@ -11,14 +11,14 @@ describe("nextFecalScoreValue", () => {
     });
   });
 
-  test("picking Empty clears the scores", () => {
+  test("picking None clears the scores", () => {
     expect(nextFecalScoreValue({ scores: [3, 5], empty: false }, ["3", "5", "empty"])).toEqual({
       scores: [],
       empty: true,
     });
   });
 
-  test("picking a score clears Empty", () => {
+  test("picking a score clears None", () => {
     expect(nextFecalScoreValue({ scores: [], empty: true }, ["empty", "2"])).toEqual({
       scores: [2],
       empty: false,
@@ -35,7 +35,7 @@ describe("nextFecalScoreValue", () => {
 
 describe("formatFecalScore", () => {
   test("formats each case", () => {
-    expect(formatFecalScore({ fecalScores: [], fecalEmpty: true })).toBe("Empty");
+    expect(formatFecalScore({ fecalScores: [], fecalEmpty: true })).toBe("None");
     expect(formatFecalScore({ fecalScores: [5, 3], fecalEmpty: false })).toBe("3, 5");
     expect(formatFecalScore({ fecalScores: [], fecalEmpty: false })).toBeNull();
   });
@@ -47,7 +47,7 @@ describe("fecal score schema", () => {
     catEntries: [{ entryType: "Individual", catId: 1, ...fecal }],
   });
 
-  test("rejects Empty combined with scores", () => {
+  test("rejects None combined with scores", () => {
     expect(
       draftShiftReportSchema.safeParse(entry({ fecalScores: [3], fecalEmpty: true })).success,
     ).toBe(false);

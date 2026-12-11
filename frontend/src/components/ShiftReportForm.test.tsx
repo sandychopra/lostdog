@@ -359,6 +359,12 @@ describe("ShiftReportForm", () => {
       "cat:1",
     ]);
     const dialog = await openEditor(user, "Pepsi");
+    await user.click(within(dialog).getByRole("button", { name: "3" }));
+    await user.click(
+      within(within(dialog).getByRole("radiogroup", { name: "Pee" })).getByRole("radio", {
+        name: "Pee",
+      }),
+    );
     await user.click(
       within(within(dialog).getByRole("radiogroup", { name: "Wet food amount" })).getByRole(
         "radio",
@@ -755,13 +761,53 @@ describe("ShiftReportForm", () => {
     await user.click(await screen.findByRole("button", { name: "Remove" }));
     await waitFor(() => expect(screen.getAllByTestId("cat-entry-card")).toHaveLength(1));
 
+    // A fecal score alone isn't enough: pee and food are required too.
+    await user.click(screen.getByRole("button", { name: "Submit Report" }));
+    expect(await screen.findByText("Some answers are missing — tap to finish")).toBeInTheDocument();
+    expect(
+      put.mock.calls.some((call) => (call[1] as { status: string }).status === "Submitted"),
+    ).toBe(false);
+
+    const editor = await openEditor(user, "Pepsi");
+    expect(within(editor).getByText("Pick Pee or No pee")).toBeInTheDocument();
+    expect(within(editor).getByText("Pick a dry food amount")).toBeInTheDocument();
+    expect(within(editor).getByText("Pick a wet food amount")).toBeInTheDocument();
+    await user.click(
+      within(within(editor).getByRole("radiogroup", { name: "Pee" })).getByRole("radio", {
+        name: "No pee",
+      }),
+    );
+    await user.click(
+      within(within(editor).getByRole("radiogroup", { name: "Dry food amount" })).getByRole(
+        "radio",
+        { name: "None" },
+      ),
+    );
+    await user.click(
+      within(within(editor).getByRole("radiogroup", { name: "Wet food amount" })).getByRole(
+        "radio",
+        { name: "All" },
+      ),
+    );
+    expect(within(editor).queryByText("Pick Pee or No pee")).toBeNull();
+    await user.click(within(editor).getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("No pee")).toBeInTheDocument();
+
     // The report was saved as a draft when it opened, so submitting updates it.
     await user.click(screen.getByRole("button", { name: "Submit Report" }));
     await waitFor(() => expect(put).toHaveBeenCalled());
     const payload = put.mock.calls.at(-1)?.[1] as { status: string; catEntries: unknown[] };
     expect(payload.status).toBe("Submitted");
     expect(payload.catEntries).toEqual([
-      expect.objectContaining({ catId: 1, fecalScores: [3], fecalEmpty: false }),
+      expect.objectContaining({
+        catId: 1,
+        fecalScores: [3],
+        fecalEmpty: false,
+        pee: false,
+        dryFoodAmount: "None",
+        wetFoodAmount: "All",
+      }),
     ]);
   });
 

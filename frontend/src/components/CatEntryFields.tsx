@@ -1,8 +1,8 @@
-import { Controller, useWatch } from "react-hook-form";
+import { useWatch } from "react-hook-form";
 import { Label } from "./ui/label";
 import { Textarea } from "./ui/textarea";
-import { Checkbox } from "./ui/checkbox";
 import FecalScorePicker from "./FecalScorePicker";
+import PeePicker from "./PeePicker";
 import FoodAmountPicker from "./FoodAmountPicker";
 import ErrorMessage from "./ErrorMessage";
 import MidDaySnacksNote from "./MidDaySnacksNote";
@@ -25,6 +25,7 @@ export default function CatEntryFields({ form, index }: CatEntryFieldsProps) {
 
   const fecalScores = useWatch({ control, name: `${base}.fecalScores` as const }) ?? [];
   const fecalEmpty = useWatch({ control, name: `${base}.fecalEmpty` as const }) ?? false;
+  const pee = useWatch({ control, name: `${base}.pee` as const });
   const dryFoodAmount = useWatch({ control, name: `${base}.dryFoodAmount` as const });
   const wetFoodAmount = useWatch({ control, name: `${base}.wetFoodAmount` as const });
   const isMidDay = useWatch({ control, name: "shiftType" }) === ShiftType.MidDay;
@@ -46,21 +47,13 @@ export default function CatEntryFields({ form, index }: CatEntryFieldsProps) {
         <ErrorMessage message={errors?.fecalScores?.message} />
       </div>
 
-      <div className="flex items-center gap-2">
-        <Controller
-          control={control}
-          name={`${base}.pee` as const}
-          render={({ field }) => (
-            <Checkbox
-              id={`${base}.pee`}
-              ref={field.ref}
-              checked={field.value === true}
-              onCheckedChange={(checked) => field.onChange(checked === true)}
-              onBlur={field.onBlur}
-            />
-          )}
+      <div className="space-y-2">
+        <Label>Pee</Label>
+        <PeePicker
+          value={pee}
+          onChange={(v) => setValue(`${base}.pee` as const, v, { shouldValidate: true })}
         />
-        <Label htmlFor={`${base}.pee`}>Pee observed</Label>
+        <ErrorMessage message={errors?.pee?.message} />
       </div>
 
       <div className="space-y-2">
@@ -79,6 +72,7 @@ export default function CatEntryFields({ form, index }: CatEntryFieldsProps) {
           value={dryFoodAmount}
           onChange={(v) => setValue(`${base}.dryFoodAmount` as const, v, { shouldValidate: true })}
         />
+        <ErrorMessage message={errors?.dryFoodAmount?.message} />
       </div>
 
       {isMidDay ? (
@@ -93,6 +87,7 @@ export default function CatEntryFields({ form, index }: CatEntryFieldsProps) {
               setValue(`${base}.wetFoodAmount` as const, v, { shouldValidate: true })
             }
           />
+          <ErrorMessage message={errors?.wetFoodAmount?.message} />
         </div>
       )}
 

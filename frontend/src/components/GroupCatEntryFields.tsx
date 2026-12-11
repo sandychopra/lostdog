@@ -1,9 +1,9 @@
-import { Controller, useFieldArray, useWatch } from "react-hook-form";
+import { useFieldArray, useWatch } from "react-hook-form";
 import { Label } from "./ui/label";
 import { Textarea } from "./ui/textarea";
-import { Checkbox } from "./ui/checkbox";
 import FoodAmountPicker from "./FoodAmountPicker";
 import FecalScorePicker from "./FecalScorePicker";
+import PeePicker from "./PeePicker";
 import CollarDot from "./CollarDot";
 import ErrorMessage from "./ErrorMessage";
 import type { Cat } from "./CatsTable";
@@ -28,8 +28,12 @@ function GroupCatDetailFields({
   detailIndex: number;
   cat: Cat;
 }) {
-  const { control, register, setValue } = form;
+  const { control, register, setValue, formState } = form;
   const base = `catEntries.${entryIndex}.catDetails.${detailIndex}` as const;
+  const wetFoodError = (
+    formState.errors.catEntries?.[entryIndex] as
+      { catDetails?: { wetFoodAmount?: { message?: string } }[] } | undefined
+  )?.catDetails?.[detailIndex]?.wetFoodAmount?.message;
   const wetFoodAmount = useWatch({ control, name: `${base}.wetFoodAmount` as const });
   const isMidDay = useWatch({ control, name: "shiftType" }) === ShiftType.MidDay;
 
@@ -58,6 +62,7 @@ function GroupCatDetailFields({
               setValue(`${base}.wetFoodAmount` as const, v, { shouldValidate: true })
             }
           />
+          <ErrorMessage message={wetFoodError} />
         </div>
       )}
       <div className="space-y-1">
@@ -83,6 +88,7 @@ export default function GroupCatEntryFields({ form, index, cats }: GroupCatEntry
 
   const fecalScores = useWatch({ control, name: `${base}.fecalScores` as const }) ?? [];
   const fecalEmpty = useWatch({ control, name: `${base}.fecalEmpty` as const }) ?? false;
+  const pee = useWatch({ control, name: `${base}.pee` as const });
   const dryFoodAmount = useWatch({ control, name: `${base}.dryFoodAmount` as const });
   const isMidDay = useWatch({ control, name: "shiftType" }) === ShiftType.MidDay;
 
@@ -114,21 +120,13 @@ export default function GroupCatEntryFields({ form, index, cats }: GroupCatEntry
         <ErrorMessage message={errors?.fecalScores?.message} />
       </div>
 
-      <div className="flex items-center gap-2">
-        <Controller
-          control={control}
-          name={`${base}.pee` as const}
-          render={({ field }) => (
-            <Checkbox
-              id={`${base}.pee`}
-              ref={field.ref}
-              checked={field.value === true}
-              onCheckedChange={(checked) => field.onChange(checked === true)}
-              onBlur={field.onBlur}
-            />
-          )}
+      <div className="space-y-2">
+        <Label>Pee (shared)</Label>
+        <PeePicker
+          value={pee}
+          onChange={(v) => setValue(`${base}.pee` as const, v, { shouldValidate: true })}
         />
-        <Label htmlFor={`${base}.pee`}>Pee observed (shared)</Label>
+        <ErrorMessage message={errors?.pee?.message} />
       </div>
 
       <div className="space-y-2">
@@ -147,6 +145,7 @@ export default function GroupCatEntryFields({ form, index, cats }: GroupCatEntry
           value={dryFoodAmount}
           onChange={(v) => setValue(`${base}.dryFoodAmount` as const, v, { shouldValidate: true })}
         />
+        <ErrorMessage message={errors?.dryFoodAmount?.message} />
       </div>
 
       <div className="space-y-2">

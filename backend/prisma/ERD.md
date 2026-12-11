@@ -72,6 +72,7 @@ erDiagram
     DateTime pickup_at "❓"
     String picked_up_by_id "❓"
     DateTime picked_up_at "❓"
+    CatStatus picked_up_from_status "❓"
     DewormerStatus dewormer_status 
     DateTime dewormer_due_date "❓"
     Boolean needs_probiotic 
@@ -161,7 +162,7 @@ erDiagram
     Int group_id "❓"
     Int fecal_scores 
     Boolean fecal_empty 
-    Boolean pee 
+    Boolean pee "❓"
     String pee_poop_notes "❓"
     FoodAmount dry_food_amount "❓"
     String food_notes "❓"

@@ -72,8 +72,16 @@ export default function CatEntryCard({
   const entry = useWatch({ control: form.control, name: `catEntries.${index}` as const });
   // Mid-day records no wet food (the server drops it), so don't badge any.
   const isMidDay = useWatch({ control: form.control, name: "shiftType" }) === ShiftType.MidDay;
-  const entryError = (form.formState.errors.catEntries?.[index] as { message?: string } | undefined)
-    ?.message;
+  const entryErrors = form.formState.errors.catEntries?.[index] as
+    ({ message?: string } & Record<string, unknown>) | undefined;
+  // Submitting flags each missing answer on its field inside the Edit dialog;
+  // say so on the closed card too, so it stands out in the list.
+  const missingFields =
+    !!entryErrors &&
+    Object.keys(entryErrors).some((key) => !["message", "type", "ref", "root"].includes(key));
+  const entryError =
+    entryErrors?.message ??
+    (missingFields ? "Some answers are missing — tap to finish" : undefined);
 
   if (!entry) return null;
 
@@ -140,7 +148,8 @@ export default function CatEntryCard({
         {!untouched && (
           <div className="flex flex-wrap gap-1">
             {fecal && <Badge variant="outline">Fecal: {fecal}</Badge>}
-            {entry.pee && <Badge variant="outline">Pee</Badge>}
+            {entry.pee === true && <Badge variant="outline">Pee</Badge>}
+            {entry.pee === false && <Badge variant="outline">No pee</Badge>}
             {entry.dryFoodAmount && <Badge variant="outline">Dry: {entry.dryFoodAmount}</Badge>}
             {!isGroup && !isMidDay && entry.wetFoodAmount && (
               <Badge variant="outline">Wet: {entry.wetFoodAmount}</Badge>

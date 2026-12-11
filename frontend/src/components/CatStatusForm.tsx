@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -13,7 +14,16 @@ import { Label } from "./ui/label";
 import { NativeSelect, NativeSelectOption } from "./ui/native-select";
 import ErrorAlert from "./ErrorAlert";
 import ErrorMessage from "./ErrorMessage";
-import type { Cat } from "./CatsTable";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "./ui/alert-dialog";
+import { kennelNumberOf, type Cat } from "./CatsTable";
 
 const CAT_STATUS_LABELS: Record<CatStatus, string> = {
   [CatStatus.Available]: "Available",
@@ -41,6 +51,7 @@ type StatusFormValues = z.infer<typeof statusFormSchema>;
 const DEFAULT_PICKUP_TIME = "12:00";
 
 function toPayload(values: StatusFormValues): ChangeCatStatusInput {
+  if (values.status === CatStatus.PickedUp) return { status: values.status };
   const wantsPickup =
     values.status === CatStatus.PendingAdoption || values.status === CatStatus.Adopted;
   if (!wantsPickup) return { status: values.status };
@@ -57,6 +68,10 @@ interface CatStatusFormProps {
 
 export default function CatStatusForm({ cat, onSuccess }: CatStatusFormProps) {
   const queryClient = useQueryClient();
+  // Picked Up takes the cat out of its kennel and off the Cats page, so Save
+  // asks first, like the Adopted card's Confirm pickup.
+  const [confirmingPickup, setConfirmingPickup] = useState(false);
+  const kennelNumber = kennelNumberOf(cat);
 
   // The current status is included as an option when it's Pending/Adopted so an
   // Admin can reschedule pickupAt without actually changing status (see
@@ -95,13 +110,17 @@ export default function CatStatusForm({ cat, onSuccess }: CatStatusFormProps) {
       queryClient.invalidateQueries({ queryKey: ["notifications"] });
       queryClient.invalidateQueries({ queryKey: ["sign-tasks"] });
       mutation.reset();
+      setConfirmingPickup(false);
       onSuccess();
     },
   });
 
   return (
     <form
-      onSubmit={form.handleSubmit((values) => mutation.mutate(toPayload(values)))}
+      onSubmit={form.handleSubmit((values) => {
+        if (values.status === CatStatus.PickedUp) setConfirmingPickup(true);
+        else mutation.mutate(toPayload(values));
+      })}
       className="flex h-full min-h-0 flex-col"
     >
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
@@ -137,13 +156,48 @@ export default function CatStatusForm({ cat, onSuccess }: CatStatusFormProps) {
         )}
       </div>
       <div className="shrink-0 space-y-4 pt-4">
-        {mutation.error && <ErrorAlert error={mutation.error} fallback="Failed to change status" />}
+        {mutation.error && !confirmingPickup && (
+          <ErrorAlert error={mutation.error} fallback="Failed to change status" />
+        )}
         <div className="flex justify-end">
           <Button type="submit" disabled={mutation.isPending}>
             {mutation.isPending ? "Saving..." : "Save"}
           </Button>
         </div>
       </div>
+      <AlertDialog
+        open={confirmingPickup}
+        onOpenChange={(open) => {
+          if (!open) {
+            setConfirmingPickup(false);
+            mutation.reset();
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Confirm pickup for {cat.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {cat.name} will be marked Picked Up
+              {kennelNumber !== null && ` and leave kennel ${kennelNumber}`}. Only confirm once the
+              adopter has taken {cat.name} home.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {mutation.error && (
+            <ErrorAlert error={mutation.error} fallback="Failed to confirm pickup" />
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <Button
+              type="button"
+              disabled={mutation.isPending}
+              onClick={() => mutation.mutate({ status: CatStatus.PickedUp })}
+            >
+              {mutation.isPending ? "Saving..." : "Yes, picked up"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </form>
   );
 }

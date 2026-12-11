@@ -1,5 +1,6 @@
 import { FoodAmount } from "shared/constants/foodAmount.ts";
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
+import { pickerPillClassName as pillClassName } from "./pickerPill";
 
 interface FoodAmountPickerProps {
   value: FoodAmount | undefined;
@@ -13,9 +14,6 @@ const OPTIONS: { value: FoodAmount; label: string }[] = [
   { value: FoodAmount.Most, label: "Most" },
   { value: FoodAmount.All, label: "All" },
 ];
-
-const pillClassName =
-  "h-9 rounded-full bg-white px-3 text-foreground data-[state=on]:border-navy data-[state=on]:bg-navy data-[state=on]:text-white data-[state=on]:hover:bg-navy data-[state=on]:hover:text-white";
 
 export default function FoodAmountPicker({
   value,

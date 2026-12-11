@@ -163,7 +163,8 @@ async function maybeCreateRemoveSignTask(
 /**
  * Admin-driven Cat status changes: available <-> pending adoption (skippable) <->
  * adopted, plus the pending-adoption/adopted -> available fallthroughs. Does NOT
- * handle the adopted -> picked up transition — see confirmPickup.
+ * handle the move to picked up — see confirmPickup (the status route sends
+ * PickedUp there).
  */
 export async function changeCatStatus(
   tx: Tx,
@@ -186,7 +187,7 @@ export async function changeCatStatus(
   }
 
   const validTargets: readonly CatStatus[] = VALID_STATUS_TRANSITIONS[cat.status];
-  if (!validTargets.includes(args.targetStatus)) {
+  if (args.targetStatus === CatStatus.PickedUp || !validTargets.includes(args.targetStatus)) {
     throw new InvalidCatStatusTransitionError(
       `Cannot change status from ${cat.status} to ${args.targetStatus}`,
     );
@@ -264,16 +265,34 @@ export async function changeCatStatus(
   });
 }
 
+const PICKUP_FROM_STATUSES: readonly CatStatus[] = [
+  CatStatus.Available,
+  CatStatus.PendingAdoption,
+  CatStatus.Adopted,
+];
+
 /**
- * The one Volunteer-triggerable transition (adopted -> picked up), completed
- * directly from the Notifications page. The cat leaves the shelter: it becomes
- * inactive (off the Cats page), leaves its kennel and group, everything still
- * open about it is closed, and a single PickedUp notification replaces it.
+ * Marks a cat Picked Up — open to Volunteers as well as Admins. The cat leaves
+ * the shelter: it becomes inactive (off the Cats page), leaves its kennel and
+ * group, everything still open about it is closed, and a single PickedUp
+ * notification replaces it.
+ *
+ * The Adopted card's Confirm pickup keeps requireScheduledPickup (adopted, with
+ * a pickup date set). The Cats page's Change Status passes false: a cat that's
+ * Available, Pending or Adopted can go home at once, scheduled or not. The
+ * status it left is kept in pickedUpFromStatus for undoPickup.
  */
-export async function confirmPickup(tx: Tx, args: { catId: number; actorId: string }) {
+export async function confirmPickup(
+  tx: Tx,
+  args: { catId: number; actorId: string; requireScheduledPickup?: boolean },
+) {
   const cat = await tx.cat.findUniqueOrThrow({ where: { id: args.catId } });
-  if (cat.status !== CatStatus.Adopted || cat.pickupAt === null) {
-    throw new InvalidPickupError(`Cat ${args.catId} is not adopted with a scheduled pickup`);
+  if (args.requireScheduledPickup !== false) {
+    if (cat.status !== CatStatus.Adopted || cat.pickupAt === null) {
+      throw new InvalidPickupError(`Cat ${args.catId} is not adopted with a scheduled pickup`);
+    }
+  } else if (!cat.active || !PICKUP_FROM_STATUSES.includes(cat.status)) {
+    throw new InvalidPickupError(`${cat.name} can't be marked picked up from ${cat.status}`);
   }
 
   const kennelId = await effectiveKennelId(tx, cat);
@@ -341,6 +360,7 @@ export async function confirmPickup(tx: Tx, args: { catId: number; actorId: stri
     where: { id: args.catId },
     data: {
       status: CatStatus.PickedUp,
+      pickedUpFromStatus: cat.status,
       pickedUpById: args.actorId,
       pickedUpAt: at,
       active: false,
@@ -360,7 +380,8 @@ const PICKUP_CLOSE_WINDOW_MS = 5000;
  * the cat left hasn't been reset or reused, and no sign has come down. The
  * cat goes back to Adopted in that kennel (rejoining any kennel mates still
  * there), the cards the pickup closed reopen, and the Picked Up card and the
- * kennel reset it caused are removed.
+ * kennel reset it caused are removed. The cat gets back the status it was
+ * picked up from (Adopted for pickups made before that was recorded).
  */
 export async function undoPickup(tx: Tx, args: { catId: number; actorId: string }) {
   const cat = await tx.cat.findUniqueOrThrow({ where: { id: args.catId } });
@@ -439,9 +460,16 @@ export async function undoPickup(tx: Tx, args: { catId: number; actorId: string 
     });
   }
 
+  const restoredStatus = cat.pickedUpFromStatus ?? CatStatus.Adopted;
   await tx.cat.update({
     where: { id: args.catId },
-    data: { status: CatStatus.Adopted, active: true, pickedUpById: null, pickedUpAt: null },
+    data: {
+      status: restoredStatus,
+      active: true,
+      pickedUpFromStatus: null,
+      pickedUpById: null,
+      pickedUpAt: null,
+    },
   });
 
   if (occupied) {
@@ -470,7 +498,7 @@ export async function undoPickup(tx: Tx, args: { catId: number; actorId: string 
     tx,
     args.catId,
     args.actorId,
-    `Pickup undone: status changed from ${CatStatus.PickedUp} to ${CatStatus.Adopted}, back in kennel ${kennel.number}`,
+    `Pickup undone: status changed from ${CatStatus.PickedUp} to ${restoredStatus}, back in kennel ${kennel.number}`,
   );
 
   return tx.cat.findUniqueOrThrow({ where: { id: args.catId } });
@@ -563,6 +591,7 @@ export async function readmitCat(
       status: CatStatus.Available,
       inactiveReason: null,
       pickupAt: null,
+      pickedUpFromStatus: null,
       pickedUpById: null,
       pickedUpAt: null,
       dewormerStatus: args.dewormerStatus,
