@@ -107,3 +107,14 @@ export const readmitCatSchema = z
   })
   .refine(requireDewormerDueDate, dewormerDueDateRequired);
 export type ReadmitCatInput = z.infer<typeof readmitCatSchema>;
+
+// An organization admin moves a cat to another of the organization's
+// locations, into one of its kennels (sharing it with kennel mates when the
+// Admin confirmed, like adding a cat).
+export const transferCatSchema = z.object({
+  toLocationId: z.coerce.number("Pick a location").int().positive("Pick a location"),
+  ...kennelIdField,
+  ...shareKennelFields,
+  note: z.string().trim().max(500).optional().transform(emptyToUndefined),
+});
+export type TransferCatInput = z.infer<typeof transferCatSchema>;

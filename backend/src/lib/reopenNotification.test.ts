@@ -148,7 +148,7 @@ describe("reopenNotification", () => {
       active: false,
       status: CatStatus.Available,
     });
-    const card = closedCard(NotificationType.ReturnedToRcc, cat.id);
+    const card = closedCard(NotificationType.ReturnedToPartner, cat.id);
     const sign = db.insert("signTask", {
       catId: cat.id,
       kennelId: kennel.id,

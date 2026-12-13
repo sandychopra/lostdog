@@ -22,8 +22,10 @@ const settings = (body: { groups: { settings: Setting[] }[] }) =>
 
 beforeEach(() => {
   db = createFakeDb();
+  db.insert("organization", { id: 1, name: "Lost Dog", partnerRescueName: "RCC" });
   db.insert("location", {
     id: 1,
+    organizationId: 1,
     name: "7 Corners",
     timeZone: "America/New_York",
     notificationEmails: ["team@example.org"],
@@ -78,7 +80,9 @@ describe("GET /api/email-settings", () => {
       "Shift reports",
     ]);
     const all = settings(res.body);
-    expect(all).toHaveLength(13);
+    expect(all).toHaveLength(15);
+    // Named after this organization's partner rescue.
+    expect(all.find((s) => s.key === "ReturnedToPartner")?.label).toBe("Returned to RCC");
     expect(all.every((s) => s.enabled)).toBe(true);
   });
 

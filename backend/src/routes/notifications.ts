@@ -461,8 +461,9 @@ router.patch("/:id/reopen", requireLocationAdmin, async (req, res: Response) => 
 const SIGN_ONLY_TYPES: NotificationType[] = [
   NotificationType.PendingAdoption,
   NotificationType.BackAvailable,
-  NotificationType.ReturnedToRcc,
+  NotificationType.ReturnedToPartner,
   NotificationType.PickedUp,
+  NotificationType.TransferredOut,
 ];
 
 // A card with nothing anyone can do (an arrival, a departure with no sign to
@@ -475,7 +476,8 @@ function isInformational(notification: {
 }): boolean {
   if (
     notification.type === NotificationType.NewArrival ||
-    notification.type === NotificationType.Readmitted
+    notification.type === NotificationType.Readmitted ||
+    notification.type === NotificationType.TransferredIn
   ) {
     return true;
   }

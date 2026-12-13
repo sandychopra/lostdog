@@ -25,14 +25,24 @@ export const notificationEmailsSchema = z
   .max(20, "At most 20 recipients")
   .transform((list) => [...new Set(list)]);
 
+/** "RCC": the rescue cats go back to when they leave without being adopted. Blank clears it. */
+const partnerRescueNameSchema = z
+  .string()
+  .trim()
+  .max(60, "At most 60 characters")
+  .optional()
+  .transform((value) => value || null);
+
 export const createOrganizationSchema = z.object({
   name: name("Name"),
   slug: slugSchema.optional(),
+  partnerRescueName: partnerRescueNameSchema,
 });
 export type CreateOrganizationInput = z.infer<typeof createOrganizationSchema>;
 
 export const updateOrganizationSchema = z.object({
   name: name("Name"),
+  partnerRescueName: partnerRescueNameSchema,
   archived: z.boolean().optional(),
 });
 export type UpdateOrganizationInput = z.infer<typeof updateOrganizationSchema>;

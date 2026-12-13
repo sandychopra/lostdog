@@ -3,6 +3,7 @@ import { useNavigate } from "react-router";
 import { Check, ChevronDown, MapPin } from "lucide-react";
 import { useLocationContext, type AccessibleOrganization } from "../lib/location";
 import { cn } from "../lib/utils";
+import OrganizationLogo from "./OrganizationLogo";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,7 +34,11 @@ export default function LocationSwitcher({ className }: { className?: string }) 
   const showOrganization = organizations.length > 1;
   const label = (
     <>
-      <MapPin className="size-3.5 shrink-0" aria-hidden />
+      {active.organization.logoVersion ? (
+        <OrganizationLogo organization={active.organization} className="size-4" />
+      ) : (
+        <MapPin className="size-3.5 shrink-0" aria-hidden />
+      )}
       <span className="truncate">
         {showOrganization && `${active.organization.name} · `}
         {active.name}

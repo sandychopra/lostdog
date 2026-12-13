@@ -144,6 +144,31 @@ All four steps were done on Nov 28, 2026. See the log below.
 
 R2 doesn't need a domain: photo links are signed `*.r2.cloudflarestorage.com` URLs.
 
+### Moving to `biscuitslove.com` (planned)
+
+Bought Dec 13, 2026 as a name for the whole platform, now that Biscuits serves several rescues; `7cornerscats.com` belongs to one PetSmart. **None of these steps has been done yet.** As with the move to the bare domain above, there are no code changes: the address comes only from `BETTER_AUTH_URL`/`FRONTEND_URL`, and the sender from `EMAIL_FROM`. Do staging first, then production, and tick each step off here with the date.
+
+**What people notice:** everyone signs in again, and installed apps have to be removed and installed again from the new address, because sessions and installed PWAs are tied to the hostname. Old links, bookmarks and links in emails already sent keep working through the redirects in step 6. Do the production switch before volunteers install the app at launch, so nobody has to reinstall.
+
+1. **Put the domain on Cloudflare** (same account as `7cornerscats.com` and R2). Go to **Onboard a domain**, enter `biscuitslove.com`, and pick the Free plan. Then, at the registrar where it was bought, replace its nameservers with the two Cloudflare shows. If it was bought through Cloudflare Registrar, this is already done. Wait for Cloudflare to say the domain is **Active**. Check with `dig +short @1.1.1.1 NS biscuitslove.com`.
+2. **Let Resend send as `@biscuitslove.com`.** In Resend → **Domains → Add Domain**, add `biscuitslove.com` and the records it lists (`resend._domainkey` TXT, `send` MX and TXT) in Cloudflare, all **DNS only**, the same way as [for the old domain](#allowing-resend-to-send-as-7cornerscatscom). Add a DMARC record too: TXT `_dmarc`, `v=DMARC1; p=none;` to start (tighten to `p=quarantine` once a few weeks of mail pass). Click **Verify** and wait for green. Keep `7cornerscats.com` verified in Resend until step 5 is done.
+3. **Staging on `staging.biscuitslove.com`:**
+   - In Railway, switch to the `staging` environment → app service → **Settings → Networking → + Custom Domain** → `staging.biscuitslove.com`, port `8080`. Add the CNAME (**DNS only**) and the `_railway-verify.staging` TXT it shows in Cloudflare, and wait for the green check.
+   - Then set, in the staging environment: `BETTER_AUTH_URL` and `FRONTEND_URL` to `https://staging.biscuitslove.com`, and `EMAIL_FROM="Biscuits (TEST) <noreply@biscuitslove.com>"`.
+   - Check: sign in, submit a shift report, and confirm its email comes from `noreply@biscuitslove.com`, its links open `staging.biscuitslove.com`, and Gmail's **Show original** says SPF, DKIM and DMARC `PASS`.
+   - Remove `staging.7cornerscats.com` from the staging service's Networking settings and redirect it (step 6).
+4. **Production on `biscuitslove.com`:** in the production environment, **+ Custom Domain** → `biscuitslove.com`, port `8080`. In Cloudflare add the `@` CNAME (**DNS only**; Cloudflare flattens it) and the `_railway-verify` TXT exactly as Railway shows them. Wait for the green check. `curl -s https://biscuitslove.com/api/health` should print `{"status":"ok","database":"connected"}`. Sign-in doesn't work there yet; that's expected until step 5.
+5. **Switch production's settings**, only after step 4's green check: `BETTER_AUTH_URL` and `FRONTEND_URL` to `https://biscuitslove.com` (written out literally), and `EMAIL_FROM="Biscuits <noreply@biscuitslove.com>"`. Saving redeploys; from then on sign-in only works on `biscuitslove.com`. Repeat step 3's email check on production.
+6. **Redirect the old addresses**, all 301 with the query string kept, through Cloudflare redirect rules as [above](#the-apps-address):
+   - In the `biscuitslove.com` zone: a **proxied** CNAME `www` → `biscuitslove.com` and a rule `https://www.biscuitslove.com/*` → `https://biscuitslove.com/${1}`.
+   - In the `7cornerscats.com` zone: remove `7cornerscats.com` from Railway's Networking settings, switch the `@` CNAME to **Proxied**, and add a rule `https://7cornerscats.com/*` → `https://biscuitslove.com/${1}`. Change the existing `app subdomain to apex` and `www to apex` rules to target `https://biscuitslove.com/${1}` directly, so nobody goes through two redirects. Switch the `staging` CNAME to **Proxied** and add `https://staging.7cornerscats.com/*` → `https://staging.biscuitslove.com/${1}`.
+   - Check: `curl -sI https://7cornerscats.com/cats/1?x=1` (and `app.`, `www.`, `staging.`) returns `301` with `location: https://biscuitslove.com/cats/1?x=1` (`staging.biscuitslove.com/…` for staging).
+7. **Tidy up:**
+   - Update the docs that name the address: [`install-app.md`](install-app.md), this file's [The app's address](#the-apps-address) and DNS tables, and `deployment.md`. Any doc still saying `7cornerscats.com` is about the old address.
+   - Keep `7cornerscats.com` registered and renewing at GoDaddy for at least a year, so the redirects keep old links and bookmarks working.
+   - Once no email has been sent from `@7cornerscats.com` for a few weeks, remove it from Resend and delete its `resend._domainkey`/`send` records.
+   - Receiving email at `@biscuitslove.com` (e.g. `team@`) is optional and works as in [Receiving email](#receiving-email-at-7cornerscatscom-mx-records).
+
 ### Checking & troubleshooting
 
 - `dig +short TXT resend._domainkey.7cornerscats.com` — should print the `p=…` DKIM key; `dig +short MX send.7cornerscats.com` should print an `amazonses.com` server

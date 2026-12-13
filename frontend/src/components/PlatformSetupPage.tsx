@@ -55,6 +55,8 @@ interface AdminOrganization {
   id: number;
   name: string;
   slug: string;
+  partnerRescueName: string | null;
+  logoKey: string | null;
   archivedAt: string | null;
   locations: AdminLocation[];
   admins: OrganizationAdmin[];
@@ -92,12 +94,17 @@ function OrganizationForm({
   onDone: () => void;
 }) {
   const [name, setName] = useState(organization?.name ?? "");
+  const [partnerRescueName, setPartnerRescueName] = useState(organization?.partnerRescueName ?? "");
   const [archived, setArchived] = useState(organization?.archivedAt != null);
   const save = useAdminMutation(
     () =>
       organization
-        ? api.put(`/api/admin/organizations/${organization.id}`, { name, archived })
-        : api.post("/api/admin/organizations", { name }),
+        ? api.put(`/api/admin/organizations/${organization.id}`, {
+            name,
+            partnerRescueName,
+            archived,
+          })
+        : api.post("/api/admin/organizations", { name, partnerRescueName }),
     onDone,
   );
   const submit = (e: FormEvent) => {
@@ -116,6 +123,21 @@ function OrganizationForm({
           placeholder="Happy Tails Rescue"
         />
       </div>
+      <div className="space-y-2">
+        <Label htmlFor="partnerRescueName">Partner rescue</Label>
+        <Input
+          id="partnerRescueName"
+          value={partnerRescueName}
+          onChange={(e) => setPartnerRescueName(e.target.value)}
+          placeholder="RCC"
+          aria-describedby="partnerRescueHelp"
+        />
+        <p id="partnerRescueHelp" className="text-sm text-muted-foreground">
+          Where cats go back to when they leave without being adopted, as in &ldquo;Return to
+          RCC&rdquo;. Leave blank for &ldquo;the partner rescue&rdquo;.
+        </p>
+      </div>
+      {organization && <LogoField organization={organization} />}
       {organization && (
         <div className="flex items-center gap-2">
           <Checkbox
@@ -132,6 +154,73 @@ function OrganizationForm({
         {save.isPending ? "Saving..." : organization ? "Save" : "Add organization"}
       </Button>
     </form>
+  );
+}
+
+/** Uploads, replaces or removes an organization's logo; saved straight away. */
+function LogoField({ organization }: { organization: AdminOrganization }) {
+  const queryClient = useQueryClient();
+  const [hasLogo, setHasLogo] = useState(organization.logoKey !== null);
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+    queryClient.invalidateQueries({ queryKey: ["me"] });
+  };
+  const upload = useMutation({
+    mutationFn: (file: File) => {
+      const form = new FormData();
+      form.append("logo", file);
+      return api.post(`/api/admin/organizations/${organization.id}/logo`, form);
+    },
+    onSuccess: () => {
+      setHasLogo(true);
+      refresh();
+    },
+  });
+  const remove = useMutation({
+    mutationFn: () => api.delete(`/api/admin/organizations/${organization.id}/logo`),
+    onSuccess: () => {
+      setHasLogo(false);
+      refresh();
+    },
+  });
+  return (
+    <div className="space-y-2">
+      <Label htmlFor="orgLogo">Logo</Label>
+      {(upload.isError || remove.isError) && (
+        <ErrorAlert error={upload.error ?? remove.error} fallback="Couldn't save the logo" />
+      )}
+      <div className="flex items-center gap-3">
+        <Input
+          id="orgLogo"
+          type="file"
+          accept="image/*"
+          disabled={upload.isPending}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) upload.mutate(file);
+            e.target.value = "";
+          }}
+        />
+        {hasLogo && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={remove.isPending}
+            onClick={() => remove.mutate()}
+          >
+            Remove
+          </Button>
+        )}
+      </div>
+      <p className="text-sm text-muted-foreground">
+        {upload.isPending
+          ? "Uploading..."
+          : hasLogo
+            ? "Shown beside the organization's name. Choose a file to replace it."
+            : "Optional. Shown beside the organization's name."}
+      </p>
+    </div>
   );
 }
 
@@ -282,6 +371,11 @@ function OrganizationCard({
           {organization.name}
         </h2>
         {organization.archivedAt && <Badge variant="secondary">Archived</Badge>}
+        {organization.partnerRescueName && (
+          <span className="text-sm text-muted-foreground">
+            Partner: {organization.partnerRescueName}
+          </span>
+        )}
         <Button
           variant="outline"
           size="sm"

@@ -5,6 +5,7 @@ import { TIME_ZONES } from "shared/constants/timeZones.ts";
 import { api } from "../lib/api";
 import { useActiveLocation, useLocationContext } from "../lib/location";
 import AppLayout from "./AppLayout";
+import OrganizationLogo from "./OrganizationLogo";
 import ErrorAlert from "./ErrorAlert";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -51,7 +52,10 @@ export default function OrganizationPage() {
 
   return (
     <AppLayout width="3xl">
-      <h1 className="mb-2 text-3xl font-bold">{data?.name ?? active?.organization.name}</h1>
+      <h1 className="mb-2 flex items-center gap-3 text-3xl font-bold">
+        {active && <OrganizationLogo organization={active.organization} className="size-10" />}
+        {data?.name ?? active?.organization.name}
+      </h1>
       <p className="mb-6 text-muted-foreground">
         As an admin of the whole organization you can open any of its locations, and you&apos;re an
         Admin in each.
