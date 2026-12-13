@@ -1,12 +1,12 @@
 # External Services & Tools
 
-Setup, configuration, and troubleshooting for the third-party services this app depends on: the `7cornerscats.com` domain (registered at GoDaddy, DNS on Cloudflare), Cloudflare R2 (photo storage), Resend (email), Sentry (error monitoring), Railway (production hosting), ngrok (testing from a phone), and Better Auth (sign-in and sessions). R2, Resend, Sentry, and ngrok are optional in local development. With their settings blank, the app falls back to local disk, logs emails to the console, reports errors only to the log, and runs only on `localhost`. Tools installed on your own Mac (VS Code, Claude Code, DataGrip) are in [`dev-machine-setup.md`](dev-machine-setup.md). For everyday commands, see [`cheat-sheet.md`](cheat-sheet.md). For the full list of env vars, see [`post-pull-checklist.md`](post-pull-checklist.md).
+Setup, configuration, and troubleshooting for the third-party services this app depends on: the `biscuitslove.com` domain (registered and DNS on Cloudflare; formerly `7cornerscats.com`), Cloudflare R2 (photo storage), Resend (email), Sentry (error monitoring), Railway (production hosting), ngrok (testing from a phone), and Better Auth (sign-in and sessions). R2, Resend, Sentry, and ngrok are optional in local development. With their settings blank, the app falls back to local disk, logs emails to the console, reports errors only to the log, and runs only on `localhost`. Tools installed on your own Mac (VS Code, Claude Code, DataGrip) are in [`dev-machine-setup.md`](dev-machine-setup.md). For everyday commands, see [`cheat-sheet.md`](cheat-sheet.md). For the full list of env vars, see [`post-pull-checklist.md`](post-pull-checklist.md).
 
 | Service | Used for | Needed in dev? | Settings (`backend/.env` unless noted) |
 |---|---|---|---|
-| [Domain & DNS](#domain--dns-7cornerscatscom) | `7cornerscats.com`: email sender and the app's address | No — only for real email and production | DNS records in Cloudflare (no `.env` settings) |
+| [Domain & DNS](#domain--dns-7cornerscatscom) | `biscuitslove.com` (since Dec 13, 2026; see [the move](#moving-to-biscuitslovecom-dec-13-2026)): email sender and the app's address. The section below documents the older `7cornerscats.com` | No — only for real email and production | DNS records in Cloudflare (no `.env` settings) |
 | [Cloudflare R2](#cloudflare-r2-photo-storage) | Photo storage | No — local disk by default | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION` (optional) |
-| [Resend](#resend-email-notifications) | Notification emails | No — printed to the log by default | `RESEND_API_KEY`, `EMAIL_FROM`, `NOTIFICATION_TO` |
+| [Resend](#resend-email-notifications) | Notification emails | No — printed to the log by default | `RESEND_API_KEY`, `EMAIL_FROM` (recipients are per location, set in the app) |
 | [Sentry](#sentry-error-monitoring) | Errors, traces, logs, and Session Replay from the backend and the browser | No — off when the DSNs are blank | `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE`; `PUBLIC_SENTRY_DSN`, `PUBLIC_SENTRY_ENVIRONMENT`, `PUBLIC_SENTRY_RELEASE`, and `SENTRY_AUTH_TOKEN` (build only) in `frontend/.env` |
 | [Railway](#railway-production-hosting) | Hosting the production app and its Postgres | No — production only | Set in the Railway dashboard, not in `.env` files (see [`deployment.md`](deployment.md#one-time-setup)) |
 | [ngrok](#ngrok-phone--remote-testing) | Using the dev app from another device | No — only for phone testing | `TUNNEL_URL`, plus `PUBLIC_API_URL` and `TUNNEL_HOST` in `frontend/.env` |
@@ -14,7 +14,7 @@ Setup, configuration, and troubleshooting for the third-party services this app 
 
 ## Domain & DNS (`7cornerscats.com`)
 
-The app's domain is **`7cornerscats.com`**. It is **registered at GoDaddy**, which is where it's renewed and where the nameservers are set, but its **DNS is hosted on Cloudflare** (since Nov 28, 2026; nameservers `uma.ns.cloudflare.com` and `braden.ns.cloudflare.com`, on the same Cloudflare account as R2, Free plan). It sends the app's email through Resend and is the app's address.
+**Since Dec 13, 2026 the app is at `biscuitslove.com`** (see [Moving to `biscuitslove.com`](#moving-to-biscuitslovecom-dec-13-2026)); this section describes the old domain, **`7cornerscats.com`**, which no longer serves the app but still exists. It is **registered at GoDaddy**, which is where it's renewed and where the nameservers are set, but its **DNS is hosted on Cloudflare** (since Nov 28, 2026; nameservers `uma.ns.cloudflare.com` and `braden.ns.cloudflare.com`, on the same Cloudflare account as R2, Free plan). It sends the app's email through Resend and is the app's address.
 
 - **DNS changes are made in Cloudflare:** [dash.cloudflare.com](https://dash.cloudflare.com) → `7cornerscats.com` → **DNS → Records**. GoDaddy's DNS page no longer does anything. Records edited there are silently ignored.
 - **GoDaddy is only for the registration:** renewal, contact details, and the nameserver setting (**My Products → Domains → `7cornerscats.com` → Nameservers**). Don't switch the nameservers back to GoDaddy's: its DNS doesn't have the current records.
@@ -106,7 +106,7 @@ Always copy the exact values from the provider's own setup page at the time you 
 
 ### The app's address
 
-**The app lives at `https://7cornerscats.com`** (since Nov 28, 2026). The old `https://app.7cornerscats.com` and `https://www.7cornerscats.com` both 301-redirect there, keeping the path and query string. Before that date the app ran on `app.`, and the steps below are how it moved.
+**The app lives at `https://biscuitslove.com`** (since Dec 13, 2026; see [Moving to `biscuitslove.com`](#moving-to-biscuitslovecom-dec-13-2026)). From Nov 28 to Dec 13, 2026 it was at `https://7cornerscats.com`, with `app.` and `www.` 301-redirecting there; before that it ran on `app.`. The steps below are how it moved to the bare `7cornerscats.com`, and they work the same for any domain.
 
 **Why DNS had to move:** Railway connects a custom domain with a `CNAME` record and has no fixed IP, so `A` records won't work. DNS doesn't allow a `CNAME` on the bare domain unless the DNS host supports "CNAME flattening" or `ALIAS` records. GoDaddy doesn't, and Railway's docs list it as unsupported. Cloudflare flattens a `CNAME` on `@` automatically. That's why the app first lived on `app.` and why DNS moved to Cloudflare.
 
@@ -144,30 +144,16 @@ All four steps were done on Nov 28, 2026. See the log below.
 
 R2 doesn't need a domain: photo links are signed `*.r2.cloudflarestorage.com` URLs.
 
-### Moving to `biscuitslove.com` (planned)
+### Moving to `biscuitslove.com` (Dec 13, 2026)
 
-Bought Dec 13, 2026 as a name for the whole platform, now that Biscuits serves several rescues; `7cornerscats.com` belongs to one PetSmart. **None of these steps has been done yet.** As with the move to the bare domain above, there are no code changes: the address comes only from `BETTER_AUTH_URL`/`FRONTEND_URL`, and the sender from `EMAIL_FROM`. Do staging first, then production, and tick each step off here with the date.
+**The app moved to `https://biscuitslove.com`** (staging: `https://staging.biscuitslove.com`) on Dec 13, 2026, once it began serving several rescues; `7cornerscats.com` named a single PetSmart. There were no code changes: the address comes only from `BETTER_AUTH_URL`/`FRONTEND_URL`, and the sender from `EMAIL_FROM`.
 
-**What people notice:** everyone signs in again, and installed apps have to be removed and installed again from the new address, because sessions and installed PWAs are tied to the hostname. Old links, bookmarks and links in emails already sent keep working through the redirects in step 6. Do the production switch before volunteers install the app at launch, so nobody has to reinstall.
-
-1. **Put the domain on Cloudflare** (same account as `7cornerscats.com` and R2). Go to **Onboard a domain**, enter `biscuitslove.com`, and pick the Free plan. Then, at the registrar where it was bought, replace its nameservers with the two Cloudflare shows. If it was bought through Cloudflare Registrar, this is already done. Wait for Cloudflare to say the domain is **Active**. Check with `dig +short @1.1.1.1 NS biscuitslove.com`.
-2. **Let Resend send as `@biscuitslove.com`.** In Resend → **Domains → Add Domain**, add `biscuitslove.com` and the records it lists (`resend._domainkey` TXT, `send` MX and TXT) in Cloudflare, all **DNS only**, the same way as [for the old domain](#allowing-resend-to-send-as-7cornerscatscom). Add a DMARC record too: TXT `_dmarc`, `v=DMARC1; p=none;` to start (tighten to `p=quarantine` once a few weeks of mail pass). Click **Verify** and wait for green. Keep `7cornerscats.com` verified in Resend until step 5 is done.
-3. **Staging on `staging.biscuitslove.com`:**
-   - In Railway, switch to the `staging` environment → app service → **Settings → Networking → + Custom Domain** → `staging.biscuitslove.com`, port `8080`. Add the CNAME (**DNS only**) and the `_railway-verify.staging` TXT it shows in Cloudflare, and wait for the green check.
-   - Then set, in the staging environment: `BETTER_AUTH_URL` and `FRONTEND_URL` to `https://staging.biscuitslove.com`, and `EMAIL_FROM="Biscuits (TEST) <noreply@biscuitslove.com>"`.
-   - Check: sign in, submit a shift report, and confirm its email comes from `noreply@biscuitslove.com`, its links open `staging.biscuitslove.com`, and Gmail's **Show original** says SPF, DKIM and DMARC `PASS`.
-   - Remove `staging.7cornerscats.com` from the staging service's Networking settings and redirect it (step 6).
-4. **Production on `biscuitslove.com`:** in the production environment, **+ Custom Domain** → `biscuitslove.com`, port `8080`. In Cloudflare add the `@` CNAME (**DNS only**; Cloudflare flattens it) and the `_railway-verify` TXT exactly as Railway shows them. Wait for the green check. `curl -s https://biscuitslove.com/api/health` should print `{"status":"ok","database":"connected"}`. Sign-in doesn't work there yet; that's expected until step 5.
-5. **Switch production's settings**, only after step 4's green check: `BETTER_AUTH_URL` and `FRONTEND_URL` to `https://biscuitslove.com` (written out literally), and `EMAIL_FROM="Biscuits <noreply@biscuitslove.com>"`. Saving redeploys; from then on sign-in only works on `biscuitslove.com`. Repeat step 3's email check on production.
-6. **Redirect the old addresses**, all 301 with the query string kept, through Cloudflare redirect rules as [above](#the-apps-address):
-   - In the `biscuitslove.com` zone: a **proxied** CNAME `www` → `biscuitslove.com` and a rule `https://www.biscuitslove.com/*` → `https://biscuitslove.com/${1}`.
-   - In the `7cornerscats.com` zone: remove `7cornerscats.com` from Railway's Networking settings, switch the `@` CNAME to **Proxied**, and add a rule `https://7cornerscats.com/*` → `https://biscuitslove.com/${1}`. Change the existing `app subdomain to apex` and `www to apex` rules to target `https://biscuitslove.com/${1}` directly, so nobody goes through two redirects. Switch the `staging` CNAME to **Proxied** and add `https://staging.7cornerscats.com/*` → `https://staging.biscuitslove.com/${1}`.
-   - Check: `curl -sI https://7cornerscats.com/cats/1?x=1` (and `app.`, `www.`, `staging.`) returns `301` with `location: https://biscuitslove.com/cats/1?x=1` (`staging.biscuitslove.com/…` for staging).
-7. **Tidy up:**
-   - Update the docs that name the address: [`install-app.md`](install-app.md), this file's [The app's address](#the-apps-address) and DNS tables, and `deployment.md`. Any doc still saying `7cornerscats.com` is about the old address.
-   - Keep `7cornerscats.com` registered and renewing at GoDaddy for at least a year, so the redirects keep old links and bookmarks working.
-   - Once no email has been sent from `@7cornerscats.com` for a few weeks, remove it from Resend and delete its `resend._domainkey`/`send` records.
-   - Receiving email at `@biscuitslove.com` (e.g. `team@`) is optional and works as in [Receiving email](#receiving-email-at-7cornerscatscom-mx-records).
+- **Domain:** registered at **Cloudflare Registrar**, so its DNS was on Cloudflare (same account, same nameservers) from the start. Renewals happen in Cloudflare, not GoDaddy.
+- **Railway:** `biscuitslove.com` on the production app service and `staging.biscuitslove.com` on staging (port `8080`), each with its CNAME and `_railway-verify` TXT in Cloudflare. Both app records are **DNS only** (grey; they started out Proxied and were switched the same day), so Railway serves its own Let's Encrypt certificate and renews it. `dig +short @1.1.1.1 A biscuitslove.com` should print Railway's `153.52.x`, not Cloudflare's `104.21.x`/`172.67.x`.
+- **Settings:** `BETTER_AUTH_URL`/`FRONTEND_URL` are `https://biscuitslove.com` (production) and `https://staging.biscuitslove.com` (staging); `EMAIL_FROM` is `Biscuits <noreply@biscuitslove.com>` (staging: `Biscuits (TEST) <…>`).
+- **Resend:** `biscuitslove.com` added in Resend and configured with **Sign in to Cloudflare** (Domain Connect). That added the `resend._domainkey` TXT and made `send` a CNAME to Resend's `send.forge.rmta.net`, which supplies the bounce MX and SPF, instead of the separate `send` MX and TXT the manual setup uses. A `_dmarc` TXT, `v=DMARC1; p=none;`, was added by hand (autoconfigure doesn't create one); tighten it to `p=quarantine` once real emails show SPF, DKIM and DMARC `PASS` in Gmail's **Show original**.
+- **Old addresses:** deliberately **not forwarded**. `7cornerscats.com`, its `app.`/`www.` redirects (which point at the bare domain) and `staging.7cornerscats.com` no longer reach the app, and anything installed or bookmarked from them has to be reinstalled from `biscuitslove.com`. Keep the domain registered while its email records are still used, and remove it from Resend once nothing sends from `@7cornerscats.com`.
+- **Checked Dec 13, 2026:** `curl -s https://biscuitslove.com/api/health` (and staging) prints `{"status":"ok","database":"connected"}`, and a sign-in with a made-up email returns `401` (not `403 Invalid origin`) on both.
 
 ### Checking & troubleshooting
 
@@ -327,7 +313,7 @@ Exposes the local frontend (`localhost:3000`) at a public HTTPS address so you c
 
 ## Resend (email notifications)
 
-The app emails every submitted shift report and these announcements — new arrival, pending adoption, adopted, back available, returned to RCC, kennel move requested, kennel needs reset, and manual posts — all to one address, `NOTIFICATION_TO`. It also emails invite and password-reset links to individual users. With the email settings blank, emails are printed to the backend log instead of sent, which is fine for most dev work. Nothing is ever sent under `bun test`.
+The app emails every submitted shift report and these announcements — new arrival, pending adoption, adopted, back available, returned to RCC, kennel move requested, kennel needs reset, and manual posts — to each location's own recipients, which its Admins set under Email settings (`bun run seed` puts `NOTIFICATION_TO` on the demo locations in dev). It also emails invite and password-reset links to individual users. With the email settings blank, emails are printed to the backend log instead of sent, which is fine for most dev work. Nothing is ever sent under `bun test`.
 
 Resend replaced SendGrid in Dec 2026, when SendGrid's trial ended: its paid plans cost far more than this app's few emails a day justify. The app calls Resend's HTTPS API (Railway's Hobby plan blocks outbound SMTP, so an SMTP relay wouldn't work).
 
@@ -338,15 +324,15 @@ Resend replaced SendGrid in Dec 2026, when SendGrid's trial ended: its paid plan
 ### Setting up (one-time)
 
 - Sign up at [resend.com](https://resend.com)
-- **Domains → Add Domain** — adds DNS records that authorize Resend to send for the domain (for `7cornerscats.com`, in Cloudflare; see [Allowing Resend to send as `@7cornerscats.com`](#allowing-resend-to-send-as-7cornerscatscom)). Without a verified domain, Resend only sends from `onboarding@resend.dev` to your own account's address, which is enough to try it locally.
+- **Domains → Add Domain** — adds DNS records that authorize Resend to send for the domain (for `biscuitslove.com`, done with **Sign in to Cloudflare** — see [the move](#moving-to-biscuitslovecom-dec-13-2026); for the older `7cornerscats.com`, in Cloudflare; see [Allowing Resend to send as `@7cornerscats.com`](#allowing-resend-to-send-as-7cornerscatscom)). Without a verified domain, Resend only sends from `onboarding@resend.dev` to your own account's address, which is enough to try it locally.
 - **API Keys → Create API Key** → permission **Sending access** (optionally limited to the one domain). The key is shown once, so copy it straight into `backend/.env` (and Railway's variables for production and staging)
 
 ### `backend/.env`
 
 - `RESEND_API_KEY=re_…` — the API key
-- `EMAIL_FROM=` — an address on the verified domain, e.g. `"7 Corners Cats <noreply@7cornerscats.com>"`
-- `NOTIFICATION_TO=` — where every notification goes; your own address in dev
-- All three must be set — if any is blank, the app quietly falls back to printing emails to the log
+- `EMAIL_FROM=` — an address on the verified domain, e.g. `"Biscuits <noreply@biscuitslove.com>"`
+- `NOTIFICATION_TO=` — optional, dev only: `bun run seed` puts it on the demo locations' recipient lists; use your own address
+- Both `RESEND_API_KEY` and `EMAIL_FROM` must be set — if any is blank, the app quietly falls back to printing emails to the log
 - Restart after changing them: `bun run dev:restart` (the mailer is set up once at startup)
 
 ### Testing & troubleshooting

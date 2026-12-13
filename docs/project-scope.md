@@ -195,7 +195,7 @@ All notification types go to the location's recipients, which its Admins set (al
 
 Mobile-first web app (PWA) — installable to the home screen, works in the phone browser, no app-store submission required. The first release is also fully usable in a desktop/laptop web browser: the same app and features at every screen size, with a responsive layout that makes use of the wider screen on a computer (e.g. roster grid, report search, photo browse) rather than a stretched phone layout. On a computer, photo upload uses a normal file picker instead of the phone camera. Fastest path to MVP and easiest to iterate on; a native app can be revisited later if offline support or app-store presence becomes a priority.
 
-One shared deployment and database serves every organization and location, with each location's data kept separate (see Organizations & locations above). The planned address is `biscuitslove.com` (bought Dec 2026), replacing `7cornerscats.com`, which names a single location.
+One shared deployment and database serves every organization and location, with each location's data kept separate (see Organizations & locations above). It lives at `biscuitslove.com` (since Dec 13, 2026), replacing `7cornerscats.com`, which named a single location.
 
 ## Design / Branding
 
