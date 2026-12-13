@@ -47,6 +47,28 @@ describe("Navbar", () => {
     );
   });
 
+  test("organization admins get the Organization page, and only the super admin gets Platform setup", async () => {
+    role = "Admin";
+    const user = userEvent.setup();
+    const { unmount } = renderWithQuery(<Navbar />, { role, isOrganizationAdmin: true });
+    await user.click(screen.getByRole("button", { name: /^Account menu for/ }));
+    let menu = within(await screen.findByRole("menu"));
+    expect(menu.getByRole("menuitem", { name: "Organization" })).toHaveAttribute(
+      "href",
+      "/organization",
+    );
+    expect(menu.queryByRole("menuitem", { name: "Platform setup" })).toBeNull();
+    unmount();
+
+    renderWithQuery(<Navbar />, { role, isSuperAdmin: true });
+    await user.click(screen.getByRole("button", { name: /^Account menu for/ }));
+    menu = within(await screen.findByRole("menu"));
+    expect(menu.getByRole("menuitem", { name: "Platform setup" })).toHaveAttribute(
+      "href",
+      "/admin/organizations",
+    );
+  });
+
   test("a Volunteer's account menu has no Admin pages", async () => {
     role = "Volunteer";
     const user = userEvent.setup();

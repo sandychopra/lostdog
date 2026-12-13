@@ -9,25 +9,34 @@ export interface TestLocationOptions {
   /** The user's role at the test location (default Volunteer). */
   role?: LocationRole;
   isSuperAdmin?: boolean;
+  /** An admin of the whole organization (Admin at every location). */
+  isOrganizationAdmin?: boolean;
 }
 
 /** A fixed location context: "Test Location" in "Test Rescue", with the given role. */
 export function testLocationContext({
   role = LocationRole.Volunteer,
   isSuperAdmin = false,
+  isOrganizationAdmin = false,
 }: TestLocationOptions = {}): LocationContextValue {
   const active: ActiveLocation = {
     id: 1,
     name: "Test Location",
     slug: "test-location",
     role,
-    organization: { id: 1, name: "Test Rescue", isAdmin: false },
+    organization: { id: 1, name: "Test Rescue", isAdmin: isOrganizationAdmin },
   };
   return {
     me: {
       user: { id: "me", name: "Me", email: "me@example.org", isSuperAdmin },
       organizations: [
-        { id: 1, name: "Test Rescue", slug: "test-rescue", isAdmin: false, locations: [active] },
+        {
+          id: 1,
+          name: "Test Rescue",
+          slug: "test-rescue",
+          isAdmin: isOrganizationAdmin,
+          locations: [active],
+        },
       ],
     },
     active,

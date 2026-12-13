@@ -189,6 +189,36 @@ export function createFakeDb(options: FakeDbOptions = {}) {
       findMany: async (args: { where?: Where; orderBy?: OrderBy } = {}) =>
         sortRows(find(args.where), args.orderBy).map((r) => ({ ...r })),
       count: async (args: { where?: Where } = {}) => find(args.where).length,
+      groupBy: async (args: {
+        by: string[];
+        where?: Where;
+        _count?: { _all: true };
+        _max?: Record<string, true>;
+      }) => {
+        const groups = new Map<string, Row[]>();
+        for (const row of find(args.where)) {
+          const key = JSON.stringify(args.by.map((field) => row[field]));
+          groups.set(key, [...(groups.get(key) ?? []), row]);
+        }
+        return [...groups.values()].map((rows) => ({
+          ...Object.fromEntries(args.by.map((field) => [field, rows[0]![field]])),
+          ...(args._count && { _count: { _all: rows.length } }),
+          ...(args._max && {
+            _max: Object.fromEntries(
+              Object.keys(args._max).map((field) => [
+                field,
+                rows.reduce<unknown>((max, r) => {
+                  const v = r[field];
+                  if (v === null || v === undefined) return max;
+                  return max === null || (comparable(v) as number) > (comparable(max) as number)
+                    ? v
+                    : max;
+                }, null),
+              ]),
+            ),
+          }),
+        }));
+      },
       create: async (args: { data: Record<string, unknown> }) => ({ ...insert(name, args.data) }),
       createMany: async (args: { data: Record<string, unknown>[] }) => {
         for (const data of args.data) insert(name, data);

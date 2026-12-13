@@ -15,10 +15,9 @@ import {
 import { authClient } from "../lib/auth-client";
 import { useReportShortcut } from "../lib/useMyDraft";
 import { cn } from "../lib/utils";
-import { ADMIN_PAGES } from "./Navbar";
+import { useAdminPages } from "./Navbar";
 import { useSignOut } from "../lib/useSignOut";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "./ui/sheet";
-import { useIsLocationAdmin } from "../lib/location";
 
 const MORE_ITEMS: {
   to: string;
@@ -47,10 +46,10 @@ export default function BottomNav() {
   const [moreOpen, setMoreOpen] = useState(false);
   const reportShortcut = useReportShortcut();
   const ReportIcon = reportShortcut.icon;
-  const isAdmin = useIsLocationAdmin();
+  const adminPages = useAdminPages();
 
   if (!session) return null;
-  const adminItems = isAdmin ? ADMIN_PAGES : [];
+  const adminItems = adminPages;
   const moreActive = [...MORE_ITEMS, ...adminItems].some((item) => pathname.startsWith(item.to));
   const renderItem = ({ to, label, icon: Icon }: (typeof MORE_ITEMS)[number]) => (
     <NavLink

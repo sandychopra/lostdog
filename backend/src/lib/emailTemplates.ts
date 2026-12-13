@@ -460,6 +460,25 @@ export function renderAddedToLocationEmail(
   };
 }
 
+/** Sent when the super admin makes an existing account an organization admin. */
+export function renderOrganizationAdminEmail(
+  user: { name: string; email: string },
+  organization: { name: string },
+  url: string,
+): EmailMessage {
+  return {
+    to: user.email,
+    subject: `You're now an admin of ${organization.name}`,
+    text: [
+      `Hi ${user.name},`,
+      "",
+      `You're now an admin of ${organization.name} in Biscuits, so you can manage every one of its locations. Sign in with your usual email and password, then pick a location from the menu under "Biscuits":`,
+      "",
+      url,
+    ].join("\n"),
+  };
+}
+
 /** Sent by passwordLinks.ts when an admin sends an existing user a reset link. */
 export function renderAdminPasswordResetEmail(
   user: { name: string; email: string },
