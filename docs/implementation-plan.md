@@ -158,7 +158,7 @@ Status: Code complete. Real-device checks on iPhone (install, camera/HEIC upload
 
 ## Phase 9 — Deployment & hardening
 Goal: it runs in production, reliably, with backups.
-Status: In progress — deployed on Railway at `https://7cornerscats.com` (Nov 22, 2026, at `app.7cornerscats.com`; moved to the bare domain Nov 28, 2026, with DNS now on Cloudflare and `app.` 301-redirecting): single-image `Dockerfile` that migrates on startup, Railway Postgres, production R2 bucket, first Admin created via `create-admin`; see `docs/deployment.md`. Scheduled Postgres backups enabled. Production smoke test passed. Remaining: restore drill, `NOTIFICATION_TO` switch at launch. Off-site photo backups deferred (Nov 22, 2026).
+Status: In progress — deployed on Railway at `https://biscuitslove.com` (since Dec 13, 2026; before that `https://7cornerscats.com` from Nov 22, 2026, at `app.7cornerscats.com`; moved to the bare domain Nov 28, 2026, with DNS now on Cloudflare and `app.` 301-redirecting): single-image `Dockerfile` that migrates on startup, Railway Postgres, production R2 bucket, super admin created via `create-super-admin`; see `docs/deployment.md`. Scheduled Postgres backups enabled. Production smoke test passed. Remaining: restore drill, switching 7 Corners' recipients to the Google Group at launch. Off-site photo backups deferred (Nov 22, 2026).
 
 - Production Dockerfile: one image in which Express serves the built frontend same-origin with `/api` (chosen over separate frontend/backend images so session cookies are first-party on Railway's `*.up.railway.app` domains, which are cross-site to each other)
 - Provision managed Postgres, S3-compatible bucket, and container host — Railway (per `Tech-Stack.md`; steps in `docs/deployment.md`)
@@ -185,9 +185,9 @@ Tick these off here as they're done, and record details in the Railway setup log
   - Email links use `FRONTEND_URL`, which is `https://7cornerscats.com` in Railway and loaded by the running deployment. Not yet seen in a real email.
   - Sentry Allowed Domains is `*` on both projects, so no change was needed.
   - No Sentry issues in the 24h after the switch.
-  - Remaining: reinstall installed PWAs from `https://7cornerscats.com`.
-- [ ] **Move to `biscuitslove.com`** (bought Dec 13, 2026; nothing set up yet): Cloudflare DNS, Resend sender, staging then production in Railway, and 301s from every `7cornerscats.com` address. Steps in `docs/external-services.md#moving-to-biscuitslovecom-planned`. Do it before launch so volunteers install the app only once.
-- [ ] **At launch** (alongside Phase 10's pilot/cutover): switch `NOTIFICATION_TO` to the Google Group, then have volunteers install the app from `7cornerscats.com` (instructions: `docs/install-app.md`)
+  - Superseded by the move to `biscuitslove.com` below.
+- [x] **Move to `biscuitslove.com`** (done Dec 13, 2026): `biscuitslove.com` (registered at Cloudflare) and `staging.biscuitslove.com` added in Railway, `BETTER_AUTH_URL`/`FRONTEND_URL` switched, and email sent as `noreply@biscuitslove.com` (verified in Resend via autoconfigure). Checked: health OK and a made-up sign-in returns `401` on both. The old `7cornerscats.com` addresses were deliberately left without forwarding. Remaining: add the `_dmarc` record on `biscuitslove.com`.
+- [ ] **At launch** (alongside Phase 10's pilot/cutover): set 7 Corners' email recipients (Email settings) to the Google Group, then have volunteers install the app from `biscuitslove.com` (instructions: `docs/install-app.md`)
 
 Nice to have, not blocking launch:
 

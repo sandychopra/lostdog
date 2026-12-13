@@ -37,7 +37,7 @@ Production runs as **one Railway service** built from the root `Dockerfile`, plu
    S3_SECRET_ACCESS_KEY=
 
    RESEND_API_KEY=
-   EMAIL_FROM="7 Corners Cats <noreply@7cornerscats.com>"  # no-reply sender; verify 7cornerscats.com in Resend (Domains, DNS records in Cloudflare) first
+   EMAIL_FROM="Biscuits <noreply@biscuitslove.com>"  # no-reply sender; verify biscuitslove.com in Resend (Domains, DNS records in Cloudflare) first
    # Who gets notification emails, and the time zone in them, are per-location
    # settings in the database, not env vars.
 
@@ -71,12 +71,11 @@ Production runs as **one Railway service** built from the root `Dockerfile`, plu
    ```
 
    It prints a one-time random password, which you must replace at first sign-in (or it uses `ADMIN_PASSWORD` if set, after checking it isn't in a known breach). Run with the email of an existing account, it just makes that account a super admin. The super admin then creates each organization and its locations and names their admins, who add everyone else from the Users page. After a location exists, `bun run seed-kennels --location <its id or slug>` creates its empty kennels 1–8 and leaves existing ones alone, so it is safe to re-run. Never run `bun run seed` against production: it creates demo cats and `changeme` accounts.
-7. **Move to `7cornerscats.com`.** Follow [`external-services.md`](external-services.md#the-apps-address) to add the domain in Railway and its two records in Cloudflare, which hosts the domain's DNS. Once Railway shows the green check, and not before, change both `BETTER_AUTH_URL` and `FRONTEND_URL` to `https://7cornerscats.com`, written out literally.
+7. **Move to the custom domain, `biscuitslove.com`.** Follow [`external-services.md`](external-services.md#the-apps-address) to add the domain in Railway and its two records in Cloudflare, which hosts the domain's DNS. Once Railway shows the green check, and not before, change both `BETTER_AUTH_URL` and `FRONTEND_URL` to `https://biscuitslove.com`, written out literally.
    - `${{RAILWAY_PUBLIC_DOMAIN}}` keeps resolving to the railway.app domain even after a custom domain is added. Leaving the reference in place makes sign-in on the custom domain fail with `403 Invalid origin`, while the railway.app address still works.
-   - Saving them redeploys. From then on, signing in only works on `7cornerscats.com`, which is intended.
+   - Saving them redeploys. From then on, signing in only works on `biscuitslove.com`, which is intended.
    - Install the app on phones only after this step: an installed PWA is tied to the address it was installed from.
-   - The app ran on `app.7cornerscats.com` from Nov 22 to Nov 28, 2026. That address now 301-redirects to the bare domain through a Cloudflare redirect rule.
-   - **Next: `biscuitslove.com`.** The platform is moving to `biscuitslove.com` (bought Dec 13, 2026; not set up yet), with `7cornerscats.com` redirecting there. The steps, staging first, are in [`external-services.md`](external-services.md#moving-to-biscuitslovecom-planned).
+   - Earlier addresses: `app.7cornerscats.com` (Nov 22–28, 2026), then `7cornerscats.com` (Nov 28–Dec 13, 2026). The app moved to `biscuitslove.com` on Dec 13, 2026, when it began serving several rescues; the old addresses don't forward (see [`external-services.md`](external-services.md#moving-to-biscuitslovecom-dec-13-2026)).
 
 ## Moving to organizations and locations
 
@@ -88,7 +87,7 @@ bun run backfill-location-settings   # copies NOTIFICATION_TO / APP_TIMEZONE ont
 bun run create-super-admin --email you@example.org   # your existing account becomes the super admin
 ```
 
-Then delete the `NOTIFICATION_TO` and `APP_TIMEZONE` variables from Railway. Until recipients are set on a location, its emails wait (they're not lost): the outbox records "No notification email recipients are set for …" on each one and sends them once a recipient is added.
+Then delete the `NOTIFICATION_TO` and `APP_TIMEZONE` variables from Railway. (Done on staging and production on Dec 13, 2026.) Until recipients are set on a location, its emails wait (they're not lost): the outbox records "No notification email recipients are set for …" on each one and sends them once a recipient is added.
 
 ## Password security
 
@@ -123,11 +122,11 @@ Then open `http://localhost:4100`. Bun also loads `backend/.env`, so this uses y
 
 ## Staging environment (internet-reachable test copy)
 
-A second copy of the app for trying changes on real phones and letting testers in, without touching production data. **Live at `https://staging.7cornerscats.com`** (Dec 2, 2026; setup log in [`external-services.md`](external-services.md#how-staging-was-set-up-sandy-dec-2-2026)). It's a Railway **environment** in the same project: an isolated copy of the app service and Postgres, with its own variables, database, and domain. No code changes are needed; everything below is configuration.
+A second copy of the app for trying changes on real phones and letting testers in, without touching production data. **Live at `https://staging.biscuitslove.com`** (since Dec 13, 2026; first at `staging.7cornerscats.com` from Dec 2; setup log in [`external-services.md`](external-services.md#how-staging-was-set-up-sandy-dec-2-2026)). It's a Railway **environment** in the same project: an isolated copy of the app service and Postgres, with its own variables, database, and domain. No code changes are needed; everything below is configuration.
 
 1. **Branch.** Create a long-lived `staging` branch from an up-to-date `main` (one that already has the banner/noindex code) and push it. Merge `main` or a feature branch into it to test before it reaches production.
 2. **Create the environment.** In the Railway project: environment dropdown (top bar) → *New Environment* → name it `staging`, **Duplicate** production. On the staging app service: *Settings → Source* → set the deploy branch to `staging` (it inherits `main` otherwise, and every push to `main` would deploy both). Its Postgres is a new, empty database; `DATABASE_URL=${{Postgres.DATABASE_URL}}` resolves to it automatically.
-3. **Domain.** Duplicating may already have generated a `…-<hash>.up.railway.app` domain under *Settings → Networking*; keep **exactly one** (rename by generating a new one and deleting the old), port **`8080`**. With two, `${{RAILWAY_PUBLIC_DOMAIN}}` matches only one and sign-in fails on the other. Optionally add `staging.7cornerscats.com` later the same way production's domain was added (see [`external-services.md`](external-services.md#the-apps-address)).
+3. **Domain.** Duplicating may already have generated a `…-<hash>.up.railway.app` domain under *Settings → Networking*; keep **exactly one** (rename by generating a new one and deleting the old), port **`8080`**. With two, `${{RAILWAY_PUBLIC_DOMAIN}}` matches only one and sign-in fails on the other. Optionally add a custom domain (it's `staging.biscuitslove.com`) later the same way production's domain was added (see [`external-services.md`](external-services.md#the-apps-address)).
 4. **Override the copied variables.** Duplicating copies production's values, so these **must** change in the staging environment before it deploys:
 
    ```bash
@@ -139,7 +138,7 @@ A second copy of the app for trying changes on real phones and letting testers i
    S3_ACCESS_KEY_ID=                                # ...with its own token, scoped to that bucket only
    S3_SECRET_ACCESS_KEY=
 
-   EMAIL_FROM="7 Corners Cats (TEST) <noreply@7cornerscats.com>"
+   EMAIL_FROM="Biscuits (TEST) <noreply@biscuitslove.com>"
 
    SENTRY_ENVIRONMENT=staging                       # same DSNs; issues are tagged "staging"
    PUBLIC_SENTRY_ENVIRONMENT=staging                # build-time, so set it before the first deploy
@@ -173,7 +172,7 @@ Staging bills like production (usage-based), so it costs little while idle. To p
 | Sign-in fails with `403 Invalid origin` | The browser's address isn't `FRONTEND_URL`. Set it (and `BETTER_AUTH_URL`) to the address people use, written out literally, and deploy |
 | **Generate Domain** button greyed out | Enter the port (`8080`) in the box first. Otherwise: a TCP proxy on the service, a limited trial account (verify at railway.com/verify), or a workspace policy |
 
-To check the live site from a terminal: `curl -s https://7cornerscats.com/api/health` should print `{"status":"ok","database":"connected"}`. A sign-in probe with a made-up email should return `401 Invalid email or password` (not `403 Invalid origin`): `curl -s -H "Origin: https://7cornerscats.com" -H "Content-Type: application/json" -d '{"email":"nobody@example.invalid","password":"x-not-real"}' https://7cornerscats.com/api/auth/sign-in/email`.
+To check the live site from a terminal: `curl -s https://biscuitslove.com/api/health` should print `{"status":"ok","database":"connected"}`. A sign-in probe with a made-up email should return `401 Invalid email or password` (not `403 Invalid origin`): `curl -s -H "Origin: https://7cornerscats.com" -H "Content-Type: application/json" -d '{"email":"nobody@example.invalid","password":"x-not-real"}' https://7cornerscats.com/api/auth/sign-in/email`.
 
 ## Database backups
 
@@ -210,5 +209,4 @@ dropdb lostdog_restore_test
 ## Still to do (Phase 9)
 
 - Run the restore drill above once and record the result in [`external-services.md`](external-services.md#railway-production-hosting).
-- Move to `biscuitslove.com` ([steps](external-services.md#moving-to-biscuitslovecom-planned)), before volunteers install the app, so nobody has to reinstall.
-- At launch: set 7 Corners' email recipients to the Google Group (Email settings), then have volunteers install the app from the new address (send them [`install-app.md`](install-app.md), updated for it).
+- At launch: set 7 Corners' email recipients to the Google Group (Email settings), then have volunteers install the app from `biscuitslove.com` (send them [`install-app.md`](install-app.md)).
