@@ -228,6 +228,16 @@ describe("lookups of other locations' records are not found", () => {
     });
   }
 
+  test("a photo from another location shows once a cat in it has moved here", async () => {
+    const moved = db.insert("cat", { name: "Moved", active: true });
+    db.insert("photoCatTag", { photoId: other.photo.id, catId: moved.id });
+
+    const res = await servers.photos.call("GET", `/${other.photo.id}/url`, admin);
+    expect(res.status).toBe(200);
+    // Still not theirs to change.
+    expect((await servers.photos.call("DELETE", `/${other.photo.id}`, admin)).status).toBe(404);
+  });
+
   test("a kennel's activity from another location is empty", async () => {
     const res = await servers.activity.call(
       "GET",

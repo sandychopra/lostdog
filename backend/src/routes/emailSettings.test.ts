@@ -78,7 +78,7 @@ describe("GET /api/email-settings", () => {
       "Shift reports",
     ]);
     const all = settings(res.body);
-    expect(all).toHaveLength(13);
+    expect(all).toHaveLength(15);
     expect(all.every((s) => s.enabled)).toBe(true);
   });
 

@@ -12,6 +12,7 @@ import {
   ArrowRightLeft,
   MoreVertical,
   Undo2,
+  MapPin,
 } from "lucide-react";
 import { DewormerStatus } from "shared/constants/dewormerStatus.ts";
 import { CatStatus } from "shared/constants/catStatus.ts";
@@ -34,6 +35,7 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { useIsLocationAdmin } from "../lib/location";
+import { useTransferTargets } from "./TransferCatForm";
 
 export interface Cat {
   id: number;
@@ -76,6 +78,8 @@ interface CatActionHandlers {
   onReturnToRcc: (cat: Cat) => void;
   /** Admin-only, for a cat that has left PetSmart. */
   onReadmit: (cat: Cat) => void;
+  /** Organization admins: move an Available cat to another location. */
+  onTransfer: (cat: Cat) => void;
 }
 
 /**
@@ -279,6 +283,9 @@ export default function CatsTable({
   ...handlers
 }: CatsTableProps) {
   const isAdmin = useIsLocationAdmin();
+  // Shown only to Admins with another location to move cats to.
+  const { data: transferTargets } = useTransferTargets(isAdmin);
+  const canTransfer = (transferTargets?.length ?? 0) > 0;
   // Cats that left PetSmart only come back when asked for.
   const includeInactive = status === "left" || status === "all";
 
@@ -376,7 +383,12 @@ export default function CatsTable({
                   <div className="-mt-1 -mr-2 flex shrink-0 items-center gap-1">
                     <Badge variant={statusBadge(cat).variant}>{statusBadge(cat).label}</Badge>
                     {cat.active ? (
-                      <CatActions cat={cat} canDelete={isAdmin} {...handlers} />
+                      <CatActions
+                        cat={cat}
+                        canDelete={isAdmin}
+                        canTransfer={canTransfer}
+                        {...handlers}
+                      />
                     ) : (
                       isAdmin && <LeftCatActions cat={cat} onReadmit={handlers.onReadmit} />
                     )}
@@ -454,8 +466,10 @@ function CatActions({
   onManageSiblings,
   onChangeStatus,
   onReturnToRcc,
+  onTransfer,
   canDelete,
-}: CatActionHandlers & { cat: Cat; canDelete: boolean }) {
+  canTransfer,
+}: CatActionHandlers & { cat: Cat; canDelete: boolean; canTransfer: boolean }) {
   return (
     <div className="flex items-center gap-1">
       <DropdownMenu>
@@ -483,6 +497,12 @@ function CatActions({
             <DropdownMenuItem onClick={() => onChangeStatus(cat)}>
               <ArrowRightLeft className="h-4 w-4" />
               Change Status
+            </DropdownMenuItem>
+          )}
+          {canTransfer && cat.status === CatStatus.Available && (
+            <DropdownMenuItem onClick={() => onTransfer(cat)}>
+              <MapPin className="h-4 w-4" />
+              Move to another location
             </DropdownMenuItem>
           )}
           <DropdownMenuItem onClick={() => onReturnToRcc(cat)}>

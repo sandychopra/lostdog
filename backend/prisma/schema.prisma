@@ -139,6 +139,11 @@ enum NotificationType {
   // An Admin brought a cat that had left (returned to RCC or picked up) back
   // onto the roster. Informational, created already resolved.
   Readmitted
+  // An organization admin moved a cat to another of the organization's
+  // locations. Out is posted at the old location (with a remove-sign task if
+  // a sign is still up); In at the new one, informational.
+  TransferredOut
+  TransferredIn
 }
 
 // Shared by SignTask and KennelMoveRequest — both are volunteer-completable
@@ -205,6 +210,7 @@ model User {
   updatedEmailSettings      EmailSetting[]
   locationMemberships       LocationMembership[]
   organizationMemberships   OrganizationMembership[]
+  catTransfers              CatTransfer[]
 
   @@unique([email])
   @@map("user")
@@ -309,6 +315,8 @@ model Location {
   reminders          Reminder[]
   emailSettings      EmailSetting[]
   feedback           Feedback[]
+  transfersOut       CatTransfer[]         @relation("CatTransferFrom")
+  transfersIn        CatTransfer[]         @relation("CatTransferTo")
 
   @@unique([organizationId, slug])
   @@index([organizationId])
@@ -349,6 +357,25 @@ model LocationMembership {
 }
 
 // --- Roster ---
+
+// A cat moved between two locations of one organization (same Cat record).
+// Its history stays where it happened; this row is the trail.
+model CatTransfer {
+  id              Int      @id @default(autoincrement())
+  catId           Int      @map("cat_id")
+  cat             Cat      @relation(fields: [catId], references: [id])
+  fromLocationId  Int      @map("from_location_id")
+  fromLocation    Location @relation("CatTransferFrom", fields: [fromLocationId], references: [id])
+  toLocationId    Int      @map("to_location_id")
+  toLocation      Location @relation("CatTransferTo", fields: [toLocationId], references: [id])
+  transferredById String   @map("transferred_by_id")
+  transferredBy   User     @relation(fields: [transferredById], references: [id])
+  note            String?
+  transferredAt   DateTime @default(now()) @map("transferred_at")
+
+  @@index([catId])
+  @@map("cat_transfer")
+}
 
 model Cat {
   id                 Int            @id @default(autoincrement())
@@ -394,6 +421,7 @@ model Cat {
   checklistActions        ChecklistAction[]
   kennelMoveRequests      KennelMoveRequest[]
   probioticDoses          ProbioticDose[]
+  transfers               CatTransfer[]
 
   @@index([kennelId])
   @@index([kennelMatesId])

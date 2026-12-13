@@ -20,7 +20,7 @@ import { formatReportDate } from "./ShiftReportsTable";
 import { Badge } from "./ui/badge";
 import { Skeleton } from "./ui/skeleton";
 import { Card } from "./ui/card";
-import { useIsLocationAdmin } from "../lib/location";
+import { useActiveLocation, useIsLocationAdmin } from "../lib/location";
 
 interface NamedCat {
   id: number;
@@ -54,6 +54,8 @@ interface HistoryReport {
   id: number;
   date: string;
   shiftType: string | null;
+  /** Where it was written: another location, for a cat that has moved. */
+  location: { id: number; name: string };
   author: { id: string; name: string };
   catEntries: HistoryEntry[];
   meetAndGreets: NoteGroup[];
@@ -162,6 +164,7 @@ export default function CatDetailPage() {
 
   const cat = catQuery.data;
   const isAdmin = useIsLocationAdmin();
+  const activeLocationId = useActiveLocation()?.id;
   const [readmitting, setReadmitting] = useState(false);
 
   return (
@@ -262,13 +265,23 @@ export default function CatDetailPage() {
           historyQuery.data.map((report) => (
             <Card key={report.id} size="sm" className="gap-2 p-3 text-base">
               <header className="flex flex-wrap items-baseline gap-x-3 text-sm">
-                <Link
-                  to={`/shift-reports/${report.id}`}
-                  className="font-medium text-blue hover:underline"
-                >
-                  {formatReportDate(report.date)} · {shiftTypeLabel(report.shiftType)}
-                </Link>
+                {/* A report from another location belongs to it, so it isn't opened from here. */}
+                {report.location.id === activeLocationId ? (
+                  <Link
+                    to={`/shift-reports/${report.id}`}
+                    className="font-medium text-blue hover:underline"
+                  >
+                    {formatReportDate(report.date)} · {shiftTypeLabel(report.shiftType)}
+                  </Link>
+                ) : (
+                  <span className="font-medium">
+                    {formatReportDate(report.date)} · {shiftTypeLabel(report.shiftType)}
+                  </span>
+                )}
                 <span className="text-muted-foreground">by {report.author.name}</span>
+                {report.location.id !== activeLocationId && (
+                  <Badge variant="outline">at {report.location.name}</Badge>
+                )}
               </header>
               {report.catEntries.map((entry) => (
                 <EntryDetails key={entry.id} entry={entry} catId={id} />

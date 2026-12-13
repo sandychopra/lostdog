@@ -101,6 +101,8 @@ export const EMAILED_NOTIFICATION_TYPES = [
   NotificationType.Manual,
   NotificationType.MedicalConcern,
   NotificationType.Readmitted,
+  NotificationType.TransferredOut,
+  NotificationType.TransferredIn,
 ] as const;
 
 const SHIFT_LABELS: Record<string, string> = {
@@ -196,6 +198,16 @@ export function renderNotificationEmail(notification: NotificationForEmail): Ema
     case NotificationType.BackAvailable:
       subject = `${catName} is available again`;
       lines.push(`${catName} is back available for adoption.`);
+      if (kennelNumber !== undefined) lines.push(`Kennel: ${kennelNumber}`);
+      break;
+    case NotificationType.TransferredOut:
+      subject = `${catName} moved to another location`;
+      lines.push(`${notification.message ?? `${catName} moved to another location`}.`);
+      lines.push(`${catName} is no longer at ${notification.location.name}.`);
+      break;
+    case NotificationType.TransferredIn:
+      subject = `Arrived from another location: ${catName}`;
+      lines.push(`${notification.message ?? `${catName} moved here`}.`);
       if (kennelNumber !== undefined) lines.push(`Kennel: ${kennelNumber}`);
       break;
     case NotificationType.ReturnedToRcc:

@@ -108,6 +108,8 @@ export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
   [NotificationType.Manual]: "Announcement",
   [NotificationType.MedicalConcern]: "Urgent medical or behavior concern",
   [NotificationType.Readmitted]: "Back at PetSmart",
+  [NotificationType.TransferredOut]: "Moved to another location",
+  [NotificationType.TransferredIn]: "Arrived from another location",
 };
 
 export const SIGN_ACTION_LABELS: Record<SignAction, string> = {
@@ -284,7 +286,8 @@ export function getSubActions(notification: Notification): SubAction[] {
     }
     case NotificationType.BackAvailable:
     case NotificationType.ReturnedToRcc:
-    case NotificationType.PickedUp: {
+    case NotificationType.PickedUp:
+    case NotificationType.TransferredOut: {
       const task = notification.signTasks[0];
       if (!task) return [];
       return [

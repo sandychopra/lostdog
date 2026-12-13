@@ -636,7 +636,9 @@ export default function NotificationsPage() {
     return (
       <>
         {(notification.type === NotificationType.Manual ||
-          notification.type === NotificationType.MedicalConcern) &&
+          notification.type === NotificationType.MedicalConcern ||
+          notification.type === NotificationType.TransferredOut ||
+          notification.type === NotificationType.TransferredIn) &&
           notification.message && <p className="text-muted-foreground">{notification.message}</p>}
         {notification.dismissed ? null : notification.type === NotificationType.ProbioticNeeded ? (
           <ProbioticStatus

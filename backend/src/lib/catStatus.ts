@@ -18,6 +18,13 @@ export class InvalidPickupError extends Error {}
 export class SignTaskConflictError extends Error {}
 export class InvalidReadmitError extends Error {}
 export class PickupUndoConflictError extends Error {}
+export class InvalidTransferError extends Error {}
+
+/** Cards after which a cat starts with no sign up: it came back, or came from another location. */
+export const FRESH_START_TYPES: NotificationType[] = [
+  NotificationType.Readmitted,
+  NotificationType.TransferredIn,
+];
 
 type Tx = Prisma.TransactionClient;
 
@@ -88,13 +95,14 @@ async function cancelOpenSignTasks(tx: Tx, catId: number): Promise<void> {
 // monotonic with insertion). A cat brought back after leaving starts with no
 // sign up: tasks from its earlier stay — attached to notifications older than
 // its latest Readmitted one — are ignored (e.g. a picked-up cat's Adopted sign
-// came down with the kennel reset, not with a remove-sign task).
+// came down with the kennel reset, not with a remove-sign task). Likewise a
+// cat transferred in starts fresh: its old location's signs are tracked there.
 async function currentlyPostedSign(
   tx: Tx,
   catId: number,
 ): Promise<(typeof SignAction)["PostPending" | "PostAdopted"] | null> {
   const readmitted = await tx.notification.findFirst({
-    where: { catId, type: NotificationType.Readmitted },
+    where: { catId, type: { in: FRESH_START_TYPES } },
     orderBy: { id: "desc" },
     select: { id: true },
   });
@@ -754,4 +762,121 @@ export async function uncompleteSignTask(tx: Tx, args: { signTaskId: number; act
   }
 
   return updated;
+}
+
+/**
+ * Moves a cat to another location of the same organization, as the same Cat
+ * record: everything open about it at the old location closes (like Returned
+ * to RCC, it leaves its kennel and kennel mates, a kennel left empty needs a
+ * reset, and a sign still up gets a remove task on the TransferredOut card),
+ * then it lands in the chosen kennel at the new one with an informational
+ * TransferredIn card and its dewormer/probiotic reminders reopened there.
+ * Litters are per location, so it leaves its litter. Only an Available cat
+ * moves: an adoption in progress belongs to its location. Callers check the
+ * actor is an Admin at both locations and the kennel is the destination's.
+ */
+export async function transferCat(
+  tx: Tx,
+  args: {
+    catId: number;
+    toLocationId: number;
+    kennelId: number;
+    shareKennel?: boolean;
+    bonded?: boolean;
+    note?: string;
+    actorId: string;
+  },
+) {
+  const cat = await tx.cat.findUniqueOrThrow({ where: { id: args.catId } });
+  if (!cat.active) throw new InvalidTransferError(`${cat.name} isn't at a location to move from`);
+  if (cat.status !== CatStatus.Available) {
+    throw new InvalidTransferError(
+      `${cat.name} is ${cat.status === CatStatus.Adopted ? "adopted" : "pending adoption"}; set them back to Available before moving them`,
+    );
+  }
+  if (cat.locationId === args.toLocationId) {
+    throw new InvalidTransferError(`${cat.name} is already at that location`);
+  }
+  const [from, to] = await Promise.all([
+    tx.location.findUniqueOrThrow({ where: { id: cat.locationId } }),
+    tx.location.findUniqueOrThrow({ where: { id: args.toLocationId } }),
+  ]);
+  if (from.organizationId !== to.organizationId) {
+    throw new InvalidTransferError("Cats can only move between locations of the same organization");
+  }
+
+  // Leaving the old location.
+  const kennelId = await effectiveKennelId(tx, cat);
+  await cancelOpenSignTasks(tx, args.catId);
+  await closeOpenCatNotifications(tx, args.catId, args.actorId);
+  const out = await tx.notification.create({
+    data: {
+      locationId: from.id,
+      type: NotificationType.TransferredOut,
+      catId: args.catId,
+      message: `Moved to ${to.name}${args.note ? `: ${args.note}` : ""}`,
+      createdById: args.actorId,
+    },
+  });
+  const hasSignTask = await maybeCreateRemoveSignTask(tx, {
+    catId: args.catId,
+    kennelId,
+    notificationId: out.id,
+    locationId: from.id,
+  });
+  if (!hasSignTask) await resolveNotification(tx, out.id, args.actorId);
+
+  let kennelNowEmpty = true;
+  if (cat.kennelMatesId !== null) {
+    const result = await removeCatFromKennelMates(tx, {
+      catId: args.catId,
+      kennelMatesId: cat.kennelMatesId,
+      actorId: args.actorId,
+      reason: `moved to ${to.name}`,
+    });
+    kennelNowEmpty = result.catsLeftInKennel === 0;
+  }
+  if (kennelId !== null && kennelNowEmpty) {
+    await markKennelNeedsReset(tx, kennelId, args.actorId);
+  }
+  await logCatActivity(tx, args.catId, args.actorId, `Moved from ${from.name} to ${to.name}`);
+
+  // Arriving at the new one.
+  await tx.cat.update({
+    where: { id: args.catId },
+    data: { locationId: to.id, kennelId: null, kennelMatesId: null, litterId: null },
+  });
+  await placeCatInKennel(tx, {
+    catId: args.catId,
+    kennelId: args.kennelId,
+    actorId: args.actorId,
+    shareKennel: args.shareKennel,
+    bonded: args.bonded,
+  });
+  await markKennelOccupied(tx, args.kennelId, args.actorId);
+  await tx.notification.create({
+    data: {
+      locationId: to.id,
+      type: NotificationType.TransferredIn,
+      catId: args.catId,
+      message: `Moved here from ${from.name}${args.note ? `: ${args.note}` : ""}`,
+      createdById: args.actorId,
+      resolved: true,
+      resolvedAt: new Date(),
+      resolvedById: args.actorId,
+    },
+  });
+  await syncDewormerNotification(tx, { catId: args.catId, actorId: args.actorId });
+  await syncProbioticNotification(tx, { catId: args.catId, actorId: args.actorId });
+  await tx.catTransfer.create({
+    data: {
+      catId: args.catId,
+      fromLocationId: from.id,
+      toLocationId: to.id,
+      transferredById: args.actorId,
+      note: args.note ?? null,
+    },
+  });
+
+  return tx.cat.findUniqueOrThrow({ where: { id: args.catId } });
 }

@@ -100,6 +100,17 @@ erDiagram
     }
   
 
+  "cat_transfer" {
+    Int id "🗝️"
+    Int cat_id 
+    Int from_location_id 
+    Int to_location_id 
+    String transferred_by_id 
+    String note "❓"
+    DateTime transferred_at 
+    }
+  
+
   "cat" {
     Int id "🗝️"
     Int location_id 
@@ -442,6 +453,10 @@ erDiagram
     "organization_membership" }o--|| "organization" : "organization"
     "location_membership" }o--|| "user" : "user"
     "location_membership" }o--|| "location" : "location"
+    "cat_transfer" }o--|| "cat" : "cat"
+    "cat_transfer" }o--|| "location" : "fromLocation"
+    "cat_transfer" }o--|| "location" : "toLocation"
+    "cat_transfer" }o--|| "user" : "transferredBy"
     "cat" }o--|| "location" : "location"
     "cat" }o--|o "kennel" : "kennel"
     "cat" }o--|o "kennel_mates" : "kennelMates"

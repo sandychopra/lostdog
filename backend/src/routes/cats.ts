@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from "express";
 import {
   createCatSchema,
   readmitCatSchema,
+  transferCatSchema,
   updateCatSchema,
   updateGroupedCatSchema,
 } from "shared/schemas/cats.ts";
@@ -22,11 +23,14 @@ import {
   InvalidCatStatusTransitionError,
   InvalidPickupError,
   InvalidReadmitError,
+  InvalidTransferError,
   PickupUndoConflictError,
   readmitCat,
   returnCatToRcc,
+  transferCat,
   undoPickup,
 } from "../lib/catStatus.ts";
+import { resolveLocationAccess } from "../lib/locationAccess.ts";
 import { markKennelNeedsReset, markKennelOccupied } from "../lib/kennelResets.ts";
 import { KennelOccupiedError, placeCatInKennel } from "../lib/kennelMates.ts";
 import { describeChanges, logActivity } from "../lib/activityLog.ts";
@@ -100,6 +104,52 @@ async function logCatEdit(
   });
 }
 
+/**
+ * Where an Admin here could move a cat: the organization's other locations
+ * where they're also an Admin (org admins and the super admin: all of them),
+ * each with its kennels and who's in them.
+ */
+router.get("/transfer-targets", requireLocationAdmin, async (req, res: Response) => {
+  const here = activeLocation(req);
+  const user = currentUser(req);
+  const others = await prisma.location.findMany({
+    where: { organizationId: here.organizationId, archivedAt: null, id: { not: here.id } },
+    orderBy: { name: "asc" },
+  });
+  const allowed = [];
+  for (const location of others) {
+    const access = await resolveLocationAccess(user, location.id);
+    if (access?.role === LocationRole.Admin) allowed.push(location);
+  }
+  const kennels = await prisma.kennel.findMany({
+    where: { locationId: { in: allowed.map((l) => l.id) }, deletedAt: null },
+    orderBy: { number: "asc" },
+  });
+  const kennelIds = kennels.map((k) => k.id);
+  const [soloCats, mates] = await Promise.all([
+    prisma.cat.findMany({ where: { kennelId: { in: kennelIds }, active: true } }),
+    prisma.kennelMates.findMany({ where: { kennelId: { in: kennelIds } } }),
+  ]);
+  const mateCats = await prisma.cat.findMany({
+    where: { kennelMatesId: { in: mates.map((m) => m.id) }, active: true },
+  });
+  const occupantsOf = (kennelId: number) => [
+    ...soloCats.filter((c) => c.kennelId === kennelId).map((c) => c.name),
+    ...mates
+      .filter((m) => m.kennelId === kennelId)
+      .flatMap((m) => mateCats.filter((c) => c.kennelMatesId === m.id).map((c) => c.name)),
+  ];
+  res.json({
+    locations: allowed.map((location) => ({
+      id: location.id,
+      name: location.name,
+      kennels: kennels
+        .filter((k) => k.locationId === location.id)
+        .map((k) => ({ id: k.id, number: k.number, state: k.state, occupants: occupantsOf(k.id) })),
+    })),
+  });
+});
+
 router.get("/", async (req, res: Response) => {
   const includeInactive = req.query.includeInactive === "true";
   const cats = await prisma.cat.findMany({
@@ -130,7 +180,8 @@ router.get("/:id", async (req, res: Response) => {
   res.json({ cat: forViewer(cat, req) });
 });
 
-// Per-cat view of Submitted shift reports, newest first: this cat's own entry
+// Per-cat view of Submitted shift reports, newest first, from every location
+// the cat has been at: this cat's own entry
 // (or its per-cat details within a group entry), meet & greets and play groups
 // it was tagged in, and photos tagged with it. Inactive cats work too.
 router.get("/:id/history", async (req, res: Response) => {
@@ -157,6 +208,9 @@ router.get("/:id/history", async (req, res: Response) => {
       id: true,
       date: true,
       shiftType: true,
+      // A cat moved between locations keeps its history; reports from before
+      // the move say where they were written.
+      location: { select: { id: true, name: true } },
       author: { select: { id: true, name: true } },
       catEntries: {
         where: { OR: [{ catId: id }, { kennelMatesDetails: { some: { catId: id } } }] },
@@ -543,6 +597,66 @@ router.patch("/:id/readmit", requireLocationAdmin, async (req, res: Response) =>
       return;
     }
     if (err instanceof InvalidReadmitError) {
+      res.status(409).json({ error: err.message });
+      return;
+    }
+    throw err;
+  }
+});
+
+// Moves a cat to another location of this organization. The caller must be
+// an Admin here and there (in practice an organization admin), and the kennel
+// must be the destination's.
+router.patch("/:id/transfer", requireLocationAdmin, async (req, res: Response) => {
+  const id = Number(req.params.id);
+  const data = validate(transferCatSchema, req.body, res);
+  if (!data) return;
+  const here = activeLocation(req);
+
+  const existing = Number.isInteger(id)
+    ? await prisma.cat.findFirst({ where: { id, locationId: here.id } })
+    : null;
+  if (!existing) {
+    res.status(404).json({ error: "Cat not found" });
+    return;
+  }
+  const destination = await resolveLocationAccess(currentUser(req), data.toLocationId);
+  if (
+    !destination ||
+    destination.role !== LocationRole.Admin ||
+    destination.organizationId !== here.organizationId ||
+    destination.id === here.id
+  ) {
+    res.status(404).json({ error: "Location not found" });
+    return;
+  }
+  const kennel = await prisma.kennel.findUnique({
+    where: { id: data.kennelId, locationId: destination.id, deletedAt: null },
+  });
+  if (!kennel) {
+    res.status(404).json({ error: "Kennel not found" });
+    return;
+  }
+
+  try {
+    await prisma.$transaction((tx) =>
+      transferCat(tx, {
+        catId: id,
+        toLocationId: destination.id,
+        kennelId: kennel.id,
+        shareKennel: data.shareKennel,
+        bonded: data.bonded,
+        note: data.note,
+        actorId: currentUser(req).id,
+      }),
+    );
+    res.json({ moved: { catId: id, toLocationId: destination.id, kennelNumber: kennel.number } });
+  } catch (err) {
+    if (err instanceof KennelOccupiedError) {
+      res.status(409).json(kennelOccupied);
+      return;
+    }
+    if (err instanceof InvalidTransferError) {
       res.status(409).json({ error: err.message });
       return;
     }
