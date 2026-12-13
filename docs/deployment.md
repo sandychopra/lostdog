@@ -10,8 +10,9 @@ Production runs as **one Railway service** built from the root `Dockerfile`, plu
 | `.dockerignore` | Keeps local `.env` files out of the image. Otherwise Vite would inline `frontend/.env`'s localhost values into the bundle. |
 | `Dockerfile` `CMD` | Runs `prisma migrate deploy` and then starts the server, so every deploy applies its own migrations before it takes traffic. A failed migration exits the container, the health check never passes, and the previous deploy keeps serving. There's no `railway.json`: Railway deprecated that "Config as Code" file, and services created after 2026-08-28 can't use it. The only Railway-side settings are the dashboard ones in step 4b. |
 | `backend/src/lib/frontendHosting.ts` | Serves `FRONTEND_DIST_DIR` (set by the Dockerfile) with an SPA fallback, `immutable` caching for fingerprinted `assets/`, `no-cache` for `index.html`/`sw.js`/manifest so installed PWAs pick up deploys, and the Content-Security-Policy. |
-| `backend/src/scripts/createAdmin.ts` | `bun run create-admin`: bootstraps the first Admin on an empty database. |
-| `backend/src/scripts/seedKennels.ts` | `bun run seed-kennels`: creates empty, Ready kennels 1–8; skips any that already exist. |
+| `backend/src/scripts/createSuperAdmin.ts` | `bun run create-super-admin`: creates the platform's super admin, or makes an existing account one. |
+| `backend/src/scripts/seedKennels.ts` | `bun run seed-kennels --location <id or slug>`: creates empty, Ready kennels 1–8 in a location; skips any that already exist. |
+| `backend/src/scripts/backfillLocationSettings.ts` | `bun run backfill-location-settings`: one-time copy of the old app-wide `NOTIFICATION_TO`/`APP_TIMEZONE` onto existing locations (see [Moving to organizations and locations](#moving-to-organizations-and-locations)). |
 
 ## One-time setup
 
@@ -37,9 +38,8 @@ Production runs as **one Railway service** built from the root `Dockerfile`, plu
 
    RESEND_API_KEY=
    EMAIL_FROM="7 Corners Cats <noreply@7cornerscats.com>"  # no-reply sender; verify 7cornerscats.com in Resend (Domains, DNS records in Cloudflare) first
-   NOTIFICATION_TO=                                # a personal address while testing; the Google Group at launch
-                                                   # (password-reset emails go to the user's own address instead)
-   # APP_TIMEZONE=America/New_York                 # optional; zone for times in emails (default shown)
+   # Who gets notification emails, and the time zone in them, are per-location
+   # settings in the database, not env vars.
 
    SENTRY_DSN=                                     # lostdog-server
    PUBLIC_SENTRY_DSN=                              # lostdog-frontend (build-time; inlined into the bundle)
@@ -49,7 +49,8 @@ Production runs as **one Railway service** built from the root `Dockerfile`, plu
    | Don't set these | Why |
    |---|---|
    | `NODE_ENV`, `FRONTEND_DIST_DIR`, `PORT` | The Dockerfile sets the first two and Railway injects `PORT`. A Railway variable **overrides** the image's `ENV`, so even a blank `NODE_ENV=` would switch off production mode and a blank `FRONTEND_DIST_DIR=` would stop the frontend being served. |
-   | `SEED_ADMIN_*`, `SEED_VOLUNTEER_*` | Demo accounts; production uses `create-admin` (step 6) |
+   | `SEED_ADMIN_*`, `SEED_VOLUNTEER_*`, `SEED_SUPER_ADMIN_*` | Demo accounts; production uses `create-super-admin` (step 6) |
+| `NOTIFICATION_TO`, `APP_TIMEZONE` | Replaced by per-location settings; only `backfill-location-settings` reads them, once |
    | `TUNNEL_URL`, `TUNNEL_HOST` | Dev-only ngrok settings; `TUNNEL_URL` would make the backend accept sign-ins from that origin |
    | `UPLOADS_DIR` | A non-empty value bypasses the "photos must go to the bucket" guard, so photos would vanish on the next deploy |
    | `PUBLIC_API_URL` | Ignored (the Dockerfile builds with it blank), but misleading if set |
@@ -62,20 +63,32 @@ Production runs as **one Railway service** built from the root `Dockerfile`, plu
    - **Restart Policy:** On Failure
    - **Pre-deploy Command:** leave **empty**. The container runs migrations itself; a pre-deploy command would only run them twice.
 5. **Deploy.** The build runs, then the container applies migrations (`All migrations have been successfully applied.` in the deploy log) and starts, then the health check gates the switch-over.
-6. **Create the first Admin.** Install the [Railway CLI](https://docs.railway.com/guides/cli) (`brew install railway`), then `railway login` and `railway link` (pick the project and the app service), and open a shell inside the running container:
+6. **Create the super admin.** Install the [Railway CLI](https://docs.railway.com/guides/cli) (`brew install railway`), then `railway login` and `railway link` (pick the project and the app service), and open a shell inside the running container:
 
    ```bash
    railway ssh
-   bun run create-admin --email you@example.org --name "Your Name"
-   bun run seed-kennels
+   bun run create-super-admin --email you@example.org --name "Your Name"
    ```
 
-   It prints a one-time random password, which you must replace at first sign-in (or it uses `ADMIN_PASSWORD` if set, after checking it isn't in a known breach). Then add everyone else from the Users page. The script refuses to run once an active Admin exists. `seed-kennels` only creates empty kennels 1–8 and leaves existing ones alone, so it is safe to re-run. Never run `bun run seed` against production: it creates demo cats and `changeme` accounts.
+   It prints a one-time random password, which you must replace at first sign-in (or it uses `ADMIN_PASSWORD` if set, after checking it isn't in a known breach). Run with the email of an existing account, it just makes that account a super admin. The super admin then creates each organization and its locations and names their admins, who add everyone else from the Users page. After a location exists, `bun run seed-kennels --location <its id or slug>` creates its empty kennels 1–8 and leaves existing ones alone, so it is safe to re-run. Never run `bun run seed` against production: it creates demo cats and `changeme` accounts.
 7. **Move to `7cornerscats.com`.** Follow [`external-services.md`](external-services.md#the-apps-address) to add the domain in Railway and its two records in Cloudflare, which hosts the domain's DNS. Once Railway shows the green check, and not before, change both `BETTER_AUTH_URL` and `FRONTEND_URL` to `https://7cornerscats.com`, written out literally.
    - `${{RAILWAY_PUBLIC_DOMAIN}}` keeps resolving to the railway.app domain even after a custom domain is added. Leaving the reference in place makes sign-in on the custom domain fail with `403 Invalid origin`, while the railway.app address still works.
    - Saving them redeploys. From then on, signing in only works on `7cornerscats.com`, which is intended.
    - Install the app on phones only after this step: an installed PWA is tied to the address it was installed from.
    - The app ran on `app.7cornerscats.com` from Nov 22 to Nov 28, 2026. That address now 301-redirects to the bare domain through a Cloudflare redirect rule.
+   - **Next: `biscuitslove.com`.** The platform is moving to `biscuitslove.com` (bought Dec 13, 2026; not set up yet), with `7cornerscats.com` redirecting there. The steps, staging first, are in [`external-services.md`](external-services.md#moving-to-biscuitslovecom-planned).
+
+## Moving to organizations and locations
+
+The `20261213010000_organizations_and_locations` migration (Dec 2026) made the app multi-location: every cat, kennel, report and notification belongs to one location of one organization, and roles are per location. On a database that already has data, the migration itself moves everything into the organization "Lost Dog and Cat Rescue Foundation" and its location "7 Corners", makes every existing user a member there with their old role, and makes old Admins admins of the whole organization. After that deploy, once per environment (production, then staging):
+
+```bash
+railway ssh
+bun run backfill-location-settings   # copies NOTIFICATION_TO / APP_TIMEZONE onto 7 Corners
+bun run create-super-admin --email you@example.org   # your existing account becomes the super admin
+```
+
+Then delete the `NOTIFICATION_TO` and `APP_TIMEZONE` variables from Railway. Until recipients are set on a location, its emails wait (they're not lost): the outbox records "No notification email recipients are set for …" on each one and sends them once a recipient is added.
 
 ## Password security
 
@@ -126,7 +139,6 @@ A second copy of the app for trying changes on real phones and letting testers i
    S3_ACCESS_KEY_ID=                                # ...with its own token, scoped to that bucket only
    S3_SECRET_ACCESS_KEY=
 
-   NOTIFICATION_TO=                                 # your own address, never the volunteers' Google Group
    EMAIL_FROM="7 Corners Cats (TEST) <noreply@7cornerscats.com>"
 
    SENTRY_ENVIRONMENT=staging                       # same DSNs; issues are tagged "staging"
@@ -141,7 +153,7 @@ A second copy of the app for trying changes on real phones and letting testers i
    The separate bucket matters most: with production's bucket, deleting a photo or report in staging would delete production's files through the storage-delete outbox. Keep `CLIENT_IP_HEADER`, `RAILWAY_DEPLOYMENT_DRAINING_SECONDS`, `RESEND_API_KEY` and the Sentry DSNs as copied (staging's emails count against the same Resend free quota of 100 a day).
 5. **Data.** `railway environment staging`, then `railway ssh` into the staging app service, and either:
    - **Demo data:** `SEED_ADMIN_EMAIL=… SEED_ADMIN_PASSWORD=… SEED_VOLUNTEER_EMAIL=… SEED_VOLUNTEER_PASSWORD=… bun run seed` (demo cats and accounts; fine here, **never** on production), or
-   - **Clean slate:** `bun run create-admin --email … --name …` and `bun run seed-kennels`, as for production.
+   - **Clean slate:** `bun run create-super-admin --email … --name …`, then a location and `bun run seed-kennels --location …`, as for production.
 
    Don't copy the production database in: it holds volunteers' real names and email addresses.
 6. **Check it** with the same probes as production (see the end of [Troubleshooting a deploy](#troubleshooting-a-deploy)), using the staging address, and confirm the deploy log shows `[storage] using S3-compatible bucket lostdog-photos-staging`. Submit a test shift report: the email should reach only the staging `NOTIFICATION_TO`. The gold TEST banner should show on the sign-in page and every signed-in page, and `curl -sI https://<staging-host>/api/health | grep -i x-robots-tag` should print `noindex, nofollow`.
@@ -198,4 +210,5 @@ dropdb lostdog_restore_test
 ## Still to do (Phase 9)
 
 - Run the restore drill above once and record the result in [`external-services.md`](external-services.md#railway-production-hosting).
-- At launch: switch `NOTIFICATION_TO` to the Google Group, then have volunteers install the app from `7cornerscats.com` (send them [`install-app.md`](install-app.md)).
+- Move to `biscuitslove.com` ([steps](external-services.md#moving-to-biscuitslovecom-planned)), before volunteers install the app, so nobody has to reinstall.
+- At launch: set 7 Corners' email recipients to the Google Group (Email settings), then have volunteers install the app from the new address (send them [`install-app.md`](install-app.md), updated for it).

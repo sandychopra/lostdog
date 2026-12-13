@@ -7,7 +7,7 @@ import { TaskState } from "shared/constants/taskState.ts";
 import { DewormerStatus } from "shared/constants/dewormerStatus.ts";
 import type { CreateCatInput } from "shared/schemas/cats.ts";
 import { createFakeDb, type FakeDb, type Row } from "../test/fakeDb.ts";
-import { KennelOccupiedError } from "./groups.ts";
+import { KennelOccupiedError } from "./kennelMates.ts";
 import {
   changeCatStatus,
   completeSignTask,
@@ -18,7 +18,7 @@ import {
   InvalidReadmitError,
   PickupUndoConflictError,
   readmitCat,
-  returnCatToRcc,
+  returnCatToPartner,
   SignTaskConflictError,
   uncompleteSignTask,
   undoPickup,
@@ -36,7 +36,7 @@ function seedCat(overrides: Partial<Row> = {}): Row {
     name: "Pepsi",
     status: CatStatus.Available,
     kennelId: kennel.id,
-    groupId: null,
+    kennelMatesId: null,
     pickupAt: null,
     active: true,
     dewormerStatus: DewormerStatus.NotNeeded,
@@ -71,6 +71,8 @@ async function pendingPostedThenAdoptedUnposted(catId: number) {
 
 beforeEach(() => {
   db = createFakeDb();
+  db.insert("organization", { id: 1, name: "Lost Dog", partnerRescueName: "RCC" });
+  db.insert("location", { id: 1, organizationId: 1, name: "7 Corners" });
   kennel = db.insert("kennel", { number: 3, state: KennelState.Occupied });
 });
 
@@ -114,9 +116,9 @@ describe("changeCatStatus — entering an adoption status", () => {
   });
 
   test("a grouped cat's sign task targets its group's kennel", async () => {
-    const groupKennel = db.insert("kennel", { number: 7, state: KennelState.Occupied });
-    const group = db.insert("group", { kennelId: groupKennel.id });
-    const cat = seedCat({ kennelId: null, groupId: group.id });
+    const kennelMatesKennel = db.insert("kennel", { number: 7, state: KennelState.Occupied });
+    const kennelMates = db.insert("kennelMates", { kennelId: kennelMatesKennel.id });
+    const cat = seedCat({ kennelId: null, kennelMatesId: kennelMates.id });
 
     await changeCatStatus(db.tx, {
       catId: cat.id,
@@ -124,7 +126,7 @@ describe("changeCatStatus — entering an adoption status", () => {
       actorId: ADMIN,
     });
 
-    expect(signTasks(cat.id)[0]?.kennelId).toBe(groupKennel.id);
+    expect(signTasks(cat.id)[0]?.kennelId).toBe(kennelMatesKennel.id);
   });
 
   test("a cat with no kennel gets the notification but no sign task", async () => {
@@ -483,7 +485,7 @@ describe("confirmPickup", () => {
       status: CatStatus.PickedUp,
       active: false,
       kennelId: null,
-      groupId: null,
+      kennelMatesId: null,
       pickedUpById: VOLUNTEER,
     });
     expect(cat.pickedUpAt).toBeInstanceOf(Date);
@@ -502,10 +504,10 @@ describe("confirmPickup", () => {
   });
 
   test("a cat leaving a group of three leaves no kennel reset but a Remove Adopted task if the sign went up", async () => {
-    const group = db.insert("group", { kennelId: kennel.id });
-    const cat = seedCat({ kennelId: null, groupId: group.id });
-    seedCat({ name: "Sprite", kennelId: null, groupId: group.id });
-    seedCat({ name: "Nehi", kennelId: null, groupId: group.id });
+    const kennelMates = db.insert("kennelMates", { kennelId: kennel.id });
+    const cat = seedCat({ kennelId: null, kennelMatesId: kennelMates.id });
+    seedCat({ name: "Sprite", kennelId: null, kennelMatesId: kennelMates.id });
+    seedCat({ name: "Nehi", kennelId: null, kennelMatesId: kennelMates.id });
     await changeAndPostSign(cat.id, CatStatus.Adopted);
     cat.pickupAt = new Date("2026-12-05T17:00:00Z");
 
@@ -527,10 +529,10 @@ describe("confirmPickup", () => {
   });
 
   test("a cat leaving a group before the Adopted sign went up creates no remove-sign task", async () => {
-    const group = db.insert("group", { kennelId: kennel.id });
-    const cat = seedCat({ kennelId: null, groupId: group.id });
-    seedCat({ name: "Sprite", kennelId: null, groupId: group.id });
-    seedCat({ name: "Nehi", kennelId: null, groupId: group.id });
+    const kennelMates = db.insert("kennelMates", { kennelId: kennel.id });
+    const cat = seedCat({ kennelId: null, kennelMatesId: kennelMates.id });
+    seedCat({ name: "Sprite", kennelId: null, kennelMatesId: kennelMates.id });
+    seedCat({ name: "Nehi", kennelId: null, kennelMatesId: kennelMates.id });
     await changeCatStatus(db.tx, {
       catId: cat.id,
       targetStatus: CatStatus.Adopted,
@@ -546,10 +548,10 @@ describe("confirmPickup", () => {
   });
 
   test("a cat leaving a group with only the Pending sign up gets a Remove Pending task", async () => {
-    const group = db.insert("group", { kennelId: kennel.id });
-    const cat = seedCat({ kennelId: null, groupId: group.id });
-    seedCat({ name: "Sprite", kennelId: null, groupId: group.id });
-    seedCat({ name: "Nehi", kennelId: null, groupId: group.id });
+    const kennelMates = db.insert("kennelMates", { kennelId: kennel.id });
+    const cat = seedCat({ kennelId: null, kennelMatesId: kennelMates.id });
+    seedCat({ name: "Sprite", kennelId: null, kennelMatesId: kennelMates.id });
+    seedCat({ name: "Nehi", kennelId: null, kennelMatesId: kennelMates.id });
     await pendingPostedThenAdoptedUnposted(cat.id);
     cat.pickupAt = new Date("2026-12-05T17:00:00Z");
 
@@ -561,9 +563,9 @@ describe("confirmPickup", () => {
   });
 
   test("picking up one of a pair dissolves the group and leaves the other cat in the kennel", async () => {
-    const group = db.insert("group", { kennelId: kennel.id });
-    const cat = seedCat({ kennelId: null, groupId: group.id });
-    const mate = seedCat({ name: "Sprite", kennelId: null, groupId: group.id });
+    const kennelMates = db.insert("kennelMates", { kennelId: kennel.id });
+    const cat = seedCat({ kennelId: null, kennelMatesId: kennelMates.id });
+    const mate = seedCat({ name: "Sprite", kennelId: null, kennelMatesId: kennelMates.id });
     await changeCatStatus(db.tx, {
       catId: cat.id,
       targetStatus: CatStatus.Adopted,
@@ -573,13 +575,13 @@ describe("confirmPickup", () => {
 
     await confirmPickup(db.tx, { catId: cat.id, actorId: VOLUNTEER });
 
-    expect(mate).toMatchObject({ groupId: null, kennelId: kennel.id });
+    expect(mate).toMatchObject({ kennelMatesId: null, kennelId: kennel.id });
     expect(kennel.state).toBe(KennelState.Occupied);
   });
 
   test("picking up the last cat of a group empties the kennel and needs a reset", async () => {
-    const group = db.insert("group", { kennelId: kennel.id });
-    const cat = seedCat({ kennelId: null, groupId: group.id });
+    const kennelMates = db.insert("kennelMates", { kennelId: kennel.id });
+    const cat = seedCat({ kennelId: null, kennelMatesId: kennelMates.id });
     await changeCatStatus(db.tx, {
       catId: cat.id,
       targetStatus: CatStatus.Adopted,
@@ -659,25 +661,25 @@ describe("undoPickup", () => {
   });
 
   test("a cat that left a group rejoins the kennel mates still there", async () => {
-    const group = db.insert("group", { kennelId: kennel.id });
-    const cat = seedCat({ kennelId: null, groupId: group.id });
-    const mate = seedCat({ name: "Sprite", kennelId: null, groupId: group.id });
+    const kennelMates = db.insert("kennelMates", { kennelId: kennel.id });
+    const cat = seedCat({ kennelId: null, kennelMatesId: kennelMates.id });
+    const mate = seedCat({ name: "Sprite", kennelId: null, kennelMatesId: kennelMates.id });
     await adoptAndPickUp(cat.id, { postSign: true });
-    expect(mate.groupId).toBeNull();
+    expect(mate.kennelMatesId).toBeNull();
 
     await undoPickup(db.tx, { catId: cat.id, actorId: ADMIN });
 
-    expect(cat.groupId).not.toBeNull();
-    expect(mate.groupId).toBe(cat.groupId);
-    expect(db.get("group", cat.groupId as number).kennelId).toBe(kennel.id);
+    expect(cat.kennelMatesId).not.toBeNull();
+    expect(mate.kennelMatesId).toBe(cat.kennelMatesId);
+    expect(db.get("kennelMates", cat.kennelMatesId as number).kennelId).toBe(kennel.id);
     expect(cat.active).toBe(true);
   });
 
   test("the open remove-sign task on the Picked Up card goes with it", async () => {
-    const group = db.insert("group", { kennelId: kennel.id });
-    const cat = seedCat({ kennelId: null, groupId: group.id });
-    seedCat({ name: "Sprite", kennelId: null, groupId: group.id });
-    seedCat({ name: "Nehi", kennelId: null, groupId: group.id });
+    const kennelMates = db.insert("kennelMates", { kennelId: kennel.id });
+    const cat = seedCat({ kennelId: null, kennelMatesId: kennelMates.id });
+    seedCat({ name: "Sprite", kennelId: null, kennelMatesId: kennelMates.id });
+    seedCat({ name: "Nehi", kennelId: null, kennelMatesId: kennelMates.id });
     await adoptAndPickUp(cat.id, { postSign: true });
 
     await undoPickup(db.tx, { catId: cat.id, actorId: ADMIN });
@@ -685,14 +687,14 @@ describe("undoPickup", () => {
     expect(db.where("signTask", { catId: cat.id, action: SignAction.RemoveAdopted })).toHaveLength(
       0,
     );
-    expect(cat.groupId).toBe(group.id);
+    expect(cat.kennelMatesId).toBe(kennelMates.id);
   });
 
   test("is blocked once the remove-sign task is done", async () => {
-    const group = db.insert("group", { kennelId: kennel.id });
-    const cat = seedCat({ kennelId: null, groupId: group.id });
-    seedCat({ name: "Sprite", kennelId: null, groupId: group.id });
-    seedCat({ name: "Nehi", kennelId: null, groupId: group.id });
+    const kennelMates = db.insert("kennelMates", { kennelId: kennel.id });
+    const cat = seedCat({ kennelId: null, kennelMatesId: kennelMates.id });
+    seedCat({ name: "Sprite", kennelId: null, kennelMatesId: kennelMates.id });
+    seedCat({ name: "Nehi", kennelId: null, kennelMatesId: kennelMates.id });
     await adoptAndPickUp(cat.id, { postSign: true });
     const remove = openRemoveTasks(cat.id, SignAction.RemoveAdopted)[0]!;
     await completeSignTask(db.tx, { signTaskId: remove.id, actorId: VOLUNTEER });
@@ -768,10 +770,10 @@ describe("confirmPickup from Change Status (no scheduled pickup needed)", () => 
   });
 
   test("a Pending cat with its sign up: the Pending card closes, and undo reopens it as Pending", async () => {
-    const group = db.insert("group", { kennelId: kennel.id });
-    const cat = seedCat({ kennelId: null, groupId: group.id });
-    seedCat({ name: "Sprite", kennelId: null, groupId: group.id });
-    seedCat({ name: "Nehi", kennelId: null, groupId: group.id });
+    const kennelMates = db.insert("kennelMates", { kennelId: kennel.id });
+    const cat = seedCat({ kennelId: null, kennelMatesId: kennelMates.id });
+    seedCat({ name: "Sprite", kennelId: null, kennelMatesId: kennelMates.id });
+    seedCat({ name: "Nehi", kennelId: null, kennelMatesId: kennelMates.id });
     await changeAndPostSign(cat.id, CatStatus.PendingAdoption);
 
     await fromChangeStatus(cat.id);
@@ -836,18 +838,18 @@ describe("confirmPickup from Change Status (no scheduled pickup needed)", () => 
   });
 });
 
-describe("returnCatToRcc", () => {
+describe("returnCatToPartner", () => {
   test("deactivates the cat, records the reason, empties its kennel and posts Returned to RCC", async () => {
     const cat = seedCat();
     db.insert("notification", { type: NotificationType.ProbioticNeeded, catId: cat.id });
 
-    await returnCatToRcc(db.tx, { catId: cat.id, reason: "for observation", actorId: ADMIN });
+    await returnCatToPartner(db.tx, { catId: cat.id, reason: "for observation", actorId: ADMIN });
 
     expect(cat).toMatchObject({ active: false, inactiveReason: "for observation", kennelId: null });
     // No sign was up, so the Returned to RCC card has nothing to do: created closed.
     expect(openNotifications(cat.id)).toEqual([]);
     expect(
-      db.where("notification", { catId: cat.id, type: NotificationType.ReturnedToRcc }),
+      db.where("notification", { catId: cat.id, type: NotificationType.ReturnedToPartner }),
     ).toEqual([expect.objectContaining({ resolved: true })]);
     expect(kennel.state).toBe(KennelState.NeedsReset);
     expect(activity("Cat", cat.id).at(-1)?.description).toBe("Returned to RCC: for observation");
@@ -857,9 +859,9 @@ describe("returnCatToRcc", () => {
     const cat = seedCat();
     await changeAndPostSign(cat.id, CatStatus.PendingAdoption);
 
-    await returnCatToRcc(db.tx, { catId: cat.id, actorId: ADMIN });
+    await returnCatToPartner(db.tx, { catId: cat.id, actorId: ADMIN });
 
-    const returned = db.where("notification", { type: NotificationType.ReturnedToRcc })[0]!;
+    const returned = db.where("notification", { type: NotificationType.ReturnedToPartner })[0]!;
     expect(returned.resolved).toBe(false);
     expect(
       db.where("signTask", {
@@ -874,7 +876,7 @@ describe("returnCatToRcc", () => {
     const cat = seedCat();
     await pendingPostedThenAdoptedUnposted(cat.id);
 
-    await returnCatToRcc(db.tx, { catId: cat.id, actorId: ADMIN });
+    await returnCatToPartner(db.tx, { catId: cat.id, actorId: ADMIN });
 
     expect(openRemoveTasks(cat.id, SignAction.RemovePending)).toHaveLength(1);
   });
@@ -887,7 +889,7 @@ describe("returnCatToRcc", () => {
       actorId: ADMIN,
     });
 
-    await returnCatToRcc(db.tx, { catId: cat.id, actorId: ADMIN });
+    await returnCatToPartner(db.tx, { catId: cat.id, actorId: ADMIN });
 
     expect(signTasks(cat.id).map((t) => [t.action, t.state])).toEqual([
       [SignAction.PostAdopted, TaskState.Cancelled],
@@ -895,40 +897,40 @@ describe("returnCatToRcc", () => {
   });
 });
 
-describe("returnCatToRcc for a cat with kennel mates", () => {
+describe("returnCatToPartner for a cat with kennel mates", () => {
   test("one of three leaves the other two grouped in the kennel, with no reset", async () => {
-    const group = db.insert("group", { kennelId: kennel.id });
-    const cat = seedCat({ kennelId: null, groupId: group.id });
-    const sprite = seedCat({ name: "Sprite", kennelId: null, groupId: group.id });
-    const nehi = seedCat({ name: "Nehi", kennelId: null, groupId: group.id });
+    const kennelMates = db.insert("kennelMates", { kennelId: kennel.id });
+    const cat = seedCat({ kennelId: null, kennelMatesId: kennelMates.id });
+    const sprite = seedCat({ name: "Sprite", kennelId: null, kennelMatesId: kennelMates.id });
+    const nehi = seedCat({ name: "Nehi", kennelId: null, kennelMatesId: kennelMates.id });
 
-    await returnCatToRcc(db.tx, { catId: cat.id, actorId: ADMIN });
+    await returnCatToPartner(db.tx, { catId: cat.id, actorId: ADMIN });
 
-    expect(cat).toMatchObject({ active: false, groupId: null, kennelId: null });
-    expect(sprite.groupId).toBe(group.id);
-    expect(nehi.groupId).toBe(group.id);
+    expect(cat).toMatchObject({ active: false, kennelMatesId: null, kennelId: null });
+    expect(sprite.kennelMatesId).toBe(kennelMates.id);
+    expect(nehi.kennelMatesId).toBe(kennelMates.id);
     expect(kennel.state).toBe(KennelState.Occupied);
     expect(db.where("notification", { type: NotificationType.KennelNeedsReset })).toHaveLength(0);
   });
 
   test("one of a bonded pair dissolves the group; the other cat keeps the kennel", async () => {
-    const group = db.insert("group", { kennelId: kennel.id, bonded: true });
-    const cat = seedCat({ kennelId: null, groupId: group.id });
-    const mate = seedCat({ name: "Sprite", kennelId: null, groupId: group.id });
+    const kennelMates = db.insert("kennelMates", { kennelId: kennel.id, bonded: true });
+    const cat = seedCat({ kennelId: null, kennelMatesId: kennelMates.id });
+    const mate = seedCat({ name: "Sprite", kennelId: null, kennelMatesId: kennelMates.id });
 
-    await returnCatToRcc(db.tx, { catId: cat.id, actorId: ADMIN });
+    await returnCatToPartner(db.tx, { catId: cat.id, actorId: ADMIN });
 
-    expect(mate).toMatchObject({ groupId: null, kennelId: kennel.id });
+    expect(mate).toMatchObject({ kennelMatesId: null, kennelId: kennel.id });
     expect(kennel.state).toBe(KennelState.Occupied);
   });
 
   test("a posted sign comes down from the group's kennel", async () => {
-    const group = db.insert("group", { kennelId: kennel.id });
-    const cat = seedCat({ kennelId: null, groupId: group.id });
-    seedCat({ name: "Sprite", kennelId: null, groupId: group.id });
+    const kennelMates = db.insert("kennelMates", { kennelId: kennel.id });
+    const cat = seedCat({ kennelId: null, kennelMatesId: kennelMates.id });
+    seedCat({ name: "Sprite", kennelId: null, kennelMatesId: kennelMates.id });
     await changeAndPostSign(cat.id, CatStatus.PendingAdoption);
 
-    await returnCatToRcc(db.tx, { catId: cat.id, actorId: ADMIN });
+    await returnCatToPartner(db.tx, { catId: cat.id, actorId: ADMIN });
 
     expect(openRemoveTasks(cat.id, SignAction.RemovePending)).toEqual([
       expect.objectContaining({ kennelId: kennel.id }),
@@ -944,7 +946,8 @@ describe("createCatWithArrivalNotification", () => {
     dewormerStatus: DewormerStatus.Due,
     dewormerDueDate: new Date("2026-12-01T00:00:00Z"),
     needsProbiotic: true,
-  } as CreateCatInput;
+    locationId: 1,
+  } as CreateCatInput & { locationId: number };
 
   test("posts New Arrival plus Dewormer Due and Probiotic Needed when the cat arrives needing them", async () => {
     const cat = await createCatWithArrivalNotification(db.tx, input, { actorId: ADMIN });
@@ -1109,7 +1112,7 @@ describe("readmitCat", () => {
 
   test("brings a cat returned to RCC back as Available in the chosen kennel", async () => {
     const cat = seedCat();
-    await returnCatToRcc(db.tx, { catId: cat.id, reason: "for observation", actorId: ADMIN });
+    await returnCatToPartner(db.tx, { catId: cat.id, reason: "for observation", actorId: ADMIN });
     const empty = db.insert("kennel", { number: 5, state: KennelState.Ready });
 
     await readmitCat(db.tx, readmitArgs(cat.id, empty.id));
@@ -1188,7 +1191,7 @@ describe("readmitCat", () => {
 
   test("still tracks signs posted after it came back", async () => {
     const cat = seedCat();
-    await returnCatToRcc(db.tx, { catId: cat.id, actorId: ADMIN });
+    await returnCatToPartner(db.tx, { catId: cat.id, actorId: ADMIN });
     await readmitCat(db.tx, readmitArgs(cat.id, kennel.id));
     await changeAndPostSign(cat.id, CatStatus.PendingAdoption);
 
@@ -1203,7 +1206,7 @@ describe("readmitCat", () => {
 
   test("posts a dewormer reminder when it comes back with the dewormer due", async () => {
     const cat = seedCat();
-    await returnCatToRcc(db.tx, { catId: cat.id, actorId: ADMIN });
+    await returnCatToPartner(db.tx, { catId: cat.id, actorId: ADMIN });
 
     await readmitCat(db.tx, {
       ...readmitArgs(cat.id, kennel.id),
@@ -1227,7 +1230,7 @@ describe("readmitCat", () => {
 
   test("rejects an occupied kennel unless sharing was confirmed", async () => {
     const cat = seedCat();
-    await returnCatToRcc(db.tx, { catId: cat.id, actorId: ADMIN });
+    await returnCatToPartner(db.tx, { catId: cat.id, actorId: ADMIN });
     seedCat({ name: "Sprite" });
 
     await expect(readmitCat(db.tx, readmitArgs(cat.id, kennel.id))).rejects.toBeInstanceOf(

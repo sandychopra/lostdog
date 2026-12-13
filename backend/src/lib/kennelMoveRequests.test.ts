@@ -48,7 +48,7 @@ describe("createKennelMoveRequest", () => {
     });
     expect(request).toMatchObject({
       catId: cat.id,
-      groupId: null,
+      kennelMatesId: null,
       fromKennelId: from.id,
       toKennelId: to.id,
       state: TaskState.Open,
@@ -57,16 +57,16 @@ describe("createKennelMoveRequest", () => {
   });
 
   test("a group move stores the group and no cat", async () => {
-    const group = db.insert("group", { kennelId: from.id });
+    const kennelMates = db.insert("kennelMates", { kennelId: from.id });
 
     const request = await createKennelMoveRequest(db.tx, {
-      groupId: group.id,
+      kennelMatesId: kennelMates.id,
       fromKennelId: from.id,
       toKennelId: to.id,
       requestedById: ADMIN,
     });
 
-    expect(request).toMatchObject({ catId: null, groupId: group.id, reason: null });
+    expect(request).toMatchObject({ catId: null, kennelMatesId: kennelMates.id, reason: null });
   });
 });
 
@@ -94,11 +94,11 @@ describe("completeKennelMoveRequest", () => {
   });
 
   test("moves a group and logs the move on every member cat", async () => {
-    const group = db.insert("group", { kennelId: from.id });
-    const a = db.insert("cat", { groupId: group.id });
-    const b = db.insert("cat", { groupId: group.id });
+    const kennelMates = db.insert("kennelMates", { kennelId: from.id });
+    const a = db.insert("cat", { kennelMatesId: kennelMates.id });
+    const b = db.insert("cat", { kennelMatesId: kennelMates.id });
     const request = await createKennelMoveRequest(db.tx, {
-      groupId: group.id,
+      kennelMatesId: kennelMates.id,
       fromKennelId: from.id,
       toKennelId: to.id,
       requestedById: ADMIN,
@@ -106,7 +106,7 @@ describe("completeKennelMoveRequest", () => {
 
     await completeKennelMoveRequest(db.tx, { kennelMoveRequestId: request.id, actorId: VOLUNTEER });
 
-    expect(group.kennelId).toBe(to.id);
+    expect(kennelMates.kennelId).toBe(to.id);
     for (const cat of [a, b]) {
       expect(db.where("activityLog", { entityType: "Cat", entityId: cat.id })).toEqual([
         expect.objectContaining({ description: "Moved from kennel 2 to kennel 6" }),

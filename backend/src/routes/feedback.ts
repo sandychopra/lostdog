@@ -1,4 +1,4 @@
-import { Router, type Response } from "express";
+import { Router, type Request, type Response } from "express";
 import {
   adminFeedbackUpdateSchema,
   createFeedbackSchema,
@@ -12,9 +12,8 @@ import {
   MAX_FEEDBACK_ATTACHMENTS,
   OPEN_FEEDBACK_STATUSES,
 } from "shared/constants/feedback.ts";
-import { Role } from "shared/constants/role.ts";
-import { requireAuth, type AuthedRequest } from "../middleware/requireAuth.ts";
-import { requireAdmin } from "../middleware/requireAdmin.ts";
+import { LocationRole } from "shared/constants/locationRole.ts";
+import { currentUser } from "../middleware/requireAuth.ts";
 import { validate } from "../lib/validate.ts";
 import { prisma } from "../lib/prisma.ts";
 import { storage } from "../lib/storage.ts";
@@ -32,35 +31,68 @@ import {
   viewKey,
 } from "../lib/imageUpload.ts";
 import type { Prisma } from "../generated/prisma/client.ts";
+import {
+  activeLocation,
+  requireLocation,
+  requireLocationAdmin,
+  requireSuperAdmin,
+} from "../middleware/requireLocation.ts";
 
-// Bug reports and enhancement requests. A Volunteer sees and comments on only
-// their own items; Admins (the dev team) see everything, triage status and
-// priority, and keep internal notes that are never sent to non-admins. Items
+// Bug reports and enhancement requests about the app. A Volunteer sees and
+// comments on only their own items; a location's Admins see that location's
+// items; the super admin (the dev team) sees everything, triages status and
+// priority, and keeps internal notes that are never sent to anyone else. Items
 // you can't see are reported as 404, not 403, so ids don't leak.
 
 const router = Router();
 
-type Session = AuthedRequest["session"];
+// Every route acts in the request's location (X-Location-Id); see requireLocation.
+router.use(requireLocation);
 
-const isAdmin = (session: Session) => session.user.role === Role.Admin;
+/** Who is asking, and from which location. */
+interface Viewer {
+  id: string;
+  isSuperAdmin: boolean;
+  locationId: number;
+  isLocationAdmin: boolean;
+}
 
-function canView(feedback: { submittedById: string }, session: Session): boolean {
-  return isAdmin(session) || feedback.submittedById === session.user.id;
+function viewerOf(req: Request): Viewer {
+  const user = currentUser(req);
+  const location = activeLocation(req);
+  return {
+    id: user.id,
+    isSuperAdmin: !!user.isSuperAdmin,
+    locationId: location.id,
+    isLocationAdmin: location.role === LocationRole.Admin,
+  };
+}
+
+/** The dev team: sees every location's feedback and triages it. */
+const isTriager = (viewer: Viewer) => viewer.isSuperAdmin;
+
+function canView(
+  feedback: { submittedById: string; locationId: number | null },
+  viewer: Viewer,
+): boolean {
+  if (isTriager(viewer)) return true;
+  if (feedback.locationId !== viewer.locationId) return false;
+  return viewer.isLocationAdmin || feedback.submittedById === viewer.id;
 }
 
 /** The submitter may change or delete their item only until triage starts. */
-function canEdit(feedback: { submittedById: string; status: string }, session: Session): boolean {
+function canEdit(feedback: { submittedById: string; status: string }, viewer: Viewer): boolean {
   return (
-    isAdmin(session) ||
-    (feedback.submittedById === session.user.id && feedback.status === FeedbackStatus.New)
+    isTriager(viewer) ||
+    (feedback.submittedById === viewer.id && feedback.status === FeedbackStatus.New)
   );
 }
 
 function withoutInternalNotes<T extends { internalNotes: string | null }>(
   feedback: T,
-  session: Session,
+  viewer: Viewer,
 ): T | Omit<T, "internalNotes"> {
-  if (isAdmin(session)) return feedback;
+  if (isTriager(viewer)) return feedback;
   const { internalNotes: _hidden, ...rest } = feedback;
   return rest;
 }
@@ -85,13 +117,14 @@ function oneOf<T extends string>(values: Record<string, T>, raw: unknown): T | u
 
 /**
  * The list filter: `type`, `status` (a status or `open`), `priority`,
- * `submittedById` (Admins only — Volunteers always get just their own), `q`
+ * `submittedById` (Admins only — Volunteers always get just their own),
+ * `locationId` (the super admin only; everyone else sees their location's), `q`
  * (title/description text), and `from`/`to` (ISO timestamps on createdAt, so
  * the browser decides where its local day starts). Null if any is invalid.
  */
 export function feedbackListWhere(
   query: Record<string, unknown>,
-  session: Session,
+  viewer: Viewer,
 ): Prisma.FeedbackWhereInput | null {
   const type = oneOf(FeedbackType, query.type);
   const priority = oneOf(FeedbackPriority, query.priority);
@@ -105,8 +138,19 @@ export function feedbackListWhere(
   if (submittedById !== undefined && typeof submittedById !== "string") return null;
   if (q !== undefined && typeof q !== "string") return null;
 
+  const locationId =
+    query.locationId === undefined || query.locationId === ""
+      ? undefined
+      : Number(query.locationId);
+  if (locationId !== undefined && !(Number.isInteger(locationId) && locationId > 0)) return null;
+
   const and: Prisma.FeedbackWhereInput[] = [];
-  if (!isAdmin(session)) and.push({ submittedById: session.user.id });
+  if (isTriager(viewer)) {
+    if (locationId) and.push({ locationId });
+  } else {
+    and.push({ locationId: viewer.locationId });
+  }
+  if (!isTriager(viewer) && !viewer.isLocationAdmin) and.push({ submittedById: viewer.id });
   else if (submittedById) and.push({ submittedById });
   if (type) and.push({ type });
   if (priority) and.push({ priority });
@@ -125,36 +169,37 @@ export function feedbackListWhere(
   return { AND: and };
 }
 
-const userSummary = { select: { id: true, name: true, role: true } } as const;
+const userSummary = { select: { id: true, name: true, isSuperAdmin: true } } as const;
 
 const detailInclude = {
   submittedBy: userSummary,
+  location: { select: { id: true, name: true } },
   comments: { include: { author: userSummary }, orderBy: { createdAt: "asc" } },
   attachments: { orderBy: { id: "asc" } },
 } as const;
 
-async function loadDetail(id: number, session: Session) {
+async function loadDetail(id: number, viewer: Viewer) {
   const feedback = await prisma.feedback.findUniqueOrThrow({
     where: { id },
     include: detailInclude,
   });
-  return withoutInternalNotes(feedback, session);
+  return withoutInternalNotes(feedback, viewer);
 }
 
 /** Loads an item the caller may see, or sends 404 and returns null. */
-async function findVisible(rawId: unknown, session: Session, res: Response) {
+async function findVisible(rawId: unknown, viewer: Viewer, res: Response) {
   const id = parseId(rawId);
   const feedback = id === null ? null : await prisma.feedback.findUnique({ where: { id } });
-  if (!feedback || !canView(feedback, session)) {
+  if (!feedback || !canView(feedback, viewer)) {
     res.status(404).json({ error: "Feedback not found" });
     return null;
   }
   return feedback;
 }
 
-router.get("/", requireAuth, async (req, res: Response) => {
-  const session = (req as AuthedRequest).session;
-  const where = feedbackListWhere(req.query, session);
+router.get("/", async (req, res: Response) => {
+  const viewer = viewerOf(req);
+  const where = feedbackListWhere(req.query, viewer);
   if (!where) {
     res.status(400).json({ error: "Invalid filter value" });
     return;
@@ -165,6 +210,7 @@ router.get("/", requireAuth, async (req, res: Response) => {
       where,
       include: {
         submittedBy: userSummary,
+        location: { select: { id: true, name: true } },
         _count: { select: { comments: true, attachments: true } },
       },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -173,28 +219,29 @@ router.get("/", requireAuth, async (req, res: Response) => {
     prisma.feedback.count({ where }),
   ]);
 
-  res.json({ feedback: rows.map((row) => withoutInternalNotes(row, session)), total });
+  res.json({ feedback: rows.map((row) => withoutInternalNotes(row, viewer)), total });
 });
 
-// Everyone who has submitted feedback, for the Admin submitter filter.
-router.get("/submitters", requireAuth, requireAdmin, async (_req, res: Response) => {
+// Everyone who has submitted feedback the caller can see, for the Admin submitter filter.
+router.get("/submitters", requireLocationAdmin, async (req, res: Response) => {
+  const viewer = viewerOf(req);
   const submitters = await prisma.user.findMany({
-    where: { feedback: { some: {} } },
+    where: { feedback: { some: isTriager(viewer) ? {} : { locationId: viewer.locationId } } },
     select: { id: true, name: true },
     orderBy: [{ name: "asc" }, { id: "asc" }],
   });
   res.json({ submitters });
 });
 
-router.get("/:id", requireAuth, async (req, res: Response) => {
-  const session = (req as AuthedRequest).session;
-  const feedback = await findVisible(req.params.id, session, res);
+router.get("/:id", async (req, res: Response) => {
+  const viewer = viewerOf(req);
+  const feedback = await findVisible(req.params.id, viewer, res);
   if (!feedback) return;
-  res.json({ feedback: await loadDetail(feedback.id, session) });
+  res.json({ feedback: await loadDetail(feedback.id, viewer) });
 });
 
-router.post("/", requireAuth, async (req, res: Response) => {
-  const session = (req as AuthedRequest).session;
+router.post("/", async (req, res: Response) => {
+  const viewer = viewerOf(req);
   const data = validate(createFeedbackSchema, req.body, res);
   if (!data) return;
 
@@ -205,17 +252,18 @@ router.post("/", requireAuth, async (req, res: Response) => {
       description: data.description,
       pageUrl: data.pageUrl ?? null,
       userAgent: data.userAgent ?? null,
-      submittedById: session.user.id,
+      submittedById: viewer.id,
+      locationId: viewer.locationId,
     },
   });
-  res.status(201).json({ feedback: await loadDetail(feedback.id, session) });
+  res.status(201).json({ feedback: await loadDetail(feedback.id, viewer) });
 });
 
-router.put("/:id", requireAuth, async (req, res: Response) => {
-  const session = (req as AuthedRequest).session;
-  const feedback = await findVisible(req.params.id, session, res);
+router.put("/:id", async (req, res: Response) => {
+  const viewer = viewerOf(req);
+  const feedback = await findVisible(req.params.id, viewer, res);
   if (!feedback) return;
-  if (!canEdit(feedback, session)) {
+  if (!canEdit(feedback, viewer)) {
     res
       .status(409)
       .json({ error: "Feedback can't be edited once the team has started reviewing it" });
@@ -234,12 +282,12 @@ router.put("/:id", requireAuth, async (req, res: Response) => {
       pageUrl: data.pageUrl ?? null,
     },
   });
-  res.json({ feedback: await loadDetail(feedback.id, session) });
+  res.json({ feedback: await loadDetail(feedback.id, viewer) });
 });
 
-router.patch("/:id/admin", requireAuth, requireAdmin, async (req, res: Response) => {
-  const session = (req as AuthedRequest).session;
-  const feedback = await findVisible(req.params.id, session, res);
+router.patch("/:id/admin", requireSuperAdmin, async (req, res: Response) => {
+  const viewer = viewerOf(req);
+  const feedback = await findVisible(req.params.id, viewer, res);
   if (!feedback) return;
 
   const data = validate(adminFeedbackUpdateSchema, req.body, res);
@@ -255,14 +303,14 @@ router.patch("/:id/admin", requireAuth, requireAdmin, async (req, res: Response)
       ...(data.internalNotes !== undefined && { internalNotes: data.internalNotes || null }),
     },
   });
-  res.json({ feedback: await loadDetail(feedback.id, session) });
+  res.json({ feedback: await loadDetail(feedback.id, viewer) });
 });
 
-router.delete("/:id", requireAuth, async (req, res: Response) => {
-  const session = (req as AuthedRequest).session;
-  const feedback = await findVisible(req.params.id, session, res);
+router.delete("/:id", async (req, res: Response) => {
+  const viewer = viewerOf(req);
+  const feedback = await findVisible(req.params.id, viewer, res);
   if (!feedback) return;
-  if (!canEdit(feedback, session)) {
+  if (!canEdit(feedback, viewer)) {
     res
       .status(409)
       .json({ error: "Feedback can't be deleted once the team has started reviewing it" });
@@ -282,24 +330,24 @@ router.delete("/:id", requireAuth, async (req, res: Response) => {
 
 // The submitter and Admins can reply at any status, so a closed item can
 // still be discussed.
-router.post("/:id/comments", requireAuth, async (req, res: Response) => {
-  const session = (req as AuthedRequest).session;
-  const feedback = await findVisible(req.params.id, session, res);
+router.post("/:id/comments", async (req, res: Response) => {
+  const viewer = viewerOf(req);
+  const feedback = await findVisible(req.params.id, viewer, res);
   if (!feedback) return;
 
   const data = validate(feedbackCommentSchema, req.body, res);
   if (!data) return;
 
   const comment = await prisma.feedbackComment.create({
-    data: { feedbackId: feedback.id, authorId: session.user.id, body: data.body },
+    data: { feedbackId: feedback.id, authorId: viewer.id, body: data.body },
     include: { author: userSummary },
   });
   res.status(201).json({ comment });
 });
 
-router.delete("/:id/comments/:commentId", requireAuth, async (req, res: Response) => {
-  const session = (req as AuthedRequest).session;
-  const feedback = await findVisible(req.params.id, session, res);
+router.delete("/:id/comments/:commentId", async (req, res: Response) => {
+  const viewer = viewerOf(req);
+  const feedback = await findVisible(req.params.id, viewer, res);
   if (!feedback) return;
 
   const commentId = parseId(req.params.commentId);
@@ -311,8 +359,8 @@ router.delete("/:id/comments/:commentId", requireAuth, async (req, res: Response
     res.status(404).json({ error: "Reply not found" });
     return;
   }
-  if (comment.authorId !== session.user.id && !isAdmin(session)) {
-    res.status(403).json({ error: "Only the author or an Admin can delete this reply" });
+  if (comment.authorId !== viewer.id && !isTriager(viewer)) {
+    res.status(403).json({ error: "Only the author or the dev team can delete this reply" });
     return;
   }
 
@@ -324,14 +372,13 @@ router.delete("/:id/comments/:commentId", requireAuth, async (req, res: Response
 // photos. Multipart, so validated by hand like POST /api/photos.
 router.post(
   "/:id/attachments",
-  requireAuth,
   uploadLimiter,
   imageUpload.single("screenshot"),
   async (req, res: Response) => {
-    const session = (req as AuthedRequest).session;
-    const feedback = await findVisible(req.params.id, session, res);
+    const viewer = viewerOf(req);
+    const feedback = await findVisible(req.params.id, viewer, res);
     if (!feedback) return;
-    if (!canEdit(feedback, session)) {
+    if (!canEdit(feedback, viewer)) {
       res.status(409).json({
         error: "Screenshots can't be added once the team has started reviewing it",
       });
@@ -359,7 +406,7 @@ router.post(
       const attachment = await prisma.feedbackAttachment.create({
         data: {
           feedbackId: feedback.id,
-          uploadedById: session.user.id,
+          uploadedById: viewer.id,
           storageKey: key,
           thumbnailKey,
         },
@@ -373,13 +420,13 @@ router.post(
 );
 
 /** Loads an attachment whose feedback the caller may see, or sends 404. */
-async function findVisibleAttachment(rawId: unknown, session: Session, res: Response) {
+async function findVisibleAttachment(rawId: unknown, viewer: Viewer, res: Response) {
   const id = parseId(rawId);
   const attachment =
     id === null
       ? null
       : await prisma.feedbackAttachment.findUnique({ where: { id }, include: { feedback: true } });
-  if (!attachment || !canView(attachment.feedback, session)) {
+  if (!attachment || !canView(attachment.feedback, viewer)) {
     res.status(404).json({ error: "Screenshot not found" });
     return null;
   }
@@ -387,17 +434,17 @@ async function findVisibleAttachment(rawId: unknown, session: Session, res: Resp
 }
 
 // `{ url: null }` means storage can't sign (local disk in dev): use /file.
-router.get("/attachments/:attachmentId/url", requireAuth, async (req, res: Response) => {
-  const session = (req as AuthedRequest).session;
-  const attachment = await findVisibleAttachment(req.params.attachmentId, session, res);
+router.get("/attachments/:attachmentId/url", async (req, res: Response) => {
+  const viewer = viewerOf(req);
+  const attachment = await findVisibleAttachment(req.params.attachmentId, viewer, res);
   if (!attachment) return;
   const url = await storage.signedUrl(viewKey(attachment, req.query.size), SIGNED_URL_TTL_SECONDS);
   res.json({ url });
 });
 
-router.get("/attachments/:attachmentId/file", requireAuth, async (req, res: Response) => {
-  const session = (req as AuthedRequest).session;
-  const attachment = await findVisibleAttachment(req.params.attachmentId, session, res);
+router.get("/attachments/:attachmentId/file", async (req, res: Response) => {
+  const viewer = viewerOf(req);
+  const attachment = await findVisibleAttachment(req.params.attachmentId, viewer, res);
   if (!attachment) return;
   const file = await storage.get(viewKey(attachment, req.query.size));
   if (!file) {
@@ -407,11 +454,11 @@ router.get("/attachments/:attachmentId/file", requireAuth, async (req, res: Resp
   sendImageFile(res, file, "inline");
 });
 
-router.delete("/attachments/:attachmentId", requireAuth, async (req, res: Response) => {
-  const session = (req as AuthedRequest).session;
-  const attachment = await findVisibleAttachment(req.params.attachmentId, session, res);
+router.delete("/attachments/:attachmentId", async (req, res: Response) => {
+  const viewer = viewerOf(req);
+  const attachment = await findVisibleAttachment(req.params.attachmentId, viewer, res);
   if (!attachment) return;
-  if (!canEdit(attachment.feedback, session)) {
+  if (!canEdit(attachment.feedback, viewer)) {
     res.status(409).json({
       error: "Screenshots can't be removed once the team has started reviewing it",
     });

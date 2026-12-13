@@ -17,9 +17,19 @@ import {
   withNoReplyFooterHtml,
 } from "./mailer.ts";
 
+const location = {
+  id: 1,
+  name: "7 Corners",
+  timeZone: "America/New_York",
+  notificationEmails: ["team@example.org"],
+  organization: { name: "Rescue", partnerRescueName: "RCC" },
+};
+
 function notification(overrides: Partial<NotificationForEmail>): NotificationForEmail {
   return {
     id: 1,
+    locationId: 1,
+    location,
     type: "NewArrival",
     catId: 1,
     checklistId: null,
@@ -41,7 +51,7 @@ function notification(overrides: Partial<NotificationForEmail>): NotificationFor
     emailLastError: null,
     emailSkipped: false,
     createdAt: new Date(),
-    cat: { id: 1, name: "Pepsi", pickupAt: null, kennel: { id: 3, number: 3 }, group: null },
+    cat: { id: 1, name: "Pepsi", pickupAt: null, kennel: { id: 3, number: 3 }, kennelMates: null },
     kennel: null,
     createdBy: null,
     checklist: null,
@@ -53,7 +63,7 @@ function notification(overrides: Partial<NotificationForEmail>): NotificationFor
 describe("renderNotificationEmail", () => {
   test("a cat back at PetSmart names the cat and its kennel", () => {
     const { subject, text } = renderNotificationEmail(notification({ type: "Readmitted" }));
-    expect(subject).toBe("Back at PetSmart: Pepsi");
+    expect(subject).toBe("[7 Corners] Back at PetSmart: Pepsi");
     expect(text).toContain("Pepsi is back at PetSmart");
     expect(text).toContain("Kennel: 3");
   });
@@ -62,10 +72,10 @@ describe("renderNotificationEmail", () => {
     const { subject, text } = renderNotificationEmail(
       notification({
         type: "PickedUp",
-        cat: { id: 1, name: "Pepsi", pickupAt: null, kennel: null, group: null },
+        cat: { id: 1, name: "Pepsi", pickupAt: null, kennel: null, kennelMates: null },
       }),
     );
-    expect(subject).toBe("Pepsi has been picked up");
+    expect(subject).toBe("[7 Corners] Pepsi has been picked up");
     expect(text).toContain("Pepsi has been picked up");
   });
 
@@ -77,13 +87,13 @@ describe("renderNotificationEmail", () => {
         createdBy: { name: "Vera" },
       }),
     );
-    expect(subject).toBe("Urgent medical or behavior concern: Pepsi");
+    expect(subject).toBe("[7 Corners] Urgent medical or behavior concern: Pepsi");
     expect(text).toContain("Limping on front left paw\nKennel: 3\nReported by: Vera");
   });
 
   test("new arrival names the cat and kennel", () => {
     const { subject, text } = renderNotificationEmail(notification({}));
-    expect(subject).toBe("New arrival: Pepsi");
+    expect(subject).toBe("[7 Corners] New arrival: Pepsi");
     expect(text).toContain("Kennel: 3");
   });
 
@@ -95,7 +105,7 @@ describe("renderNotificationEmail", () => {
           name: "Pepsi",
           pickupAt: null,
           kennel: null,
-          group: { kennel: { id: 5, number: 5 } },
+          kennelMates: { kennel: { id: 5, number: 5 } },
         },
       }),
     );
@@ -107,10 +117,10 @@ describe("renderNotificationEmail", () => {
     const { subject, text } = renderNotificationEmail(
       notification({
         type: "PendingAdoption",
-        cat: { id: 1, name: "Pepsi", pickupAt, kennel: { id: 3, number: 3 }, group: null },
+        cat: { id: 1, name: "Pepsi", pickupAt, kennel: { id: 3, number: 3 }, kennelMates: null },
       }),
     );
-    expect(subject).toBe("Pepsi is pending adoption");
+    expect(subject).toBe("[7 Corners] Pepsi is pending adoption");
     expect(text).toContain("Scheduled pickup:");
   });
 
@@ -123,7 +133,7 @@ describe("renderNotificationEmail", () => {
           name: "Pepsi",
           pickupAt: new Date("2026-11-28T20:00:00Z"),
           kennel: { id: 3, number: 3 },
-          group: null,
+          kennelMates: null,
         },
       }),
     );
@@ -143,21 +153,21 @@ describe("renderNotificationEmail", () => {
               actionType: "ResetKennel",
               kennel: { id: 2, number: 2 },
               cat: null,
-              group: null,
+              kennelMates: null,
               description: null,
             },
             {
               actionType: "FreeText",
               kennel: null,
               cat: null,
-              group: null,
+              kennelMates: null,
               description: "Restock litter",
             },
           ],
         } as unknown as NotificationForEmail["checklist"],
       }),
     );
-    expect(subject).toBe("Deep clean");
+    expect(subject).toBe("[7 Corners] Deep clean");
     expect(text).toContain("1. Reset kennel 2");
     expect(text).toContain("2. Restock litter");
   });
@@ -171,6 +181,7 @@ describe("renderShiftReportEmail", () => {
   test("outlines entries and notes, and says photos are excluded", () => {
     const report = {
       id: 9,
+      location,
       date: new Date("2026-10-15T00:00:00Z"),
       shiftType: "MidDay",
       isSplitShift: false,
@@ -188,8 +199,8 @@ describe("renderShiftReportEmail", () => {
         {
           entryType: "Individual",
           cat: { id: 1, name: "Pepsi" },
-          group: null,
-          groupDetails: [],
+          kennelMates: null,
+          kennelMatesDetails: [],
           fecalScores: [3],
           fecalEmpty: false,
           pee: true,
@@ -208,7 +219,7 @@ describe("renderShiftReportEmail", () => {
     } as unknown as ShiftReportForEmail;
 
     const { subject, text, html } = renderShiftReportEmail(report);
-    expect(subject).toStartWith("Shift report: 2026-10-15 Mid-day");
+    expect(subject).toStartWith("[7 Corners] Shift report: 2026-10-15 Mid-day");
     // Only kennels needing attention are listed; Occupied is left out.
     expect(text).toMatch(/Kennel status:\n- Kennel 1: Empty\n- Kennel 3: Needs reset\n\n/);
     expect(text).not.toContain("Occupied");
@@ -231,7 +242,7 @@ describe("renderShiftReportEmail", () => {
     expect(allOccupied.text).toMatch(/Kennel status:\n- All kennels occupied\.$/m);
 
     const resent = renderShiftReportEmail({ ...report, resubmitted: true });
-    expect(resent.subject).toStartWith("(Updated) Shift report: 2026-10-15 Mid-day");
+    expect(resent.subject).toStartWith("[7 Corners] (Updated) Shift report: 2026-10-15 Mid-day");
   });
 });
 
@@ -252,8 +263,8 @@ describe("renderShiftReportEmail litter box and food", () => {
     playGroups: [],
   };
   const entry = {
-    group: null,
-    groupDetails: [],
+    kennelMates: null,
+    kennelMatesDetails: [],
     fecalScores: [],
     fecalEmpty: false,
     pee: false,
@@ -264,11 +275,12 @@ describe("renderShiftReportEmail litter box and food", () => {
   };
   const report = {
     ...base,
+    location,
     catEntries: [
       {
         ...entry,
-        entryType: "Group",
-        group: {
+        entryType: "KennelMates",
+        kennelMates: {
           cats: [
             { id: 1, name: "Obsidian" },
             { id: 2, name: "Dovey" },
@@ -277,7 +289,7 @@ describe("renderShiftReportEmail litter box and food", () => {
         fecalScores: [5],
         pee: true,
         dryFoodAmount: "All",
-        groupDetails: [
+        kennelMatesDetails: [
           { cat: { id: 1, name: "Obsidian" }, wetFoodAmount: "None", foodNotes: null },
           { cat: { id: 2, name: "Dovey" }, wetFoodAmount: null, foodNotes: null },
         ],
@@ -366,7 +378,7 @@ describe("withNoReplyFooter", () => {
 });
 
 describe("createMailer", () => {
-  const configured = { RESEND_API_KEY: "re_x", EMAIL_FROM: "a@b.c", NOTIFICATION_TO: "g@b.c" };
+  const configured = { RESEND_API_KEY: "re_x", EMAIL_FROM: "a@b.c" };
 
   test("uses Resend only when fully configured outside test", () => {
     expect(createMailer({ ...configured, NODE_ENV: "production" }).constructor.name).toBe(
@@ -393,32 +405,27 @@ describe("ResendMailer", () => {
     return { client, sent };
   }
 
-  test("sends to the default recipient with the no-reply footer", async () => {
+  test("sends to the message's recipients with the no-reply footer", async () => {
     const { client, sent } = stubClient({ data: { id: "1" }, error: null, headers: null });
-    await new ResendMailer(client, "from@x.c", "group@x.c").send({ subject: "S", text: "Hi" });
+    await new ResendMailer(client, "from@x.c").send({
+      subject: "S",
+      text: "Hi",
+      to: ["a@x.c", "b@x.c"],
+    });
     expect(sent).toEqual([
-      { to: "group@x.c", from: "from@x.c", subject: "S", text: withNoReplyFooter("Hi") },
+      { to: ["a@x.c", "b@x.c"], from: "from@x.c", subject: "S", text: withNoReplyFooter("Hi") },
     ]);
   });
 
   test("sends the HTML copy with the footer when the message has one", async () => {
     const { client, sent } = stubClient({ data: { id: "1" }, error: null, headers: null });
-    await new ResendMailer(client, "from@x.c", "group@x.c").send({
+    await new ResendMailer(client, "from@x.c").send({
       subject: "S",
       text: "Hi",
       html: "<p>Hi</p>",
-    });
-    expect((sent[0] as { html: string }).html).toBe(withNoReplyFooterHtml("<p>Hi</p>"));
-  });
-
-  test("a message's own `to` overrides the default", async () => {
-    const { client, sent } = stubClient({ data: { id: "1" }, error: null, headers: null });
-    await new ResendMailer(client, "from@x.c", "group@x.c").send({
-      subject: "S",
-      text: "Hi",
       to: "one@x.c",
     });
-    expect((sent[0] as { to: string }).to).toBe("one@x.c");
+    expect((sent[0] as { html: string }).html).toBe(withNoReplyFooterHtml("<p>Hi</p>"));
   });
 
   // Resend returns errors instead of throwing; the outbox only records a
@@ -430,7 +437,7 @@ describe("ResendMailer", () => {
       headers: null,
     });
     await expect(
-      new ResendMailer(client, "from@x.c", "group@x.c").send({ subject: "S", text: "Hi" }),
+      new ResendMailer(client, "from@x.c").send({ subject: "S", text: "Hi", to: "one@x.c" }),
     ).rejects.toThrow("daily_quota_exceeded");
   });
 });

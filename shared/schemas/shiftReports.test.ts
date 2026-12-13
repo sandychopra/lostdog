@@ -18,9 +18,9 @@ const individual = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-const group = (overrides: Record<string, unknown> = {}) => ({
-  entryType: "Group",
-  groupId: 1,
+const kennelMates = (overrides: Record<string, unknown> = {}) => ({
+  entryType: "KennelMates",
+  kennelMatesId: 1,
   fecalScores: [3],
   pee: true,
   dryFoodAmount: "Most",
@@ -141,7 +141,8 @@ describe("createShiftReportSchema (submit)", () => {
 
     test("a fully answered individual and group card submit", () => {
       expect(
-        createShiftReportSchema.safeParse({ ...base, catEntries: [individual(), group()] }).success,
+        createShiftReportSchema.safeParse({ ...base, catEntries: [individual(), kennelMates()] })
+          .success,
       ).toBe(true);
     });
 
@@ -182,7 +183,7 @@ describe("createShiftReportSchema (submit)", () => {
         ...base,
         catEntries: [
           individual(),
-          group({
+          kennelMates({
             pee: null,
             dryFoodAmount: undefined,
             catDetails: [{ catId: 1, wetFoodAmount: "All" }, { catId: 2 }],
@@ -203,7 +204,7 @@ describe("createShiftReportSchema (submit)", () => {
         shiftType: "MidDay",
         catEntries: [
           individual({ wetFoodAmount: undefined }),
-          group({ catDetails: [{ catId: 1 }, { catId: 2 }] }),
+          kennelMates({ catDetails: [{ catId: 1 }, { catId: 2 }] }),
         ],
       });
 
@@ -215,7 +216,7 @@ describe("createShiftReportSchema (submit)", () => {
         ...base,
         catEntries: [
           individual({ fecalScores: [], pee: null, dryFoodAmount: undefined }),
-          group({ pee: undefined, catDetails: [{ catId: 1 }] }),
+          kennelMates({ pee: undefined, catDetails: [{ catId: 1 }] }),
         ],
       });
 
@@ -227,7 +228,7 @@ describe("createShiftReportSchema (submit)", () => {
   test("a group entry needs at least one cat when submitted", () => {
     const result = createShiftReportSchema.safeParse({
       ...base,
-      catEntries: [group({ catDetails: [] })],
+      catEntries: [kennelMates({ catDetails: [] })],
     });
 
     expect(messages(result)).toContain("Add at least one cat");
@@ -236,10 +237,10 @@ describe("createShiftReportSchema (submit)", () => {
   test("a group entry can't list the same cat twice", () => {
     const result = createShiftReportSchema.safeParse({
       ...base,
-      catEntries: [group({ catDetails: [{ catId: 1 }, { catId: 1 }] })],
+      catEntries: [kennelMates({ catDetails: [{ catId: 1 }, { catId: 1 }] })],
     });
 
-    expect(messages(result)).toContain("Cats must be distinct within a group entry");
+    expect(messages(result)).toContain("Cats must be distinct within a kennel mates entry");
   });
 
   test("a meet-and-greet must tag a cat when submitted", () => {
@@ -312,7 +313,7 @@ describe("draftShiftReportSchema (save in progress)", () => {
     const result = draftShiftReportSchema.safeParse({
       ...base,
       isSplitShift: true,
-      catEntries: [individual({ fecalScores: [] }), group({ catDetails: [], pee: false })],
+      catEntries: [individual({ fecalScores: [] }), kennelMates({ catDetails: [], pee: false })],
       meetAndGreets: [{ catIds: [] }],
       medicalNotes: [{ catId: 1 }],
     });

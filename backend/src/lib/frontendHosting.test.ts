@@ -40,7 +40,7 @@ describe("serveFrontend", () => {
   let base: string;
 
   beforeAll(async () => {
-    distDir = await mkdtemp(join(tmpdir(), "lostdog-dist-"));
+    distDir = await mkdtemp(join(tmpdir(), "biscuits-dist-"));
     await mkdir(join(distDir, "assets"));
     await writeFile(join(distDir, "index.html"), "<!doctype html><title>app</title>");
     await writeFile(join(distDir, "assets", "index-abc.js"), "console.log(1)");

@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronLeft, ChevronRight, Lightbulb } from "lucide-react";
 import { KENNEL_STATE_LABELS, KennelState } from "shared/constants/kennelState.ts";
 import { NotificationType } from "shared/constants/notificationType.ts";
-import { Role } from "shared/constants/role.ts";
 import { shiftTypeLabel } from "shared/constants/shiftType.ts";
 import { api } from "../lib/api";
 import { authClient } from "../lib/auth-client";
@@ -29,6 +28,7 @@ import { Button, buttonVariants } from "./ui/button";
 import { Card } from "./ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
 import { Skeleton } from "./ui/skeleton";
+import { useIsLocationAdmin, useLocationStorageKey, usePartnerName } from "../lib/location";
 
 const NEEDS_ACTION_SHOWN = 3;
 const ANNOUNCEMENTS_SHOWN = 2;
@@ -60,9 +60,9 @@ function HomeCard({
   );
 }
 
-function readLastSeenReminder(): number | null {
+function readLastSeenReminder(key: string): number | null {
   try {
-    const value = Number(localStorage.getItem(REMINDER_LAST_SEEN_KEY));
+    const value = Number(localStorage.getItem(key));
     return Number.isInteger(value) && value > 0 ? value : null;
   } catch {
     return null;
@@ -80,9 +80,11 @@ function RemindersCard({ isAdmin }: { isAdmin: boolean }) {
  * device, so regulars work through all of them instead of one per day.
  */
 function ReminderRotator({ reminders, isAdmin }: { reminders: Reminder[]; isAdmin: boolean }) {
+  // Each location has its own reminders, so each remembers its own place.
+  const storageKey = useLocationStorageKey(REMINDER_LAST_SEEN_KEY);
   const count = reminders.length;
   const [position, setPosition] = useState(() => {
-    const lastSeen = reminders.findIndex((r) => r.id === readLastSeenReminder());
+    const lastSeen = reminders.findIndex((r) => r.id === readLastSeenReminder(storageKey));
     return lastSeen < 0 ? 0 : lastSeen + 1;
   });
   // The list can shrink under us (an Admin hides one), so wrap on every render.
@@ -93,11 +95,11 @@ function ReminderRotator({ reminders, isAdmin }: { reminders: Reminder[]; isAdmi
   // harmless, so StrictMode's double-run effects don't skip a reminder.
   useEffect(() => {
     try {
-      localStorage.setItem(REMINDER_LAST_SEEN_KEY, String(reminder.id));
+      localStorage.setItem(storageKey, String(reminder.id));
     } catch {
       // Private mode or blocked storage: Home just starts from the first one.
     }
-  }, [reminder.id]);
+  }, [storageKey, reminder.id]);
 
   return (
     <Card className="gap-3 p-4">
@@ -170,6 +172,7 @@ function ReportCard() {
 }
 
 function NeedsActionCard({ notifications }: { notifications: Notification[] | undefined }) {
+  const partnerName = usePartnerName();
   // Same rule as the Notifications page's "Needs action" chip, so the count
   // matches what "See all" shows.
   const open = (notifications ?? []).filter(
@@ -200,7 +203,9 @@ function NeedsActionCard({ notifications }: { notifications: Notification[] | un
       <ul className="divide-y">
         {open.slice(0, NEEDS_ACTION_SHOWN).map((n) => (
           <li key={n.id} className="py-2 first:pt-0 last:pb-0">
-            <span className="text-xs text-muted-foreground">{notificationTypeLabel(n)}</span>
+            <span className="text-xs text-muted-foreground">
+              {notificationTypeLabel(n, partnerName)}
+            </span>
             <p className="font-medium">{notificationHeadline(n)}</p>
           </li>
         ))}
@@ -210,6 +215,7 @@ function NeedsActionCard({ notifications }: { notifications: Notification[] | un
 }
 
 function MedicalCard({ notifications }: { notifications: Notification[] | undefined }) {
+  const partnerName = usePartnerName();
   // Same rule as the Notifications page's "Medical" chip: open medical
   // concerns, dewormer and probiotic reminders.
   const open = (notifications ?? []).filter(
@@ -227,7 +233,9 @@ function MedicalCard({ notifications }: { notifications: Notification[] | undefi
         <ul className="divide-y">
           {open.slice(0, NEEDS_ACTION_SHOWN).map((n) => (
             <li key={n.id} className="py-2 first:pt-0 last:pb-0">
-              <span className="text-xs text-muted-foreground">{notificationTypeLabel(n)}</span>
+              <span className="text-xs text-muted-foreground">
+                {notificationTypeLabel(n, partnerName)}
+              </span>
               <p className="font-medium">{notificationHeadline(n)}</p>
               {n.type === NotificationType.MedicalConcern && n.message && (
                 <p className="line-clamp-2 text-sm text-muted-foreground">{n.message}</p>
@@ -455,6 +463,7 @@ function OverviewCard() {
  */
 export default function HomePage() {
   const { data: session } = authClient.useSession();
+  const isLocationAdmin = useIsLocationAdmin();
   const firstName = session?.user.name.trim().split(/\s+/)[0];
   const { data: notifications } = useQuery({
     queryKey: ["notifications", "open"],
@@ -485,7 +494,7 @@ export default function HomePage() {
         <ReportCard />
         <NeedsActionCard notifications={notifications} />
         <MedicalCard notifications={notifications} />
-        <RemindersCard isAdmin={session?.user.role === Role.Admin} />
+        <RemindersCard isAdmin={isLocationAdmin} />
         <KennelsCard />
         <LastShiftCard />
         <AnnouncementsCard notifications={recentNotifications ?? []} />

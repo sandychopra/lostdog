@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Mail, Pencil, RotateCcw, UserX } from "lucide-react";
-import { Role } from "shared/constants/role.ts";
+import { LocationRole } from "shared/constants/locationRole.ts";
 import type { UserCategory } from "shared/constants/userCategory.ts";
 import { api } from "../lib/api";
 import { authClient } from "../lib/auth-client";
@@ -20,7 +20,7 @@ export interface User {
   id: string;
   name: string;
   email: string;
-  role: Role;
+  role: LocationRole;
   createdAt: string;
   deactivatedAt: string | null;
   categories: UserCategory[];
@@ -31,7 +31,7 @@ export interface User {
 }
 
 export type UserStatusFilter = "active" | "inactive" | "all";
-export type UserRoleFilter = "all" | Role;
+export type UserRoleFilter = "all" | LocationRole;
 export type UserCategoryFilter = "all" | UserCategory;
 
 export type UserSortColumn = "name" | "email" | "role" | "created" | "lastLogin" | "lastActive";
@@ -332,8 +332,8 @@ function CategoryBadges({ categories = [] }: { categories?: UserCategory[] }) {
   ));
 }
 
-function RoleBadge({ role }: { role: Role }) {
-  return <Badge variant={role === Role.Admin ? "default" : "secondary"}>{role}</Badge>;
+function RoleBadge({ role }: { role: LocationRole }) {
+  return <Badge variant={role === LocationRole.Admin ? "default" : "secondary"}>{role}</Badge>;
 }
 
 function UserActions({

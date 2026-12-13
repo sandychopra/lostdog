@@ -1,17 +1,21 @@
 import { Router, type Response } from "express";
 import { TaskState } from "shared/constants/taskState.ts";
-import { requireAuth, type AuthedRequest } from "../middleware/requireAuth.ts";
+import { currentUser } from "../middleware/requireAuth.ts";
 import { prisma } from "../lib/prisma.ts";
 import { completeSignTask, uncompleteSignTask, SignTaskConflictError } from "../lib/catStatus.ts";
+import { activeLocation, requireLocation } from "../middleware/requireLocation.ts";
 
 const router = Router();
+
+// Every route acts in the request's location (X-Location-Id); see requireLocation.
+router.use(requireLocation);
 
 // SignTasks are still system-created only (see catStatus.ts) — no POST here —
 // but completion now happens directly from the Notifications page rather than
 // via a ShiftReport submission.
-router.get("/", requireAuth, async (_req, res: Response) => {
+router.get("/", async (req, res: Response) => {
   const signTasks = await prisma.signTask.findMany({
-    where: { state: TaskState.Open },
+    where: { locationId: activeLocation(req).id, state: TaskState.Open },
     include: {
       cat: { select: { id: true, name: true } },
       kennel: { select: { id: true, number: true } },
@@ -22,11 +26,13 @@ router.get("/", requireAuth, async (_req, res: Response) => {
   res.json({ signTasks });
 });
 
-router.patch("/:id/complete", requireAuth, async (req, res: Response) => {
+router.patch("/:id/complete", async (req, res: Response) => {
   const id = Number(req.params.id);
-  const actorId = (req as AuthedRequest).session.user.id;
+  const actorId = currentUser(req).id;
 
-  const existing = await prisma.signTask.findUnique({ where: { id } });
+  const existing = await prisma.signTask.findUnique({
+    where: { id, locationId: activeLocation(req).id },
+  });
   if (!existing) {
     res.status(404).json({ error: "Sign task not found" });
     return;
@@ -43,11 +49,13 @@ router.patch("/:id/complete", requireAuth, async (req, res: Response) => {
   res.json({ signTask });
 });
 
-router.patch("/:id/uncomplete", requireAuth, async (req, res: Response) => {
+router.patch("/:id/uncomplete", async (req, res: Response) => {
   const id = Number(req.params.id);
-  const actorId = (req as AuthedRequest).session.user.id;
+  const actorId = currentUser(req).id;
 
-  const existing = await prisma.signTask.findUnique({ where: { id } });
+  const existing = await prisma.signTask.findUnique({
+    where: { id, locationId: activeLocation(req).id },
+  });
   if (!existing) {
     res.status(404).json({ error: "Sign task not found" });
     return;

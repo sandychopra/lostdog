@@ -30,7 +30,7 @@ describe("UserForm", () => {
 
     await user.type(screen.getByLabelText("Name"), "Al");
     await user.type(screen.getByLabelText("Email"), "al@example.com");
-    await user.click(screen.getByRole("button", { name: "Create User" }));
+    await user.click(screen.getByRole("button", { name: "Add User" }));
 
     expect(await screen.findByText("Name must be at least 3 characters")).toBeInTheDocument();
     expect(post).not.toHaveBeenCalled();
@@ -44,7 +44,7 @@ describe("UserForm", () => {
     await user.type(screen.getByLabelText("Name"), "New Volunteer");
     await user.type(screen.getByLabelText("Email"), "new@example.com");
     await user.selectOptions(screen.getByLabelText("Role"), "Admin");
-    await user.click(screen.getByRole("button", { name: "Create User" }));
+    await user.click(screen.getByRole("button", { name: "Add User" }));
 
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
     expect(post).toHaveBeenCalledWith(
@@ -73,7 +73,7 @@ describe("UserForm", () => {
 
     await user.type(screen.getByLabelText("Name"), "New Volunteer");
     await user.type(screen.getByLabelText("Email"), "new@example.com");
-    await user.click(screen.getByRole("button", { name: "Create User" }));
+    await user.click(screen.getByRole("button", { name: "Add User" }));
 
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
     expect(onSuccess.mock.calls[0]?.[0]).toContain("couldn't be sent");

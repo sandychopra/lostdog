@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithQuery } from "../test/render";
+import type { LocationRole } from "shared/constants/locationRole.ts";
 
 const blankNotification = {
   title: null,
@@ -46,7 +47,7 @@ let latestReport: unknown = null;
 let openNotifications: unknown[] = [];
 let kennels: unknown[] = [];
 let reminders: { id: number; text: string }[] = [];
-let role = "Volunteer";
+let role: LocationRole = "Volunteer";
 
 const get = mock(async (url: string, config?: { params?: Record<string, string> }) => {
   if (url === "/api/shift-reports/my-draft") return { data: { shiftReport: myDraft } };
@@ -91,7 +92,7 @@ describe("HomePage", () => {
   });
 
   test("greets by first name and offers a new report when there's no draft", async () => {
-    renderWithQuery(<HomePage />);
+    renderWithQuery(<HomePage />, { role });
     expect(screen.getByRole("heading", { name: "Hi Vera" })).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: "Start a shift report" })).toHaveAttribute(
       "href",
@@ -101,7 +102,7 @@ describe("HomePage", () => {
 
   test("offers to continue an open draft", async () => {
     myDraft = { id: 12, date: "2026-12-05T00:00:00.000Z", shiftType: "Morning" };
-    renderWithQuery(<HomePage />);
+    renderWithQuery(<HomePage />, { role });
     expect(await screen.findByRole("link", { name: "Continue your draft" })).toHaveAttribute(
       "href",
       "/shift-reports/12/edit",
@@ -110,7 +111,7 @@ describe("HomePage", () => {
 
   test("shows the needs-action count and the first three", async () => {
     openNotifications = [1, 2, 3, 4].map((n) => resetKennel(n, n));
-    renderWithQuery(<HomePage />);
+    renderWithQuery(<HomePage />, { role });
     await screen.findByRole("heading", { name: /Needs action/ });
     const needsAction = card("Needs action 4");
     expect(needsAction.getAllByRole("listitem")).toHaveLength(3);
@@ -133,13 +134,13 @@ describe("HomePage", () => {
           name: "Oreo",
           active: true,
           kennel: { id: 4, number: 4 },
-          group: null,
+          kennelMates: null,
           dewormerStatus: "NotNeeded",
           dewormerDueDate: null,
         },
       },
     ];
-    renderWithQuery(<HomePage />);
+    renderWithQuery(<HomePage />, { role });
     await screen.findByRole("heading", { name: "Medical 1" });
     const medical = card("Medical 1");
     expect(medical.getByText("Oreo")).toBeInTheDocument();
@@ -155,7 +156,7 @@ describe("HomePage", () => {
   });
 
   test("the Medical card says when nothing is open", async () => {
-    renderWithQuery(<HomePage />);
+    renderWithQuery(<HomePage />, { role });
     expect(await card("Medical").findByText("All clear")).toBeInTheDocument();
     expect(card("Medical").getByText("No medical concerns right now.")).toBeInTheDocument();
   });
@@ -166,7 +167,7 @@ describe("HomePage", () => {
       { id: 2, number: 2, state: "Occupied" },
       { id: 3, number: 3, state: "NeedsReset" },
     ];
-    renderWithQuery(<HomePage />);
+    renderWithQuery(<HomePage />, { role });
     await screen.findByRole("heading", { name: "Kennels" });
     const toCheck = within(screen.getByRole("region", { name: "Unoccupied" }));
     expect(toCheck.getByRole("link", { name: "Kennel 1: Empty" })).toHaveAttribute(
@@ -191,7 +192,7 @@ describe("HomePage", () => {
       suppliesNotes: "Low on litter",
       otherNotes: null,
     };
-    renderWithQuery(<HomePage />);
+    renderWithQuery(<HomePage />, { role });
     await screen.findByRole("heading", { name: "Last shift" });
     const lastShift = card("Last shift");
     expect(lastShift.getByText(/by Sam/)).toBeInTheDocument();
@@ -207,7 +208,7 @@ describe("HomePage", () => {
   });
 
   test("leaves out sections with nothing to show", async () => {
-    renderWithQuery(<HomePage />);
+    renderWithQuery(<HomePage />, { role });
     await screen.findByRole("link", { name: "Start a shift report" });
     await waitFor(() => expect(get).toHaveBeenCalledWith("/api/shift-reports/latest"));
     expect(screen.queryByRole("heading", { name: "Kennels" })).toBeNull();
@@ -215,7 +216,7 @@ describe("HomePage", () => {
   });
 
   test("the Needs action card says when everyone is caught up", async () => {
-    renderWithQuery(<HomePage />);
+    renderWithQuery(<HomePage />, { role });
     await screen.findByRole("heading", { name: "Needs action" });
     expect(card("Needs action").getByText("All caught up!")).toBeInTheDocument();
     expect(card("Needs action").queryByRole("link", { name: /See all/ })).toBeNull();
@@ -223,14 +224,14 @@ describe("HomePage", () => {
 
   test("the overview starts open and stays closed after Got it", async () => {
     const user = userEvent.setup();
-    const { unmount } = renderWithQuery(<HomePage />);
+    const { unmount } = renderWithQuery(<HomePage />, { role });
     expect(screen.getByRole("link", { name: "Shift reports" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Got it" }));
     expect(screen.queryByRole("link", { name: "Shift reports" })).toBeNull();
     unmount();
 
-    renderWithQuery(<HomePage />);
+    renderWithQuery(<HomePage />, { role });
     expect(screen.getByRole("heading", { name: "How this app works" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Shift reports" })).toBeNull();
   });
@@ -252,7 +253,7 @@ describe("HomePage", () => {
     test("starts with the first reminder and flips through them, wrapping both ways", async () => {
       reminders = three;
       const user = userEvent.setup();
-      renderWithQuery(<HomePage />);
+      renderWithQuery(<HomePage />, { role });
       const card = await reminderCard();
       expect(card.getByText(three[0]!.text)).toBeInTheDocument();
       expect(card.getByText("1 of 3")).toBeInTheDocument();
@@ -270,7 +271,7 @@ describe("HomePage", () => {
     test("each visit shows the next reminder, wrapping after the last", async () => {
       reminders = three;
       for (const expected of [0, 1, 2, 0]) {
-        const { unmount } = renderWithQuery(<HomePage />);
+        const { unmount } = renderWithQuery(<HomePage />, { role });
         expect((await reminderCard()).getByText(three[expected]!.text)).toBeInTheDocument();
         unmount();
       }
@@ -279,17 +280,17 @@ describe("HomePage", () => {
     test("the next visit continues after one reached with the arrows", async () => {
       reminders = three;
       const user = userEvent.setup();
-      const { unmount } = renderWithQuery(<HomePage />);
+      const { unmount } = renderWithQuery(<HomePage />, { role });
       await user.click((await reminderCard()).getByRole("button", { name: "Next reminder" }));
       unmount();
 
-      renderWithQuery(<HomePage />);
+      renderWithQuery(<HomePage />, { role });
       expect((await reminderCard()).getByText(three[2]!.text)).toBeInTheDocument();
     });
 
     test("sits below the Medical card", async () => {
       reminders = three;
-      renderWithQuery(<HomePage />);
+      renderWithQuery(<HomePage />, { role });
       const reminder = await screen.findByRole("heading", { name: "Friendly Shift Reminder" });
       const medical = screen.getByRole("heading", { name: "Medical" });
       expect(
@@ -300,7 +301,7 @@ describe("HomePage", () => {
     test("Admins get a Manage link", async () => {
       reminders = three;
       role = "Admin";
-      renderWithQuery(<HomePage />);
+      renderWithQuery(<HomePage />, { role });
       expect(await screen.findByRole("link", { name: "Manage →" })).toHaveAttribute(
         "href",
         "/reminders",
@@ -309,13 +310,13 @@ describe("HomePage", () => {
 
     test("a single reminder has no arrows", async () => {
       reminders = [three[0]!];
-      renderWithQuery(<HomePage />);
+      renderWithQuery(<HomePage />, { role });
       await screen.findByText(three[0]!.text);
       expect(screen.queryByRole("button", { name: "Next reminder" })).toBeNull();
     });
 
     test("is left out when there are no reminders", async () => {
-      renderWithQuery(<HomePage />);
+      renderWithQuery(<HomePage />, { role });
       await waitFor(() => expect(get).toHaveBeenCalledWith("/api/reminders"));
       expect(screen.queryByRole("heading", { name: "Friendly Shift Reminder" })).toBeNull();
     });

@@ -5,12 +5,20 @@ import { renderWithQuery } from "../test/render";
 import type { Kennel } from "./KennelsTable";
 
 function kennel(id: number, overrides: Partial<Kennel> = {}): Kennel {
-  return { id, number: id, state: "Ready", deletedAt: null, cats: [], groups: [], ...overrides };
+  return {
+    id,
+    number: id,
+    state: "Ready",
+    deletedAt: null,
+    cats: [],
+    kennelMates: [],
+    ...overrides,
+  };
 }
 
 const source = kennel(1, {
   state: "Occupied",
-  groups: [
+  kennelMates: [
     {
       id: 9,
       bonded: false,
@@ -79,7 +87,7 @@ describe("KennelMoveRequestForm", () => {
     await waitFor(() => expect(onSuccess).toHaveBeenCalled());
     expect(post.mock.calls[0]).toEqual([
       "/api/kennel-move-requests",
-      { groupId: 9, fromKennelId: 1, toKennelId: 4 },
+      { kennelMatesId: 9, fromKennelId: 1, toKennelId: 4 },
     ]);
   });
 });

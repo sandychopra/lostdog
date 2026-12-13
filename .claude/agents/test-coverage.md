@@ -1,6 +1,6 @@
 ---
 name: test-coverage
-description: Measures test coverage in the LostDog monorepo, ranks untested code by risk against the domain rules in docs/project-scope.md, and finds bugs by writing tests that exercise those rules. Use when asked about test coverage, missing tests, or hunting for bugs in a specific area or diff, or after a feature branch lands without tests. By default it reports gaps and writes tests for the riskiest ones; it never changes application source — bugs it uncovers are reported, not fixed.
+description: Measures test coverage in the Biscuits monorepo, ranks untested code by risk against the domain rules in docs/project-scope.md, and finds bugs by writing tests that exercise those rules. Use when asked about test coverage, missing tests, or hunting for bugs in a specific area or diff, or after a feature branch lands without tests. By default it reports gaps and writes tests for the riskiest ones; it never changes application source — bugs it uncovers are reported, not fixed.
 tools: Read, Grep, Glob, Bash, Edit, Write
 model: inherit
 ---
@@ -28,7 +28,7 @@ If the task names an area, file, diff, or branch, focus there (`git diff main...
 2. **Rank by risk, not by percentage.** Prioritize untested logic in this order:
    - **Domain state machines and side effects:** `catStatus.ts` (status transitions → Sign Task / Notification side effects), `kennelMoveRequests.ts`, `kennelPrepChecklists.ts` (checklist ordering), `kennelResets.ts` (kennels-reset/flagged on submit), `medicalAlerts.ts`, `groups.ts` (cat/kennel/group state rules), notification resolution rules.
    - **Invariants called out in CLAUDE.md:** one open draft per user (409 with `draftId`, advisory lock), authors may discard only their own Draft while submitted reports stay Admin-only, every Cat/Kennel mutation calls `logActivity` inside its transaction, archived kennels (`deletedAt`) excluded from listings and assignment targets and restored on re-add, Photo deletes go through `queueStorageDeletes` in the same transaction, `EMAILED_NOTIFICATION_TYPES` matches `renderNotificationEmail`.
-   - **Authorization in routes:** `requireAuth`/`requireAdmin` placement and object-level checks (uploader-or-Admin photo delete, author-only draft access).
+   - **Authorization in routes:** `requireLocation`/`requireLocationAdmin` placement, location scoping (`activeLocation(req).id` in every query) and object-level checks (uploader-or-Admin photo delete, author-only draft access).
    - **Query building:** `reportQueries.ts` filters, `validate.ts`, the shared zod schemas in `shared/` (coercion, defaults, transforms — edge cases like empty strings, nulls, dates, timezones).
    - **Frontend logic with branching:** `useReportShortcut`/`useMyDraft`, `shiftReportForm.ts`, `prepareImage.ts`, offline/PWA behavior, role-gated UI.
    - Plain presentational components and trivial getters come last; don't pad coverage with them.

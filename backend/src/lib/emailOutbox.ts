@@ -44,7 +44,7 @@ export async function flushPendingEmails(mailer: Mailer = defaultMailer): Promis
     do {
       rerunRequested = false;
       try {
-        const disabled = await disabledEmailKeys();
+        const disabled = new DisabledKeysByLocation();
         await flushNotifications(mailer, disabled);
         await flushShiftReports(mailer, disabled);
       } catch (error) {
@@ -54,6 +54,28 @@ export async function flushPendingEmails(mailer: Mailer = defaultMailer): Promis
   } finally {
     flushing = false;
   }
+}
+
+/** Each location's switched-off email types, loaded once per flush. */
+class DisabledKeysByLocation {
+  private readonly cache = new Map<number, Promise<Set<EmailSettingKey>>>();
+
+  async has(locationId: number, key: EmailSettingKey): Promise<boolean> {
+    let keys = this.cache.get(locationId);
+    if (!keys) {
+      keys = disabledEmailKeys(locationId);
+      this.cache.set(locationId, keys);
+    }
+    return (await keys).has(key);
+  }
+}
+
+/**
+ * Why a location's email can't be sent yet: nobody is on its list. The row
+ * stays pending (no attempt used) and goes out once an Admin adds recipients.
+ */
+function noRecipientsError(location: { name: string }): string {
+  return `No notification email recipients are set for ${location.name}`;
 }
 
 async function attempt(
@@ -74,10 +96,12 @@ async function attempt(
   await onSent();
 }
 
-// A row whose email type is switched off is marked skipped instead of sent,
-// and stays skipped if the type is switched back on. The flush runs right
-// after every write, so "off when it was created" is what decides.
-async function flushNotifications(mailer: Mailer, disabled: Set<EmailSettingKey>) {
+// Each row goes to its own location's list (Location.notificationEmails) under
+// that location's switches. A row whose email type is switched off is marked
+// skipped instead of sent, and stays skipped if the type is switched back on.
+// The flush runs right after every write, so "off when it was created" is
+// what decides.
+async function flushNotifications(mailer: Mailer, disabled: DisabledKeysByLocation) {
   const pending = await prisma.notification.findMany({
     where: {
       emailSent: false,
@@ -90,11 +114,22 @@ async function flushNotifications(mailer: Mailer, disabled: Set<EmailSettingKey>
   });
 
   for (const notification of pending) {
-    if (disabled.has(notificationEmailKey(notification))) {
+    const { location } = notification;
+    if (await disabled.has(location.id, notificationEmailKey(notification))) {
       await prisma.notification.updateMany({
         where: { id: notification.id, emailSent: false, emailAttempts: notification.emailAttempts },
         data: { emailSkipped: true },
       });
+      continue;
+    }
+    if (location.notificationEmails.length === 0) {
+      const error = noRecipientsError(location);
+      if (notification.emailLastError !== error) {
+        await prisma.notification.update({
+          where: { id: notification.id },
+          data: { emailLastError: error },
+        });
+      }
       continue;
     }
     // Claim by bumping the attempt count first, so a crash mid-send can't loop forever.
@@ -107,7 +142,7 @@ async function flushNotifications(mailer: Mailer, disabled: Set<EmailSettingKey>
     await attempt(
       mailer,
       `notification ${notification.id}`,
-      renderNotificationEmail(notification),
+      { ...renderNotificationEmail(notification), to: location.notificationEmails },
       () =>
         prisma.notification.update({
           where: { id: notification.id },
@@ -122,7 +157,7 @@ async function flushNotifications(mailer: Mailer, disabled: Set<EmailSettingKey>
   }
 }
 
-async function flushShiftReports(mailer: Mailer, disabled: Set<EmailSettingKey>) {
+async function flushShiftReports(mailer: Mailer, disabled: DisabledKeysByLocation) {
   const pending = await prisma.shiftReport.findMany({
     where: {
       status: ShiftReportStatus.Submitted,
@@ -135,11 +170,22 @@ async function flushShiftReports(mailer: Mailer, disabled: Set<EmailSettingKey>)
   });
 
   for (const report of pending) {
-    if (disabled.has(EmailSettingKey.ShiftReport)) {
+    const { location } = report;
+    if (await disabled.has(location.id, EmailSettingKey.ShiftReport)) {
       await prisma.shiftReport.updateMany({
         where: { id: report.id, emailSentAt: null, emailAttempts: report.emailAttempts },
         data: { emailSkipped: true },
       });
+      continue;
+    }
+    if (location.notificationEmails.length === 0) {
+      const error = noRecipientsError(location);
+      if (report.emailLastError !== error) {
+        await prisma.shiftReport.update({
+          where: { id: report.id },
+          data: { emailLastError: error },
+        });
+      }
       continue;
     }
     const claimed = await prisma.shiftReport.updateMany({
@@ -151,7 +197,7 @@ async function flushShiftReports(mailer: Mailer, disabled: Set<EmailSettingKey>)
     await attempt(
       mailer,
       `shift report ${report.id}`,
-      renderShiftReportEmail(report),
+      { ...renderShiftReportEmail(report), to: location.notificationEmails },
       () =>
         prisma.shiftReport.update({
           where: { id: report.id },

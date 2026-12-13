@@ -1,12 +1,13 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { createFakeDb, type FakeDb } from "../test/fakeDb.ts";
-import { fakeRequireAuth, serveRouter } from "../test/routeHarness.ts";
+import { fakeAuthModule, fakeLocationModule, serveRouter } from "../test/routeHarness.ts";
 
 let db: FakeDb = createFakeDb();
 mock.module("../lib/prisma.ts", () => ({
   prisma: new Proxy({}, { get: (_t, prop) => (db.client as Record<PropertyKey, unknown>)[prop] }),
 }));
-mock.module("../middleware/requireAuth.ts", () => ({ requireAuth: fakeRequireAuth }));
+mock.module("../middleware/requireAuth.ts", () => fakeAuthModule);
+mock.module("../middleware/requireLocation.ts", () => fakeLocationModule);
 
 const { default: router } = await import("./emailSettings.ts");
 const server = await serveRouter("/api/email-settings", router);
@@ -21,6 +22,50 @@ const settings = (body: { groups: { settings: Setting[] }[] }) =>
 
 beforeEach(() => {
   db = createFakeDb();
+  db.insert("organization", { id: 1, name: "Lost Dog", partnerRescueName: "RCC" });
+  db.insert("location", {
+    id: 1,
+    organizationId: 1,
+    name: "7 Corners",
+    timeZone: "America/New_York",
+    notificationEmails: ["team@example.org"],
+  });
+});
+
+describe("delivery: recipients and time zone", () => {
+  test("come back with the switches", async () => {
+    const res = await server.call("GET", "/", admin);
+    expect(res.body.delivery).toMatchObject({
+      notificationEmails: ["team@example.org"],
+      timeZone: "America/New_York",
+    });
+  });
+
+  test("an Admin changes them for their own location", async () => {
+    const res = await server.call("PUT", "/delivery", admin, {
+      notificationEmails: ["Lead@Example.org", "vet@example.org"],
+      timeZone: "America/Chicago",
+    });
+
+    expect(res.status).toBe(200);
+    expect(db.get("location", 1)).toMatchObject({
+      notificationEmails: ["lead@example.org", "vet@example.org"],
+      timeZone: "America/Chicago",
+    });
+  });
+
+  test("a Volunteer can't", async () => {
+    const res = await server.call(
+      "PUT",
+      "/delivery",
+      { id: "v", role: "Volunteer" },
+      {
+        notificationEmails: [],
+        timeZone: "America/Chicago",
+      },
+    );
+    expect(res.status).toBe(403);
+  });
 });
 
 describe("GET /api/email-settings", () => {
@@ -35,7 +80,9 @@ describe("GET /api/email-settings", () => {
       "Shift reports",
     ]);
     const all = settings(res.body);
-    expect(all).toHaveLength(13);
+    expect(all).toHaveLength(15);
+    // Named after this organization's partner rescue.
+    expect(all.find((s) => s.key === "ReturnedToPartner")?.label).toBe("Returned to RCC");
     expect(all.every((s) => s.enabled)).toBe(true);
   });
 

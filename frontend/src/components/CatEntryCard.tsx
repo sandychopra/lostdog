@@ -26,7 +26,7 @@ import {
   AlertDialogTitle,
 } from "./ui/alert-dialog";
 import CatEntryFields from "./CatEntryFields";
-import GroupCatEntryFields from "./GroupCatEntryFields";
+import KennelMatesCatEntryFields from "./KennelMatesCatEntryFields";
 import CollarDot from "./CollarDot";
 import KennelTile from "./KennelTile";
 import ErrorMessage from "./ErrorMessage";
@@ -85,22 +85,22 @@ export default function CatEntryCard({
 
   if (!entry) return null;
 
-  const isGroup = entry.entryType === CatEntryType.Group;
+  const isKennelMates = entry.entryType === CatEntryType.KennelMates;
   // Native <select>/hidden-input values can be strings until parsed — coerce ids.
-  const group = isGroup
-    ? kennels.flatMap((k) => k.groups).find((g) => g.id === Number(entry.groupId))
+  const kennelMates = isKennelMates
+    ? kennels.flatMap((k) => k.kennelMates).find((g) => g.id === Number(entry.kennelMatesId))
     : undefined;
-  const groupKennel = isGroup
-    ? kennels.find((k) => k.groups.some((g) => g.id === Number(entry.groupId)))
+  const kennelMatesKennel = isKennelMates
+    ? kennels.find((k) => k.kennelMates.some((g) => g.id === Number(entry.kennelMatesId)))
     : undefined;
-  const cat = !isGroup ? cats.find((c) => c.id === Number(entry.catId)) : undefined;
-  const members = isGroup
-    ? (group?.cats ?? []).map((c) => cats.find((full) => full.id === c.id) ?? c)
+  const cat = !isKennelMates ? cats.find((c) => c.id === Number(entry.catId)) : undefined;
+  const members = isKennelMates
+    ? (kennelMates?.cats ?? []).map((c) => cats.find((full) => full.id === c.id) ?? c)
     : cat
       ? [cat]
       : [];
   const title = members.length > 0 ? members.map((c) => c.name).join(" / ") : "Cat entry";
-  const kennelNumber = isGroup ? groupKennel?.number : cat?.kennel?.number;
+  const kennelNumber = isKennelMates ? kennelMatesKennel?.number : cat?.kennel?.number;
 
   const untouched = isCatEntryUntouched(entry);
   const fecal = formatFecalScore(entry);
@@ -139,10 +139,10 @@ export default function CatEntryCard({
           )}
           {untouched && <Badge variant="warning">Needs info</Badge>}
         </div>
-        {isGroup && (
+        {isKennelMates && (
           <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             Kennel mates
-            {group?.bonded && <Badge variant="secondary">Bonded pair</Badge>}
+            {kennelMates?.bonded && <Badge variant="secondary">Bonded pair</Badge>}
           </p>
         )}
         {!untouched && (
@@ -151,10 +151,10 @@ export default function CatEntryCard({
             {entry.pee === true && <Badge variant="outline">Pee</Badge>}
             {entry.pee === false && <Badge variant="outline">No pee</Badge>}
             {entry.dryFoodAmount && <Badge variant="outline">Dry: {entry.dryFoodAmount}</Badge>}
-            {!isGroup && !isMidDay && entry.wetFoodAmount && (
+            {!isKennelMates && !isMidDay && entry.wetFoodAmount && (
               <Badge variant="outline">Wet: {entry.wetFoodAmount}</Badge>
             )}
-            {isGroup &&
+            {isKennelMates &&
               !isMidDay &&
               (entry.catDetails ?? []).map((detail) => {
                 const name = members.find((m) => m.id === Number(detail.catId))?.name;
@@ -208,8 +208,8 @@ export default function CatEntryCard({
             </DialogTitle>
           </DialogHeader>
           <div className="-mx-6 min-h-0 flex-1 overflow-y-auto px-6 pb-1">
-            {isGroup ? (
-              <GroupCatEntryFields form={form} index={index} cats={cats} />
+            {isKennelMates ? (
+              <KennelMatesCatEntryFields form={form} index={index} cats={cats} />
             ) : (
               <CatEntryFields form={form} index={index} />
             )}

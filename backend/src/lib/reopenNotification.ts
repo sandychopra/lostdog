@@ -1,8 +1,8 @@
 import { CatStatus } from "shared/constants/catStatus.ts";
-import { NotificationType } from "shared/constants/notificationType.ts";
 import { SignAction } from "shared/constants/signAction.ts";
 import { TaskState } from "shared/constants/taskState.ts";
 import type { Prisma } from "../generated/prisma/client.ts";
+import { FRESH_START_TYPES } from "./catStatus.ts";
 
 type Tx = Prisma.TransactionClient;
 
@@ -53,7 +53,7 @@ export async function reopenNotification(tx: Tx, args: { notificationId: number 
     const cat = await tx.cat.findUniqueOrThrow({ where: { id: sign.catId } });
     // A cat brought back since starts with no sign up (see currentlyPostedSign).
     const readmittedSince = await tx.notification.findFirst({
-      where: { catId: sign.catId, type: NotificationType.Readmitted, id: { gt: notification.id } },
+      where: { catId: sign.catId, type: { in: FRESH_START_TYPES }, id: { gt: notification.id } },
     });
     const neededStatus = STATUS_FOR_POST[sign.action as SignAction];
     const statusStillFits = !neededStatus || (cat.active && cat.status === neededStatus);
@@ -68,11 +68,11 @@ export async function reopenNotification(tx: Tx, args: { notificationId: number 
     const occupantKennelId =
       move.catId !== null
         ? (await tx.cat.findUniqueOrThrow({ where: { id: move.catId } })).kennelId
-        : (await tx.group.findUnique({ where: { id: move.groupId! } }))?.kennelId;
+        : (await tx.kennelMates.findUnique({ where: { id: move.kennelMatesId! } }))?.kennelId;
     const otherOpen = await tx.kennelMoveRequest.findFirst({
       where: {
         state: TaskState.Open,
-        ...(move.catId !== null ? { catId: move.catId } : { groupId: move.groupId }),
+        ...(move.catId !== null ? { catId: move.catId } : { kennelMatesId: move.kennelMatesId }),
       },
     });
     const toKennel = await tx.kennel.findUniqueOrThrow({ where: { id: move.toKennelId } });

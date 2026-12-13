@@ -14,14 +14,13 @@ import CollarDot from "./CollarDot";
 import PhotoViewer from "./PhotoViewer";
 import { statusBadge, type Cat } from "./CatsTable";
 import ReadmitCatForm from "./ReadmitCatForm";
-import { Role } from "shared/constants/role.ts";
-import { authClient } from "../lib/auth-client";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./ui/dialog";
 import { formatReportDate } from "./ShiftReportsTable";
 import { Badge } from "./ui/badge";
 import { Skeleton } from "./ui/skeleton";
 import { Card } from "./ui/card";
+import { useActiveLocation, useIsLocationAdmin, usePartnerName } from "../lib/location";
 
 interface NamedCat {
   id: number;
@@ -30,7 +29,7 @@ interface NamedCat {
 
 interface HistoryEntry {
   id: number;
-  entryType: "Individual" | "Group";
+  entryType: "Individual" | "KennelMates";
   fecalScores: number[];
   fecalEmpty: boolean;
   pee: boolean | null;
@@ -38,8 +37,8 @@ interface HistoryEntry {
   dryFoodAmount: string | null;
   wetFoodAmount: string | null;
   foodNotes: string | null;
-  group: { id: number; cats: NamedCat[] } | null;
-  groupDetails: {
+  kennelMates: { id: number; cats: NamedCat[] } | null;
+  kennelMatesDetails: {
     wetFoodAmount: string | null;
     foodNotes: string | null;
   }[];
@@ -55,6 +54,8 @@ interface HistoryReport {
   id: number;
   date: string;
   shiftType: string | null;
+  /** Where it was written: another location, for a cat that has moved. */
+  location: { id: number; name: string };
   author: { id: string; name: string };
   catEntries: HistoryEntry[];
   meetAndGreets: NoteGroup[];
@@ -75,13 +76,13 @@ function Detail({ label, value }: { label: string; value?: string | null }) {
 
 function EntryDetails({ entry, catId }: { entry: HistoryEntry; catId: number }) {
   // A group entry carries shared fields plus this cat's own per-cat details.
-  const own = entry.entryType === "Group" ? entry.groupDetails[0] : entry;
+  const own = entry.entryType === "KennelMates" ? entry.kennelMatesDetails[0] : entry;
   return (
     <div className="space-y-0.5 text-sm">
-      {entry.group && (
+      {entry.kennelMates && (
         <p className="text-muted-foreground">
           Logged with kennel mates{" "}
-          {entry.group.cats
+          {entry.kennelMates.cats
             .filter((c) => c.id !== catId)
             .map((c) => c.name)
             .join(", ")}
@@ -162,8 +163,9 @@ export default function CatDetailPage() {
   });
 
   const cat = catQuery.data;
-  const { data: session } = authClient.useSession();
-  const isAdmin = session?.user.role === Role.Admin;
+  const isAdmin = useIsLocationAdmin();
+  const activeLocationId = useActiveLocation()?.id;
+  const partnerName = usePartnerName();
   const [readmitting, setReadmitting] = useState(false);
 
   return (
@@ -179,7 +181,9 @@ export default function CatDetailPage() {
               <CollarDot color={cat.collarColor} className="size-5 border-4" />
               {cat.name}
             </h1>
-            <Badge variant={statusBadge(cat).variant}>{statusBadge(cat).label}</Badge>
+            <Badge variant={statusBadge(cat, partnerName).variant}>
+              {statusBadge(cat, partnerName).label}
+            </Badge>
             {!cat.active && <Badge variant="outline">Left PetSmart</Badge>}
             {!cat.active && isAdmin && (
               <Button size="sm" variant="outline" onClick={() => setReadmitting(true)}>
@@ -204,8 +208,8 @@ export default function CatDetailPage() {
             <Detail
               label="Kennel"
               value={
-                (cat.kennel ?? cat.group?.kennel)
-                  ? `Kennel ${(cat.kennel ?? cat.group?.kennel)!.number}`
+                (cat.kennel ?? cat.kennelMates?.kennel)
+                  ? `Kennel ${(cat.kennel ?? cat.kennelMates?.kennel)!.number}`
                   : null
               }
             />
@@ -223,10 +227,10 @@ export default function CatDetailPage() {
               label="Pickup"
               value={cat.pickupAt ? new Date(cat.pickupAt).toLocaleString() : null}
             />
-            {cat.group && cat.group.cats.some((c) => c.id !== cat.id) && (
+            {cat.kennelMates && cat.kennelMates.cats.some((c) => c.id !== cat.id) && (
               <p>
                 <span className="text-muted-foreground">Kennel mates: </span>
-                {cat.group.cats
+                {cat.kennelMates.cats
                   .filter((c) => c.id !== cat.id)
                   .map((c, i) => (
                     <span key={c.id}>
@@ -236,7 +240,7 @@ export default function CatDetailPage() {
                       </Link>
                     </span>
                   ))}
-                {cat.group.bonded && " (bonded pair)"}
+                {cat.kennelMates.bonded && " (bonded pair)"}
               </p>
             )}
             <Detail
@@ -264,13 +268,23 @@ export default function CatDetailPage() {
           historyQuery.data.map((report) => (
             <Card key={report.id} size="sm" className="gap-2 p-3 text-base">
               <header className="flex flex-wrap items-baseline gap-x-3 text-sm">
-                <Link
-                  to={`/shift-reports/${report.id}`}
-                  className="font-medium text-blue hover:underline"
-                >
-                  {formatReportDate(report.date)} · {shiftTypeLabel(report.shiftType)}
-                </Link>
+                {/* A report from another location belongs to it, so it isn't opened from here. */}
+                {report.location.id === activeLocationId ? (
+                  <Link
+                    to={`/shift-reports/${report.id}`}
+                    className="font-medium text-blue hover:underline"
+                  >
+                    {formatReportDate(report.date)} · {shiftTypeLabel(report.shiftType)}
+                  </Link>
+                ) : (
+                  <span className="font-medium">
+                    {formatReportDate(report.date)} · {shiftTypeLabel(report.shiftType)}
+                  </span>
+                )}
                 <span className="text-muted-foreground">by {report.author.name}</span>
+                {report.location.id !== activeLocationId && (
+                  <Badge variant="outline">at {report.location.name}</Badge>
+                )}
               </header>
               {report.catEntries.map((entry) => (
                 <EntryDetails key={entry.id} entry={entry} catId={id} />

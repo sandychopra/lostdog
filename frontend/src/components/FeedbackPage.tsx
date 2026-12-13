@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router";
 import { MessageSquare, Paperclip, Plus } from "lucide-react";
-import { Role } from "shared/constants/role.ts";
 import {
   FEEDBACK_STATUS_LABELS,
   FeedbackPriority,
@@ -10,7 +9,6 @@ import {
   FeedbackType,
 } from "shared/constants/feedback.ts";
 import { api } from "../lib/api";
-import { authClient } from "../lib/auth-client";
 import { usePageSize } from "../lib/usePagination";
 import { cn } from "../lib/utils";
 import AppLayout from "./AppLayout";
@@ -33,6 +31,7 @@ import { NativeSelect, NativeSelectOption } from "./ui/native-select";
 import { Skeleton } from "./ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
+import { useIsLocationAdmin } from "../lib/location";
 
 const TYPE_CHIPS: [string, string][] = [
   ["all", "All"],
@@ -81,8 +80,7 @@ function CountIcons({ item }: { item: FeedbackListItem }) {
 }
 
 export default function FeedbackPage() {
-  const { data: session } = authClient.useSession();
-  const isAdmin = session?.user.role === Role.Admin;
+  const isAdmin = useIsLocationAdmin();
   const linkState = useLocation().state as FeedbackLinkState | null;
 
   const [type, setType] = useState("");

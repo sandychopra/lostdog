@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithQuery } from "../test/render";
+import type { LocationRole } from "shared/constants/locationRole.ts";
 
 function cat(id: number, name: string, overrides: Record<string, unknown> = {}) {
   return {
@@ -14,7 +15,7 @@ function cat(id: number, name: string, overrides: Record<string, unknown> = {}) 
     collarColor: null,
     microchipNumber: null,
     kennelId: id,
-    groupId: null,
+    kennelMatesId: null,
     litterId: null,
     status: "Available",
     active: true,
@@ -23,21 +24,23 @@ function cat(id: number, name: string, overrides: Record<string, unknown> = {}) 
     needsProbiotic: false,
     pickupAt: null,
     kennel: { id, number: id },
-    group: null,
+    kennelMates: null,
     litter: null,
     ...overrides,
   };
 }
 
 let roster: ReturnType<typeof cat>[] = [];
+let transferTargets: { id: number; name: string; kennels: unknown[] }[] = [];
 const get = mock(async (url: string, config?: { params?: Record<string, string> }) => {
+  if (url === "/api/cats/transfer-targets") return { data: { locations: transferTargets } };
   if (url !== "/api/cats") return { data: {} };
   const includeInactive = config?.params?.includeInactive === "true";
   return { data: { cats: roster.filter((c) => includeInactive || c.active) } };
 });
 
 mock.module("../lib/api", () => ({ api: { get } }));
-let role = "Volunteer";
+let role: LocationRole = "Volunteer";
 mock.module("../lib/auth-client", () => ({
   authClient: {
     useSession: () => ({
@@ -59,7 +62,7 @@ function catNames(): string[] {
 }
 
 async function renderPage() {
-  renderWithQuery(<CatsPage />);
+  renderWithQuery(<CatsPage />, { role });
   await screen.findByRole("heading", { name: "Cats" });
   await waitFor(() => expect(catNames().length).toBeGreaterThan(0));
 }
@@ -118,6 +121,24 @@ describe("CatsPage sorting and filtering", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Bring Back — Clementine")).toBeInTheDocument();
     expect(within(dialog).getByLabelText("Kennel")).toBeInTheDocument();
+  });
+
+  test("Move to another location shows only for an Admin with somewhere to move cats", async () => {
+    role = "Admin";
+    roster = [cat(1, "Pepsi")];
+    const user = userEvent.setup();
+    transferTargets = [];
+    const first = renderWithQuery(<CatsPage />, { role });
+    await user.click(await screen.findByRole("button", { name: "Actions for Pepsi" }));
+    expect(screen.queryByRole("menuitem", { name: "Move to another location" })).toBeNull();
+    first.unmount();
+
+    transferTargets = [{ id: 2, name: "Fairfax", kennels: [] }];
+    renderWithQuery(<CatsPage />, { role });
+    await waitFor(() => expect(get).toHaveBeenCalledWith("/api/cats/transfer-targets"));
+    await user.click(await screen.findByRole("button", { name: "Actions for Pepsi" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Move to another location" }));
+    expect(await screen.findByText("Move Pepsi to another location")).toBeInTheDocument();
   });
 
   test("a cat with no collar says so on its card", async () => {
@@ -180,7 +201,7 @@ describe("CatsPage sorting and filtering", () => {
   });
 
   test("kennel mates sit next to each other and name each other", async () => {
-    const group = (bonded: boolean) => ({
+    const kennelMates = (bonded: boolean) => ({
       id: 5,
       bonded,
       kennel: { id: 8, number: 8 },
@@ -192,8 +213,18 @@ describe("CatsPage sorting and filtering", () => {
     roster = [
       cat(3, "Apple"),
       cat(1, "Pepsi"),
-      cat(20, "Zed", { kennel: null, kennelId: null, groupId: 5, group: group(true) }),
-      cat(21, "Bean", { kennel: null, kennelId: null, groupId: 5, group: group(true) }),
+      cat(20, "Zed", {
+        kennel: null,
+        kennelId: null,
+        kennelMatesId: 5,
+        kennelMates: kennelMates(true),
+      }),
+      cat(21, "Bean", {
+        kennel: null,
+        kennelId: null,
+        kennelMatesId: 5,
+        kennelMates: kennelMates(true),
+      }),
     ];
     const user = userEvent.setup();
     await renderPage();

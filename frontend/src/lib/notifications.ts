@@ -21,7 +21,7 @@ export interface NotificationCat {
   collarColor: string | null;
   active: boolean;
   kennel: { id: number; number: number } | null;
-  group: {
+  kennelMates: {
     id: number;
     bonded: boolean;
     kennel: { id: number; number: number } | null;
@@ -44,7 +44,7 @@ export interface ChecklistActionItem {
   completedBy: { id: string; name: string } | null;
   kennel: { id: number; number: number } | null;
   cat: { id: number; name: string } | null;
-  group: { id: number; cats: { id: number; name: string }[] } | null;
+  kennelMates: { id: number; cats: { id: number; name: string }[] } | null;
 }
 
 export interface NotificationSignTask {
@@ -63,7 +63,7 @@ export interface NotificationKennelMoveRequest {
   completedAt: string | null;
   completedBy: { id: string; name: string } | null;
   cat: { id: number; name: string } | null;
-  group: { id: number; cats: { id: number; name: string }[] } | null;
+  kennelMates: { id: number; cats: { id: number; name: string }[] } | null;
   fromKennel: { id: number; number: number };
   toKennel: { id: number; number: number };
 }
@@ -99,7 +99,7 @@ export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
   [NotificationType.PendingAdoption]: "Pending Adoption",
   [NotificationType.Adopted]: "Adopted",
   [NotificationType.BackAvailable]: "Back Available",
-  [NotificationType.ReturnedToRcc]: "Returned to RCC",
+  [NotificationType.ReturnedToPartner]: "Returned to the partner rescue",
   [NotificationType.KennelMoveRequested]: "Kennel Move Requested",
   [NotificationType.KennelNeedsReset]: "Kennel Needs Reset",
   [NotificationType.DewormerDue]: "Dewormer",
@@ -108,6 +108,8 @@ export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
   [NotificationType.Manual]: "Announcement",
   [NotificationType.MedicalConcern]: "Urgent medical or behavior concern",
   [NotificationType.Readmitted]: "Back at PetSmart",
+  [NotificationType.TransferredOut]: "Moved to another location",
+  [NotificationType.TransferredIn]: "Arrived from another location",
 };
 
 export const SIGN_ACTION_LABELS: Record<SignAction, string> = {
@@ -138,11 +140,13 @@ export interface SubAction {
   canUndo?: boolean;
 }
 
-export function groupOrCatLabel(entry: {
+export function kennelMatesOrCatLabel(entry: {
   cat: { name: string } | null;
-  group: { cats: { name: string }[] } | null;
+  kennelMates: { cats: { name: string }[] } | null;
 }): string {
-  return entry.cat?.name ?? `${entry.group!.cats.map((c) => c.name).join(" / ")} (kennel mates)`;
+  return (
+    entry.cat?.name ?? `${entry.kennelMates!.cats.map((c) => c.name).join(" / ")} (kennel mates)`
+  );
 }
 
 // Today as YYYY-MM-DD in the viewer's time zone. dewormerDueDate is a date-only
@@ -215,7 +219,7 @@ export function getSubActions(notification: Notification): SubAction[] {
         action.actionType === ChecklistActionType.ResetKennel
           ? `Reset kennel ${action.kennel!.number}`
           : action.actionType === ChecklistActionType.MoveCat
-            ? `Move ${groupOrCatLabel(action)} → kennel ${action.kennel!.number}`
+            ? `Move ${kennelMatesOrCatLabel(action)} → kennel ${action.kennel!.number}`
             : action.description!,
       status: action.completed ? "done" : "open",
       completedByName: action.completedBy?.name,
@@ -281,8 +285,9 @@ export function getSubActions(notification: Notification): SubAction[] {
       return actions;
     }
     case NotificationType.BackAvailable:
-    case NotificationType.ReturnedToRcc:
-    case NotificationType.PickedUp: {
+    case NotificationType.ReturnedToPartner:
+    case NotificationType.PickedUp:
+    case NotificationType.TransferredOut: {
       const task = notification.signTasks[0];
       if (!task) return [];
       return [
@@ -310,7 +315,7 @@ export function getSubActions(notification: Notification): SubAction[] {
         {
           kind: "kennelMove",
           id: request.id,
-          label: `Move ${groupOrCatLabel(request)} — kennel ${request.fromKennel.number} → kennel ${request.toKennel.number}`,
+          label: `Move ${kennelMatesOrCatLabel(request)} — kennel ${request.fromKennel.number} → kennel ${request.toKennel.number}`,
           status:
             request.state === TaskState.Open
               ? "open"
@@ -446,7 +451,7 @@ export function needsAttention(notification: Notification): boolean {
 export function kennelNumberOf(notification: Notification): number | null {
   return (
     notification.cat?.kennel?.number ??
-    notification.cat?.group?.kennel?.number ??
+    notification.cat?.kennelMates?.kennel?.number ??
     notification.kennel?.number ??
     null
   );
@@ -483,19 +488,22 @@ export function kindOf(notification: Notification): Kind {
   return hasOpenAction(notification) ? "action" : "info";
 }
 
-// A cat that has left (picked up / returned to RCC) is off the Cats page; of its
+// A cat that has left (picked up / returned to the partner rescue) is off the Cats page; of its
 // notifications only the one saying it left is still worth showing.
 export function isAboutDepartedCat(notification: Notification): boolean {
   return (
     notification.cat !== null &&
     !notification.cat.active &&
     notification.type !== NotificationType.PickedUp &&
-    notification.type !== NotificationType.ReturnedToRcc
+    notification.type !== NotificationType.ReturnedToPartner
   );
 }
 
 /** The card's type label. An Admin's post with steps reads "Task", one without "Announcement". */
-export function notificationTypeLabel(notification: Notification): string {
+export function notificationTypeLabel(notification: Notification, partnerName?: string): string {
+  if (notification.type === NotificationType.ReturnedToPartner && partnerName) {
+    return `Returned to ${partnerName}`;
+  }
   if (notification.type === NotificationType.Manual && notification.checklist) return "Task";
   return NOTIFICATION_TYPE_LABELS[notification.type];
 }

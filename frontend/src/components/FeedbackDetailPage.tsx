@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router";
 import { ArrowLeft, ImageIcon, Pencil, Trash2 } from "lucide-react";
-import { Role } from "shared/constants/role.ts";
 import {
   FEEDBACK_STATUS_LABELS,
   FeedbackPriority,
@@ -42,6 +41,7 @@ import { Label } from "./ui/label";
 import { NativeSelect, NativeSelectOption } from "./ui/native-select";
 import { Skeleton } from "./ui/skeleton";
 import { Textarea } from "./ui/textarea";
+import { useIsSuperAdmin } from "../lib/location";
 
 const attachmentPath = (id: number) => `/api/feedback/attachments/${id}`;
 
@@ -242,7 +242,7 @@ function Thread({
       ) : (
         <ol className="space-y-3">
           {feedback.comments.map((comment) => {
-            const fromDevTeam = comment.author.role === Role.Admin;
+            const fromDevTeam = comment.author.isSuperAdmin;
             return (
               <li key={comment.id}>
                 <Card
@@ -356,7 +356,8 @@ function DeleteFeedbackButton({ id }: { id: number }) {
 export default function FeedbackDetailPage() {
   const { id } = useParams();
   const { data: session } = authClient.useSession();
-  const isAdmin = session?.user.role === Role.Admin;
+  // The dev team (super admin) triages; location Admins only read their location's.
+  const isAdmin = useIsSuperAdmin();
   const myId = session?.user.id;
 
   const {

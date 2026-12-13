@@ -32,7 +32,7 @@ interface NotificationFormValues {
 
 // A separate, form-shaped schema from shared/schemas/notifications.ts's wire
 // schema: this validates the editing shape (a combined "occupant" select,
-// string kennelId) before it's split into catId/groupId and coerced to
+// string kennelId) before it's split into catId/kennelMatesId and coerced to
 // numbers for the API payload in the mutation below.
 const taskFormSchema = z
   .object({
@@ -226,12 +226,14 @@ export default function NotificationForm({
     enabled: isTask && !isEdit,
   });
 
-  const ungroupedCats = (cats ?? []).filter((c) => c.groupId === null);
-  const groups = new Map((kennels ?? []).flatMap((k) => k.groups.map((g) => [g.id, g])));
+  const catsWithoutKennelMates = (cats ?? []).filter((c) => c.kennelMatesId === null);
+  const kennelMatesList = new Map(
+    (kennels ?? []).flatMap((k) => k.kennelMates.map((g) => [g.id, g])),
+  );
   const occupants: Occupant[] = [
-    ...ungroupedCats.map((c) => ({ value: `cat:${c.id}`, label: c.name })),
-    ...[...groups.values()].map((g) => ({
-      value: `group:${g.id}`,
+    ...catsWithoutKennelMates.map((c) => ({ value: `cat:${c.id}`, label: c.name })),
+    ...[...kennelMatesList.values()].map((g) => ({
+      value: `kennelMates:${g.id}`,
       label: `${g.cats.map((c) => c.name).join(" / ")} (kennel mates)`,
     })),
   ];
@@ -280,7 +282,7 @@ export default function NotificationForm({
             ...(task.actionType === ChecklistActionType.MoveCat
               ? {
                   catId: occupantType === "cat" ? Number(occupantId) : undefined,
-                  groupId: occupantType === "group" ? Number(occupantId) : undefined,
+                  kennelMatesId: occupantType === "kennelMates" ? Number(occupantId) : undefined,
                 }
               : {}),
           };

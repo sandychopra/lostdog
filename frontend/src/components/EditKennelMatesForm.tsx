@@ -19,11 +19,11 @@ import {
 import { removeFromKennelMatesText, type Cat } from "./CatsTable";
 import { KennelMateLabel, KennelMatesHelp, byKennelThenName } from "./KennelMatesParts";
 
-interface EditGroupFormProps {
-  groupId: number;
+interface EditKennelMatesFormProps {
+  kennelMatesId: number;
 }
 
-export default function EditGroupForm({ groupId }: EditGroupFormProps) {
+export default function EditKennelMatesForm({ kennelMatesId }: EditKennelMatesFormProps) {
   const queryClient = useQueryClient();
   const [selectedToAdd, setSelectedToAdd] = useState<number[]>([]);
   const [removing, setRemoving] = useState<Cat | null>(null);
@@ -36,9 +36,9 @@ export default function EditGroupForm({ groupId }: EditGroupFormProps) {
     },
   });
 
-  const members = (cats ?? []).filter((c) => c.groupId === groupId);
-  const eligibleToAdd = (cats ?? []).filter((c) => c.groupId === null).sort(byKennelThenName);
-  const bonded = members[0]?.group?.bonded ?? false;
+  const members = (cats ?? []).filter((c) => c.kennelMatesId === kennelMatesId);
+  const eligibleToAdd = (cats ?? []).filter((c) => c.kennelMatesId === null).sort(byKennelThenName);
+  const bonded = members[0]?.kennelMates?.bonded ?? false;
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["cats"] });
@@ -48,7 +48,7 @@ export default function EditGroupForm({ groupId }: EditGroupFormProps) {
   const addMutation = useMutation({
     mutationFn: async (targetIds: number[]) => {
       await Promise.all(
-        targetIds.map((catId) => api.post(`/api/groups/${groupId}/cats`, { catId })),
+        targetIds.map((catId) => api.post(`/api/kennel-mates/${kennelMatesId}/cats`, { catId })),
       );
     },
     onSuccess: () => {
@@ -58,7 +58,7 @@ export default function EditGroupForm({ groupId }: EditGroupFormProps) {
   });
 
   const removeMutation = useMutation({
-    mutationFn: (catId: number) => api.delete(`/api/groups/${groupId}/cats/${catId}`),
+    mutationFn: (catId: number) => api.delete(`/api/kennel-mates/${kennelMatesId}/cats/${catId}`),
     onSuccess: () => {
       setRemoving(null);
       invalidate();
@@ -66,7 +66,8 @@ export default function EditGroupForm({ groupId }: EditGroupFormProps) {
   });
 
   const bondedMutation = useMutation({
-    mutationFn: (value: boolean) => api.put(`/api/groups/${groupId}`, { bonded: value }),
+    mutationFn: (value: boolean) =>
+      api.put(`/api/kennel-mates/${kennelMatesId}`, { bonded: value }),
     onSuccess: () => invalidate(),
   });
 

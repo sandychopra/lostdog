@@ -38,7 +38,7 @@ const splitShiftPositionField = z.preprocess(
   z.enum(SplitShiftPosition).optional(),
 );
 
-const groupEntryCatDetailSchema = z.object({
+const kennelMatesEntryCatDetailSchema = z.object({
   catId: z.coerce.number("Cat is required").int().positive("Cat is required"),
   wetFoodAmount: foodAmountField,
   foodNotes: z.string().trim().optional().transform(emptyToUndefined),
@@ -57,18 +57,23 @@ const individualCatEntrySchema = z.object({
   foodNotes: z.string().trim().optional().transform(emptyToUndefined),
 });
 
-function buildGroupCatEntrySchema(strict: boolean) {
+function buildKennelMatesCatEntrySchema(strict: boolean) {
   return z.object({
     id: z.coerce.number().int().positive().optional(),
-    entryType: z.literal(CatEntryType.Group),
-    groupId: z.coerce.number("Group is required").int().positive("Group is required"),
+    entryType: z.literal(CatEntryType.KennelMates),
+    kennelMatesId: z.coerce
+      .number("Kennel mates are required")
+      .int()
+      .positive("Kennel mates are required"),
     fecalScores: fecalScoresField,
     fecalEmpty: fecalEmptyField,
     pee: peeField,
     peePoopNotes: z.string().trim().optional().transform(emptyToUndefined),
     dryFoodAmount: foodAmountField,
     foodNotes: z.string().trim().optional().transform(emptyToUndefined),
-    catDetails: z.array(groupEntryCatDetailSchema).min(strict ? 1 : 0, "Add at least one cat"),
+    catDetails: z
+      .array(kennelMatesEntryCatDetailSchema)
+      .min(strict ? 1 : 0, "Add at least one cat"),
   });
 }
 
@@ -115,12 +120,15 @@ export const UNTOUCHED_ENTRY_MESSAGE = "Fill in this cat's info or remove the ca
 // not on groupCatEntrySchema directly.
 function buildCatEntrySchema(strict: boolean) {
   return z
-    .discriminatedUnion("entryType", [individualCatEntrySchema, buildGroupCatEntrySchema(strict)])
+    .discriminatedUnion("entryType", [
+      individualCatEntrySchema,
+      buildKennelMatesCatEntrySchema(strict),
+    ])
     .refine(
       (entry) =>
-        entry.entryType !== CatEntryType.Group ||
+        entry.entryType !== CatEntryType.KennelMates ||
         new Set(entry.catDetails.map((c) => c.catId)).size === entry.catDetails.length,
-      { error: "Cats must be distinct within a group entry", path: ["catDetails"] },
+      { error: "Cats must be distinct within a kennel mates entry", path: ["catDetails"] },
     )
     .refine((entry) => !entry.fecalEmpty || entry.fecalScores.length === 0, {
       error: "None can't be combined with fecal scores",
@@ -209,9 +217,9 @@ function buildShiftReportFields(strict: boolean) {
   };
 }
 
-export type GroupEntryCatDetailInput = z.infer<typeof groupEntryCatDetailSchema>;
+export type KennelMatesEntryCatDetailInput = z.infer<typeof kennelMatesEntryCatDetailSchema>;
 export type IndividualCatEntryInput = z.infer<typeof individualCatEntrySchema>;
-export type GroupCatEntryInput = z.infer<ReturnType<typeof buildGroupCatEntrySchema>>;
+export type KennelMatesCatEntryInput = z.infer<ReturnType<typeof buildKennelMatesCatEntrySchema>>;
 export type CatEntryInput = z.infer<ReturnType<typeof buildCatEntrySchema>>;
 export type MeetAndGreetInput = z.infer<ReturnType<typeof buildMeetAndGreetSchema>>;
 export type PlayGroupInput = z.infer<ReturnType<typeof buildPlayGroupSchema>>;

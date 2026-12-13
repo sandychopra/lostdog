@@ -12,9 +12,9 @@ mock.module("../lib/auth-client", () => ({
 
 const blankEntry = {
   catId: null,
-  groupId: null,
+  kennelMatesId: null,
   cat: null,
-  group: null,
+  kennelMates: null,
   fecalScores: [],
   fecalEmpty: false,
   pee: false,
@@ -22,7 +22,7 @@ const blankEntry = {
   dryFoodAmount: null,
   wetFoodAmount: null,
   foodNotes: null,
-  groupDetails: [],
+  kennelMatesDetails: [],
   photos: [],
 };
 const report = {
@@ -63,8 +63,8 @@ const report = {
     {
       ...blankEntry,
       id: 2,
-      entryType: "Group",
-      group: {
+      entryType: "KennelMates",
+      kennelMates: {
         id: 9,
         bonded: true,
         cats: [
@@ -73,7 +73,7 @@ const report = {
         ],
       },
       fecalScores: [5],
-      groupDetails: [
+      kennelMatesDetails: [
         {
           id: 1,
           catId: 2,

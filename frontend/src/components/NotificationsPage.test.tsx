@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import userEvent from "@testing-library/user-event";
 import { renderWithQuery } from "../test/render";
+import type { LocationRole } from "shared/constants/locationRole.ts";
 
 const now = new Date().toISOString();
 
@@ -75,7 +76,7 @@ const notifications = [
 ];
 
 let current = notifications;
-let role = "Volunteer";
+let role: LocationRole = "Volunteer";
 const get = mock(async () => ({ data: { notifications: current } }));
 const patch = mock(async (_url: string) => ({ data: {} }));
 
@@ -97,7 +98,7 @@ const { default: NotificationsPage } = await import("./NotificationsPage");
 // Volunteers land on Needs action; most tests want every card, so they render
 // and switch to the All chip first (see "default chip" below for the landing).
 function renderShowingAll() {
-  renderWithQuery(<NotificationsPage />);
+  renderWithQuery(<NotificationsPage />, { role });
   fireEvent.click(screen.getByRole("radio", { name: "All" }));
 }
 
@@ -287,7 +288,7 @@ describe("NotificationsPage card header", () => {
     ];
     role = "Admin";
     try {
-      renderWithQuery(<NotificationsPage />);
+      renderWithQuery(<NotificationsPage />, { role });
       await screen.findByText("Vet visit Friday");
       const typeLine = cards()[0]!.querySelector("p")!;
       expect(typeLine.textContent).toContain("Announcement");
@@ -348,7 +349,7 @@ describe("NotificationsPage default chip", () => {
   });
 
   test("a Volunteer lands on Needs action", async () => {
-    renderWithQuery(<NotificationsPage />);
+    renderWithQuery(<NotificationsPage />, { role });
     await screen.findByText("Kennel 7");
     expect(screen.getByRole("radio", { name: "Needs action" }).getAttribute("data-state")).toBe(
       "on",
@@ -359,7 +360,7 @@ describe("NotificationsPage default chip", () => {
   test("an Admin lands on All", async () => {
     role = "Admin";
     try {
-      renderWithQuery(<NotificationsPage />);
+      renderWithQuery(<NotificationsPage />, { role });
       await screen.findByRole("link", { name: "Pepsi" });
       expect(screen.getByRole("radio", { name: "All" }).getAttribute("data-state")).toBe("on");
     } finally {
@@ -370,7 +371,7 @@ describe("NotificationsPage default chip", () => {
   test("with nothing to do, a Volunteer is offered all notifications", async () => {
     const user = userEvent.setup();
     current = [notification(1, "NewArrival", { cat: pepsi })];
-    renderWithQuery(<NotificationsPage />);
+    renderWithQuery(<NotificationsPage />, { role });
     expect(await screen.findByText("No open tasks right now.")).toBeTruthy();
     expect(screen.getByText("All caught up!")).toBeTruthy();
 
@@ -718,7 +719,7 @@ describe("NotificationsPage checklist undo", () => {
     description: `Step ${order + 1}`,
     kennel: actionType === "FreeText" ? null : { id: 5, number: 5 },
     cat: actionType === "MoveCat" ? { id: 1, name: "Pepsi" } : null,
-    group: null,
+    kennelMates: null,
     completed,
     completedBy: completed ? { name: "Vera" } : null,
     completedAt: completed ? now : null,
@@ -816,7 +817,7 @@ describe("NotificationsPage checklist undo", () => {
           {
             id: 9,
             cat: { id: 1, name: "Pepsi" },
-            group: null,
+            kennelMates: null,
             fromKennel: { id: 2, number: 2 },
             toKennel: { id: 6, number: 6 },
             state: "Done",
@@ -847,7 +848,7 @@ describe("NotificationsPage kennel mates", () => {
         cat: {
           ...cat(1, "Pepsi"),
           kennel: null,
-          group: {
+          kennelMates: {
             id: 9,
             bonded: true,
             kennel: { id: 6, number: 6 },

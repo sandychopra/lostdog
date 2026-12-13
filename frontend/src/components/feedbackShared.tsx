@@ -10,7 +10,8 @@ import { Badge } from "./ui/badge";
 export interface FeedbackUser {
   id: string;
   name: string;
-  role: string;
+  /** The dev team, who triage feedback. */
+  isSuperAdmin: boolean;
 }
 
 export interface FeedbackSummary {

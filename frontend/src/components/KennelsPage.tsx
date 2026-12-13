@@ -2,8 +2,6 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { api } from "../lib/api";
-import { authClient } from "../lib/auth-client";
-import { Role } from "shared/constants/role.ts";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./ui/dialog";
 import {
@@ -20,12 +18,12 @@ import ErrorAlert from "./ErrorAlert";
 import KennelForm from "./KennelForm";
 import KennelsTable, { type Kennel } from "./KennelsTable";
 import AppLayout from "./AppLayout";
+import { useIsLocationAdmin } from "../lib/location";
 
 type DialogState = { mode: "create" } | { mode: "edit"; kennel: Kennel } | null;
 
 export default function KennelsPage() {
-  const { data: session } = authClient.useSession();
-  const isAdmin = session?.user.role === Role.Admin;
+  const isAdmin = useIsLocationAdmin();
 
   const [dialog, setDialog] = useState<DialogState>(null);
   const [deletingKennel, setDeletingKennel] = useState<Kennel | null>(null);

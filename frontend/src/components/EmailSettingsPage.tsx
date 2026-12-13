@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { EmailSettingKey } from "shared/constants/emailSetting.ts";
 import { api } from "../lib/api";
@@ -7,6 +8,14 @@ import { Card } from "./ui/card";
 import { Checkbox } from "./ui/checkbox";
 import { Label } from "./ui/label";
 import { Skeleton } from "./ui/skeleton";
+import { Button } from "./ui/button";
+import {
+  formatEmailList,
+  parseEmailList,
+  RecipientsField,
+  TimeZoneField,
+} from "./LocationSettingsFields";
+import { useActiveLocation } from "../lib/location";
 
 interface EmailSetting {
   key: EmailSettingKey;
@@ -19,21 +28,61 @@ interface EmailSettingGroup {
   settings: EmailSetting[];
 }
 
+interface Delivery {
+  notificationEmails: string[];
+  timeZone: string;
+}
+
 const QUERY_KEY = ["email-settings"];
+
+/** Recipients and time zone for the active location, saved together. */
+function DeliveryCard({ delivery }: { delivery: Delivery }) {
+  const queryClient = useQueryClient();
+  const [recipients, setRecipients] = useState(formatEmailList(delivery.notificationEmails));
+  const [timeZone, setTimeZone] = useState(delivery.timeZone);
+  const save = useMutation({
+    mutationFn: async () =>
+      (
+        await api.put<{ delivery: Delivery }>("/api/email-settings/delivery", {
+          notificationEmails: parseEmailList(recipients),
+          timeZone,
+        })
+      ).data.delivery,
+    onSuccess: (saved) => {
+      setRecipients(formatEmailList(saved.notificationEmails));
+      queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+    },
+  });
+  const changed =
+    formatEmailList(parseEmailList(recipients)) !== formatEmailList(delivery.notificationEmails) ||
+    timeZone !== delivery.timeZone;
+
+  return (
+    <Card className="gap-4 p-4">
+      <h2 className="font-display text-lg font-semibold text-navy">Where emails go</h2>
+      {save.isError && <ErrorAlert error={save.error} fallback="Couldn't save these settings" />}
+      <RecipientsField id="recipients" value={recipients} onChange={setRecipients} />
+      <TimeZoneField id="timeZone" value={timeZone} onChange={setTimeZone} />
+      <div className="flex items-center gap-3">
+        <Button onClick={() => save.mutate()} disabled={!changed || save.isPending}>
+          {save.isPending ? "Saving..." : "Save"}
+        </Button>
+        {save.isSuccess && !changed && <span className="text-sm text-muted-foreground">Saved</span>}
+      </div>
+    </Card>
+  );
+}
 
 export default function EmailSettingsPage() {
   const queryClient = useQueryClient();
-  const {
-    data: groups,
-    isLoading,
-    error,
-  } = useQuery({
+  const location = useActiveLocation();
+  const { data, isLoading, error } = useQuery({
     queryKey: QUERY_KEY,
-    queryFn: async () => {
-      const { data } = await api.get<{ groups: EmailSettingGroup[] }>("/api/email-settings");
-      return data.groups;
-    },
+    queryFn: async () =>
+      (await api.get<{ groups: EmailSettingGroup[]; delivery: Delivery }>("/api/email-settings"))
+        .data,
   });
+  const groups = data?.groups;
 
   // Each tick saves on its own; the box flips straight away and flips back if
   // the save fails.
@@ -42,12 +91,17 @@ export default function EmailSettingsPage() {
       api.put(`/api/email-settings/${key}`, { enabled }),
     onMutate: async ({ key, enabled }) => {
       await queryClient.cancelQueries({ queryKey: QUERY_KEY });
-      const previous = queryClient.getQueryData<EmailSettingGroup[]>(QUERY_KEY);
-      queryClient.setQueryData<EmailSettingGroup[]>(QUERY_KEY, (old) =>
-        old?.map((group) => ({
-          ...group,
-          settings: group.settings.map((s) => (s.key === key ? { ...s, enabled } : s)),
-        })),
+      const previous = queryClient.getQueryData<typeof data>(QUERY_KEY);
+      queryClient.setQueryData<typeof data>(
+        QUERY_KEY,
+        (old) =>
+          old && {
+            ...old,
+            groups: old.groups.map((group) => ({
+              ...group,
+              settings: group.settings.map((s) => (s.key === key ? { ...s, enabled } : s)),
+            })),
+          },
       );
       return { previous };
     },
@@ -61,16 +115,16 @@ export default function EmailSettingsPage() {
     <AppLayout width="3xl">
       <h1 className="mb-2 text-3xl font-bold">Email settings</h1>
       <p className="mb-6 text-muted-foreground">
-        Choose which automatic emails go to the shared notifications address. Anything posted while
-        its email is off is never sent, even after you turn it back on. Invites and password resets
-        always go out.
+        Choose who gets {location?.name ?? "this location"}&apos;s automatic emails and which ones
+        they get. Anything posted while its email is off is never sent, even after you turn it back
+        on. Invites and password resets always go out.
       </p>
 
       {save.isError && <ErrorAlert error={save.error} fallback="Couldn't save that setting" />}
 
       {error ? (
         <ErrorAlert message="Failed to load email settings" />
-      ) : isLoading || !groups ? (
+      ) : isLoading || !data || !groups ? (
         <div className="space-y-3">
           {Array.from({ length: 3 }).map((_, i) => (
             <Skeleton key={i} className="h-32 w-full rounded-xl" />
@@ -78,6 +132,7 @@ export default function EmailSettingsPage() {
         </div>
       ) : (
         <div className="space-y-4">
+          <DeliveryCard key={JSON.stringify(data.delivery)} delivery={data.delivery} />
           {groups.map((group) => (
             <Card key={group.title} className="gap-3 p-4">
               <h2 className="font-display text-lg font-semibold text-navy">{group.title}</h2>

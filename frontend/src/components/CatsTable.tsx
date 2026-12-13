@@ -12,14 +12,13 @@ import {
   ArrowRightLeft,
   MoreVertical,
   Undo2,
+  MapPin,
 } from "lucide-react";
-import { Role } from "shared/constants/role.ts";
 import { DewormerStatus } from "shared/constants/dewormerStatus.ts";
 import { CatStatus } from "shared/constants/catStatus.ts";
 import { VALID_STATUS_TRANSITIONS } from "shared/constants/catStatusTransitions.ts";
 import { api } from "../lib/api";
 import { cn } from "../lib/utils";
-import { authClient } from "../lib/auth-client";
 import ErrorAlert from "./ErrorAlert";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -35,6 +34,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
+import { useIsLocationAdmin, usePartnerName } from "../lib/location";
+import { useTransferTargets } from "./TransferCatForm";
 
 export interface Cat {
   id: number;
@@ -46,7 +47,7 @@ export interface Cat {
   collarColor: string | null;
   microchipNumber: string | null;
   kennelId: number | null;
-  groupId: number | null;
+  kennelMatesId: number | null;
   litterId: number | null;
   status: CatStatus;
   active: boolean;
@@ -58,7 +59,7 @@ export interface Cat {
   needsProbiotic: boolean;
   pickupAt: string | null;
   kennel: { id: number; number: number } | null;
-  group: {
+  kennelMates: {
     id: number;
     bonded: boolean;
     kennel: { id: number; number: number } | null;
@@ -70,13 +71,15 @@ export interface Cat {
 interface CatActionHandlers {
   onEdit: (cat: Cat) => void;
   onDelete: (cat: Cat) => void;
-  onRemoveFromGroup: (cat: Cat) => void;
-  onEditGroup: (cat: Cat) => void;
+  onRemoveFromKennelMates: (cat: Cat) => void;
+  onEditKennelMates: (cat: Cat) => void;
   onManageSiblings: (cat: Cat) => void;
   onChangeStatus: (cat: Cat) => void;
-  onReturnToRcc: (cat: Cat) => void;
+  onReturnToPartner: (cat: Cat) => void;
   /** Admin-only, for a cat that has left PetSmart. */
   onReadmit: (cat: Cat) => void;
+  /** Organization admins: move an Available cat to another location. */
+  onTransfer: (cat: Cat) => void;
 }
 
 /**
@@ -139,7 +142,7 @@ export function catStatusBadgeVariant(
 }
 
 export function kennelNumberOf(cat: Cat): number | null {
-  return cat.kennel?.number ?? cat.group?.kennel?.number ?? null;
+  return cat.kennel?.number ?? cat.kennelMates?.kennel?.number ?? null;
 }
 
 function ageLabel(cat: Cat): string | null {
@@ -160,9 +163,9 @@ function detailsLabel(cat: Cat): string {
     .join(", ");
 }
 
-/** The other cats sharing this cat's kennel (its Group), by name. */
+/** The other cats sharing this cat's kennel (its KennelMates), by name. */
 export function kennelMatesLabel(cat: Cat): string {
-  return (cat.group?.cats ?? [])
+  return (cat.kennelMates?.cats ?? [])
     .filter((c) => c.id !== cat.id)
     .map((c) => c.name)
     .join(", ");
@@ -173,19 +176,19 @@ export function kennelMatesLabel(cat: Cat): string {
  * first-sorted member falls, with its other shown members right after it.
  */
 function keepKennelMatesTogether(sorted: Cat[]): Cat[] {
-  const byGroup = new Map<number, Cat[]>();
+  const byKennelMates = new Map<number, Cat[]>();
   for (const cat of sorted) {
-    if (cat.groupId === null) continue;
-    byGroup.set(cat.groupId, [...(byGroup.get(cat.groupId) ?? []), cat]);
+    if (cat.kennelMatesId === null) continue;
+    byKennelMates.set(cat.kennelMatesId, [...(byKennelMates.get(cat.kennelMatesId) ?? []), cat]);
   }
   const placed = new Set<number>();
   const result: Cat[] = [];
   for (const cat of sorted) {
-    if (cat.groupId === null) {
+    if (cat.kennelMatesId === null) {
       result.push(cat);
-    } else if (!placed.has(cat.groupId)) {
-      placed.add(cat.groupId);
-      result.push(...byGroup.get(cat.groupId)!);
+    } else if (!placed.has(cat.kennelMatesId)) {
+      placed.add(cat.kennelMatesId);
+      result.push(...byKennelMates.get(cat.kennelMatesId)!);
     }
   }
   return result;
@@ -197,8 +200,10 @@ function keepKennelMatesTogether(sorted: Cat[]): Cat[] {
  */
 export function removeFromKennelMatesText(cat: Cat): string {
   const others = kennelMatesLabel(cat);
-  const kennel = cat.group?.kennel ? `kennel ${cat.group.kennel.number}` : "their kennel";
-  const leftAlone = (cat.group?.cats.length ?? 0) <= 2;
+  const kennel = cat.kennelMates?.kennel
+    ? `kennel ${cat.kennelMates.kennel.number}`
+    : "their kennel";
+  const leftAlone = (cat.kennelMates?.cats.length ?? 0) <= 2;
   return (
     `Remove ${cat.name} from ${kennel}? ${cat.name} will have no kennel — give them one from Edit afterward. ` +
     (leftAlone && others
@@ -218,14 +223,14 @@ function matchesStatus(cat: Cat, filter: CatStatusFilter): boolean {
   return cat.active && (filter === "current" || cat.status === filter);
 }
 
-// Lifecycle order for the Status sort; a cat returned to RCC comes last.
-const STATUS_RANK: Record<string, number> = {
-  [CAT_STATUS_LABELS[CatStatus.Available]]: 0,
-  [CAT_STATUS_LABELS[CatStatus.PendingAdoption]]: 1,
-  [CAT_STATUS_LABELS[CatStatus.Adopted]]: 2,
-  [CAT_STATUS_LABELS[CatStatus.PickedUp]]: 3,
-  "Returned to RCC": 4,
+// Lifecycle order for the Status sort; a cat returned to the partner rescue comes last.
+const STATUS_RANK: Partial<Record<CatStatus, number>> = {
+  [CatStatus.Available]: 0,
+  [CatStatus.PendingAdoption]: 1,
+  [CatStatus.Adopted]: 2,
+  [CatStatus.PickedUp]: 3,
 };
+const returnedToPartner = (cat: Cat) => !cat.active && cat.status !== CatStatus.PickedUp;
 
 // null means "not set" (no kennel, age or pickup); those always sort last.
 function sortValue(cat: Cat, column: CatSortColumn): string | number | null {
@@ -239,7 +244,7 @@ function sortValue(cat: Cat, column: CatSortColumn): string | number | null {
         ? null
         : (cat.ageYears ?? 0) * 12 + (cat.ageMonths ?? 0);
     case "status":
-      return STATUS_RANK[statusBadge(cat).label] ?? 0;
+      return returnedToPartner(cat) ? 4 : (STATUS_RANK[cat.status] ?? 0);
     case "pickup":
       return cat.pickupAt ? new Date(cat.pickupAt).getTime() : null;
   }
@@ -260,12 +265,15 @@ function compareCats(a: Cat, b: Cat, sort: CatSort): number {
 }
 
 // A cat that has left shows why instead of its (now frozen) adoption status.
-export function statusBadge(cat: Cat): {
+export function statusBadge(
+  cat: Cat,
+  partnerName: string,
+): {
   label: string;
   variant: ReturnType<typeof catStatusBadgeVariant>;
 } {
-  if (!cat.active && cat.status !== CatStatus.PickedUp) {
-    return { label: "Returned to RCC", variant: "secondary" };
+  if (returnedToPartner(cat)) {
+    return { label: `Returned to ${partnerName}`, variant: "secondary" };
   }
   return { label: CAT_STATUS_LABELS[cat.status], variant: catStatusBadgeVariant(cat.status) };
 }
@@ -277,8 +285,11 @@ export default function CatsTable({
   onClearFilters,
   ...handlers
 }: CatsTableProps) {
-  const { data: session } = authClient.useSession();
-  const isAdmin = session?.user.role === Role.Admin;
+  const isAdmin = useIsLocationAdmin();
+  const partnerName = usePartnerName();
+  // Shown only to Admins with another location to move cats to.
+  const { data: transferTargets } = useTransferTargets(isAdmin);
+  const canTransfer = (transferTargets?.length ?? 0) > 0;
   // Cats that left PetSmart only come back when asked for.
   const includeInactive = status === "left" || status === "all";
 
@@ -374,18 +385,25 @@ export default function CatsTable({
                     <span className="min-w-0 break-words">{cat.name}</span>
                   </Link>
                   <div className="-mt-1 -mr-2 flex shrink-0 items-center gap-1">
-                    <Badge variant={statusBadge(cat).variant}>{statusBadge(cat).label}</Badge>
+                    <Badge variant={statusBadge(cat, partnerName).variant}>
+                      {statusBadge(cat, partnerName).label}
+                    </Badge>
                     {cat.active ? (
-                      <CatActions cat={cat} canDelete={isAdmin} {...handlers} />
+                      <CatActions
+                        cat={cat}
+                        canDelete={isAdmin}
+                        canTransfer={canTransfer}
+                        {...handlers}
+                      />
                     ) : (
                       isAdmin && <LeftCatActions cat={cat} onReadmit={handlers.onReadmit} />
                     )}
                   </div>
                 </div>
                 <p className="text-sm text-muted-foreground">{detailsLabel(cat)}</p>
-                {cat.groupId !== null && (
+                {cat.kennelMatesId !== null && (
                   <p className="flex flex-wrap items-center gap-2 text-sm">
-                    {cat.group?.bonded && <Badge variant="secondary">Bonded pair</Badge>}
+                    {cat.kennelMates?.bonded && <Badge variant="secondary">Bonded pair</Badge>}
                     <span>Kennel mates: {kennelMatesLabel(cat) || "—"}</span>
                   </p>
                 )}
@@ -449,13 +467,16 @@ function CatActions({
   cat,
   onEdit,
   onDelete,
-  onRemoveFromGroup,
-  onEditGroup,
+  onRemoveFromKennelMates,
+  onEditKennelMates,
   onManageSiblings,
   onChangeStatus,
-  onReturnToRcc,
+  onReturnToPartner,
+  onTransfer,
   canDelete,
-}: CatActionHandlers & { cat: Cat; canDelete: boolean }) {
+  canTransfer,
+}: CatActionHandlers & { cat: Cat; canDelete: boolean; canTransfer: boolean }) {
+  const partnerName = usePartnerName();
   return (
     <div className="flex items-center gap-1">
       <DropdownMenu>
@@ -469,8 +490,8 @@ function CatActions({
             <Pencil className="h-4 w-4" />
             Edit
           </DropdownMenuItem>
-          {cat.groupId !== null && (
-            <DropdownMenuItem onClick={() => onEditGroup(cat)}>
+          {cat.kennelMatesId !== null && (
+            <DropdownMenuItem onClick={() => onEditKennelMates(cat)}>
               <Users2 className="h-4 w-4" />
               Edit Kennel Mates
             </DropdownMenuItem>
@@ -485,13 +506,19 @@ function CatActions({
               Change Status
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem onClick={() => onReturnToRcc(cat)}>
+          {canTransfer && cat.status === CatStatus.Available && (
+            <DropdownMenuItem onClick={() => onTransfer(cat)}>
+              <MapPin className="h-4 w-4" />
+              Move to another location
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem onClick={() => onReturnToPartner(cat)}>
             <LogOut className="h-4 w-4" />
-            Return to RCC
+            Return to {partnerName}
           </DropdownMenuItem>
-          {(canDelete || cat.groupId !== null) && <DropdownMenuSeparator />}
-          {cat.groupId !== null && (
-            <DropdownMenuItem variant="destructive" onClick={() => onRemoveFromGroup(cat)}>
+          {(canDelete || cat.kennelMatesId !== null) && <DropdownMenuSeparator />}
+          {cat.kennelMatesId !== null && (
+            <DropdownMenuItem variant="destructive" onClick={() => onRemoveFromKennelMates(cat)}>
               <UserMinus className="h-4 w-4" />
               Remove from Kennel Mates
             </DropdownMenuItem>
@@ -499,11 +526,11 @@ function CatActions({
           {canDelete && (
             <DropdownMenuItem
               variant="destructive"
-              disabled={cat.groupId !== null}
+              disabled={cat.kennelMatesId !== null}
               onClick={() => onDelete(cat)}
             >
               <Trash2 className="h-4 w-4" />
-              {cat.groupId !== null ? (
+              {cat.kennelMatesId !== null ? (
                 <span className="flex flex-col">
                   Delete
                   <span className="text-xs text-muted-foreground">

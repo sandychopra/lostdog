@@ -2,9 +2,9 @@ import { EmailSettingKey } from "shared/constants/emailSetting.ts";
 import { NotificationType } from "shared/constants/notificationType.ts";
 import { prisma } from "./prisma.ts";
 
-/** The keys an Admin has switched off. A key with no saved setting is on. */
-export async function disabledEmailKeys(): Promise<Set<EmailSettingKey>> {
-  const rows = await prisma.emailSetting.findMany({ where: { enabled: false } });
+/** The keys a location's Admin has switched off. A key with no saved setting is on. */
+export async function disabledEmailKeys(locationId: number): Promise<Set<EmailSettingKey>> {
+  const rows = await prisma.emailSetting.findMany({ where: { locationId, enabled: false } });
   return new Set(rows.map((row) => row.key as EmailSettingKey));
 }
 

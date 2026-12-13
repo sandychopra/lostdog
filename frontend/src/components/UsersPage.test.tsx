@@ -58,13 +58,13 @@ mock.module("../lib/auth-client", () => ({
 const { default: UsersPage } = await import("./UsersPage");
 
 describe("UsersPage", () => {
-  test("opens the create dialog from the New User button", async () => {
+  test("opens the create dialog from the Add User button", async () => {
     const user = userEvent.setup();
     renderWithQuery(<UsersPage />);
 
-    await user.click(await screen.findByRole("button", { name: /New User/i }));
+    await user.click(await screen.findByRole("button", { name: /Add User/i }));
 
-    expect(screen.getByRole("heading", { name: "Create User" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Add User" })).toBeInTheDocument();
   });
 
   test("confirms and deactivates the selected user", async () => {

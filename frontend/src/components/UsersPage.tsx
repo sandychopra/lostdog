@@ -30,7 +30,7 @@ import UsersTable, {
   type UserSortColumn,
   type UserStatusFilter,
 } from "./UsersTable";
-import { Role } from "shared/constants/role.ts";
+import { LocationRole } from "shared/constants/locationRole.ts";
 import { USER_CATEGORIES, type UserCategory } from "shared/constants/userCategory.ts";
 import AppLayout from "./AppLayout";
 
@@ -38,7 +38,7 @@ interface EditingUser {
   id: string;
   name: string;
   email: string;
-  role: Role;
+  role: LocationRole;
   categories: UserCategory[];
 }
 
@@ -46,8 +46,8 @@ type DialogState = { mode: "create" } | { mode: "edit"; user: EditingUser } | nu
 
 const ROLE_FILTERS: [UserRoleFilter, string][] = [
   ["all", "All roles"],
-  [Role.Admin, "Admin"],
-  [Role.Volunteer, "Volunteer"],
+  [LocationRole.Admin, "Admin"],
+  [LocationRole.Volunteer, "Volunteer"],
 ];
 
 const STATUS_FILTERS: [UserStatusFilter, string][] = [
@@ -156,7 +156,7 @@ export default function UsersPage() {
         <h1 className="text-3xl font-bold">Users</h1>
         <Button onClick={() => setDialog({ mode: "create" })}>
           <Plus className="mr-1 h-4 w-4" />
-          New User
+          Add User
         </Button>
       </div>
       <div className="mb-6 flex flex-wrap items-end gap-3">
@@ -257,7 +257,7 @@ export default function UsersPage() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{dialog?.mode === "edit" ? "Edit User" : "Create User"}</DialogTitle>
+            <DialogTitle>{dialog?.mode === "edit" ? "Edit User" : "Add User"}</DialogTitle>
           </DialogHeader>
           <UserForm
             key={dialog?.mode === "edit" ? dialog.user.id : "create"}

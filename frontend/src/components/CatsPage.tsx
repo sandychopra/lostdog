@@ -21,11 +21,13 @@ import {
 } from "./ui/alert-dialog";
 import ErrorAlert from "./ErrorAlert";
 import CatForm from "./CatForm";
-import EditGroupForm from "./EditGroupForm";
+import EditKennelMatesForm from "./EditKennelMatesForm";
 import SiblingsForm from "./SiblingsForm";
 import CatStatusForm from "./CatStatusForm";
-import ReturnToRccForm from "./ReturnToRccForm";
+import ReturnToPartnerForm from "./ReturnToPartnerForm";
 import ReadmitCatForm from "./ReadmitCatForm";
+import { usePartnerName } from "../lib/location";
+import TransferCatForm from "./TransferCatForm";
 import CatsTable, {
   CAT_SORT_COLUMNS,
   removeFromKennelMatesText,
@@ -41,11 +43,12 @@ import AppLayout from "./AppLayout";
 type DialogState =
   | { mode: "create" }
   | { mode: "edit"; cat: Cat }
-  | { mode: "edit-group"; cat: Cat }
+  | { mode: "edit-kennel-mates"; cat: Cat }
   | { mode: "siblings"; cat: Cat }
   | { mode: "status"; cat: Cat }
-  | { mode: "returned-to-rcc"; cat: Cat }
+  | { mode: "returned-to-partner"; cat: Cat }
   | { mode: "readmit"; cat: Cat }
+  | { mode: "transfer"; cat: Cat }
   | null;
 
 const STATUS_FILTERS: [CatStatusFilter, string][] = [
@@ -58,12 +61,13 @@ const STATUS_FILTERS: [CatStatusFilter, string][] = [
 ];
 
 export default function CatsPage() {
+  const partnerName = usePartnerName();
   const [dialog, setDialog] = useState<DialogState>(null);
   const [status, setStatus] = useState<CatStatusFilter>("current");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<CatSort>(DEFAULT_CAT_SORT);
   const [deletingCat, setDeletingCat] = useState<Cat | null>(null);
-  const [removingFromGroup, setRemovingFromGroup] = useState<Cat | null>(null);
+  const [removingFromKennelMates, setRemovingFromKennelMates] = useState<Cat | null>(null);
   const queryClient = useQueryClient();
 
   const close = () => setDialog(null);
@@ -82,12 +86,12 @@ export default function CatsPage() {
     },
   });
 
-  const removeFromGroupMutation = useMutation({
-    mutationFn: (cat: Cat) => api.delete(`/api/groups/${cat.groupId}/cats/${cat.id}`),
+  const removeFromKennelMatesMutation = useMutation({
+    mutationFn: (cat: Cat) => api.delete(`/api/kennel-mates/${cat.kennelMatesId}/cats/${cat.id}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["cats"] });
       queryClient.invalidateQueries({ queryKey: ["kennels"] });
-      setRemovingFromGroup(null);
+      setRemovingFromKennelMates(null);
     },
   });
 
@@ -178,12 +182,13 @@ export default function CatsPage() {
         onClearFilters={clearFilters}
         onEdit={(cat) => setDialog({ mode: "edit", cat })}
         onDelete={(cat) => setDeletingCat(cat)}
-        onRemoveFromGroup={(cat) => setRemovingFromGroup(cat)}
-        onEditGroup={(cat) => setDialog({ mode: "edit-group", cat })}
+        onRemoveFromKennelMates={(cat) => setRemovingFromKennelMates(cat)}
+        onEditKennelMates={(cat) => setDialog({ mode: "edit-kennel-mates", cat })}
         onManageSiblings={(cat) => setDialog({ mode: "siblings", cat })}
         onChangeStatus={(cat) => setDialog({ mode: "status", cat })}
-        onReturnToRcc={(cat) => setDialog({ mode: "returned-to-rcc", cat })}
+        onReturnToPartner={(cat) => setDialog({ mode: "returned-to-partner", cat })}
         onReadmit={(cat) => setDialog({ mode: "readmit", cat })}
+        onTransfer={(cat) => setDialog({ mode: "transfer", cat })}
       />
       <>
         <Dialog
@@ -197,29 +202,33 @@ export default function CatsPage() {
               <DialogTitle>
                 {dialog?.mode === "edit"
                   ? "Edit Cat"
-                  : dialog?.mode === "edit-group"
-                    ? `Edit Kennel Mates${dialog.cat.group?.kennel ? ` · Kennel ${dialog.cat.group.kennel.number}` : ""}`
+                  : dialog?.mode === "edit-kennel-mates"
+                    ? `Edit Kennel Mates${dialog.cat.kennelMates?.kennel ? ` · Kennel ${dialog.cat.kennelMates.kennel.number}` : ""}`
                     : dialog?.mode === "siblings"
                       ? `Siblings — ${dialog.cat.name}`
                       : dialog?.mode === "status"
                         ? `Change Status — ${dialog.cat.name}`
-                        : dialog?.mode === "returned-to-rcc"
-                          ? `Return to RCC — ${dialog.cat.name}`
+                        : dialog?.mode === "returned-to-partner"
+                          ? `Return to ${partnerName} — ${dialog.cat.name}`
                           : dialog?.mode === "readmit"
                             ? `Bring Back — ${dialog.cat.name}`
-                            : "Create Cat"}
+                            : dialog?.mode === "transfer"
+                              ? `Move ${dialog.cat.name} to another location`
+                              : "Create Cat"}
               </DialogTitle>
             </DialogHeader>
-            {dialog?.mode === "edit-group" ? (
-              <EditGroupForm groupId={dialog.cat.groupId!} />
+            {dialog?.mode === "edit-kennel-mates" ? (
+              <EditKennelMatesForm kennelMatesId={dialog.cat.kennelMatesId!} />
             ) : dialog?.mode === "siblings" ? (
               <SiblingsForm catId={dialog.cat.id} />
             ) : dialog?.mode === "status" ? (
               <CatStatusForm cat={dialog.cat} onSuccess={close} />
-            ) : dialog?.mode === "returned-to-rcc" ? (
-              <ReturnToRccForm cat={dialog.cat} onSuccess={close} />
+            ) : dialog?.mode === "returned-to-partner" ? (
+              <ReturnToPartnerForm cat={dialog.cat} onSuccess={close} />
             ) : dialog?.mode === "readmit" ? (
               <ReadmitCatForm cat={dialog.cat} onSuccess={close} />
+            ) : dialog?.mode === "transfer" ? (
+              <TransferCatForm cat={dialog.cat} onSuccess={close} />
             ) : (
               <CatForm
                 key={dialog?.mode === "edit" ? dialog.cat.id : "create"}
@@ -244,7 +253,7 @@ export default function CatsPage() {
               <AlertDialogDescription>
                 Delete {deletingCat?.name} permanently? This is for a cat added by mistake and
                 can&apos;t be undone. A cat with shift reports, photos or other history can&apos;t
-                be deleted; use Returned to RCC to take it off the roster instead.
+                be deleted; use Return to {partnerName} to take it off the roster instead.
               </AlertDialogDescription>
             </AlertDialogHeader>
             {deleteMutation.isError && (
@@ -261,11 +270,11 @@ export default function CatsPage() {
           </AlertDialogContent>
         </AlertDialog>
         <AlertDialog
-          open={removingFromGroup !== null}
+          open={removingFromKennelMates !== null}
           onOpenChange={(open) => {
             if (!open) {
-              setRemovingFromGroup(null);
-              removeFromGroupMutation.reset();
+              setRemovingFromKennelMates(null);
+              removeFromKennelMatesMutation.reset();
             }
           }}
         >
@@ -273,12 +282,12 @@ export default function CatsPage() {
             <AlertDialogHeader>
               <AlertDialogTitle>Remove from Kennel Mates</AlertDialogTitle>
               <AlertDialogDescription>
-                {removingFromGroup && removeFromKennelMatesText(removingFromGroup)}
+                {removingFromKennelMates && removeFromKennelMatesText(removingFromKennelMates)}
               </AlertDialogDescription>
             </AlertDialogHeader>
-            {removeFromGroupMutation.isError && (
+            {removeFromKennelMatesMutation.isError && (
               <ErrorAlert
-                error={removeFromGroupMutation.error}
+                error={removeFromKennelMatesMutation.error}
                 fallback="Failed to remove cat from kennel mates"
               />
             )}
@@ -286,7 +295,8 @@ export default function CatsPage() {
               <AlertDialogCancel>Cancel</AlertDialogCancel>
               <AlertDialogAction
                 onClick={() =>
-                  removingFromGroup && removeFromGroupMutation.mutate(removingFromGroup)
+                  removingFromKennelMates &&
+                  removeFromKennelMatesMutation.mutate(removingFromKennelMates)
                 }
               >
                 Confirm
