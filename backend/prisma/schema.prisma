@@ -126,7 +126,7 @@ enum NotificationType {
   PendingAdoption
   Adopted
   BackAvailable
-  ReturnedToRcc
+  ReturnedToPartner
   KennelMoveRequested
   KennelNeedsReset
   DewormerDue
@@ -270,12 +270,17 @@ model Verification {
 // super admin creates one. Its admins (OrganizationMembership) act as Admin at
 // every one of its locations.
 model Organization {
-  id         Int       @id @default(autoincrement())
-  name       String
-  slug       String    @unique
-  archivedAt DateTime? @map("archived_at")
-  createdAt  DateTime  @default(now()) @map("created_at")
-  updatedAt  DateTime  @updatedAt @map("updated_at")
+  id                Int       @id @default(autoincrement())
+  name              String
+  slug              String    @unique
+  /// The rescue its cats go back to when they leave without being adopted
+  /// ("RCC" for Lost Dog). Shown as "Return to …"; null reads "the partner rescue".
+  partnerRescueName String?   @map("partner_rescue_name")
+  /// Storage key of its logo (PhotoStorage), shown beside its name in the app.
+  logoKey           String?   @map("logo_key")
+  archivedAt        DateTime? @map("archived_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
 
   locations   Location[]
   memberships OrganizationMembership[]

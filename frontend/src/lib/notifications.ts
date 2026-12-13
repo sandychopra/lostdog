@@ -99,7 +99,7 @@ export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
   [NotificationType.PendingAdoption]: "Pending Adoption",
   [NotificationType.Adopted]: "Adopted",
   [NotificationType.BackAvailable]: "Back Available",
-  [NotificationType.ReturnedToRcc]: "Returned to RCC",
+  [NotificationType.ReturnedToPartner]: "Returned to the partner rescue",
   [NotificationType.KennelMoveRequested]: "Kennel Move Requested",
   [NotificationType.KennelNeedsReset]: "Kennel Needs Reset",
   [NotificationType.DewormerDue]: "Dewormer",
@@ -285,7 +285,7 @@ export function getSubActions(notification: Notification): SubAction[] {
       return actions;
     }
     case NotificationType.BackAvailable:
-    case NotificationType.ReturnedToRcc:
+    case NotificationType.ReturnedToPartner:
     case NotificationType.PickedUp:
     case NotificationType.TransferredOut: {
       const task = notification.signTasks[0];
@@ -488,19 +488,22 @@ export function kindOf(notification: Notification): Kind {
   return hasOpenAction(notification) ? "action" : "info";
 }
 
-// A cat that has left (picked up / returned to RCC) is off the Cats page; of its
+// A cat that has left (picked up / returned to the partner rescue) is off the Cats page; of its
 // notifications only the one saying it left is still worth showing.
 export function isAboutDepartedCat(notification: Notification): boolean {
   return (
     notification.cat !== null &&
     !notification.cat.active &&
     notification.type !== NotificationType.PickedUp &&
-    notification.type !== NotificationType.ReturnedToRcc
+    notification.type !== NotificationType.ReturnedToPartner
   );
 }
 
 /** The card's type label. An Admin's post with steps reads "Task", one without "Announcement". */
-export function notificationTypeLabel(notification: Notification): string {
+export function notificationTypeLabel(notification: Notification, partnerName?: string): string {
+  if (notification.type === NotificationType.ReturnedToPartner && partnerName) {
+    return `Returned to ${partnerName}`;
+  }
   if (notification.type === NotificationType.Manual && notification.checklist) return "Task";
   return NOTIFICATION_TYPE_LABELS[notification.type];
 }

@@ -24,8 +24,9 @@ import CatForm from "./CatForm";
 import EditKennelMatesForm from "./EditKennelMatesForm";
 import SiblingsForm from "./SiblingsForm";
 import CatStatusForm from "./CatStatusForm";
-import ReturnToRccForm from "./ReturnToRccForm";
+import ReturnToPartnerForm from "./ReturnToPartnerForm";
 import ReadmitCatForm from "./ReadmitCatForm";
+import { usePartnerName } from "../lib/location";
 import TransferCatForm from "./TransferCatForm";
 import CatsTable, {
   CAT_SORT_COLUMNS,
@@ -45,7 +46,7 @@ type DialogState =
   | { mode: "edit-kennel-mates"; cat: Cat }
   | { mode: "siblings"; cat: Cat }
   | { mode: "status"; cat: Cat }
-  | { mode: "returned-to-rcc"; cat: Cat }
+  | { mode: "returned-to-partner"; cat: Cat }
   | { mode: "readmit"; cat: Cat }
   | { mode: "transfer"; cat: Cat }
   | null;
@@ -60,6 +61,7 @@ const STATUS_FILTERS: [CatStatusFilter, string][] = [
 ];
 
 export default function CatsPage() {
+  const partnerName = usePartnerName();
   const [dialog, setDialog] = useState<DialogState>(null);
   const [status, setStatus] = useState<CatStatusFilter>("current");
   const [search, setSearch] = useState("");
@@ -184,7 +186,7 @@ export default function CatsPage() {
         onEditKennelMates={(cat) => setDialog({ mode: "edit-kennel-mates", cat })}
         onManageSiblings={(cat) => setDialog({ mode: "siblings", cat })}
         onChangeStatus={(cat) => setDialog({ mode: "status", cat })}
-        onReturnToRcc={(cat) => setDialog({ mode: "returned-to-rcc", cat })}
+        onReturnToPartner={(cat) => setDialog({ mode: "returned-to-partner", cat })}
         onReadmit={(cat) => setDialog({ mode: "readmit", cat })}
         onTransfer={(cat) => setDialog({ mode: "transfer", cat })}
       />
@@ -206,8 +208,8 @@ export default function CatsPage() {
                       ? `Siblings — ${dialog.cat.name}`
                       : dialog?.mode === "status"
                         ? `Change Status — ${dialog.cat.name}`
-                        : dialog?.mode === "returned-to-rcc"
-                          ? `Return to RCC — ${dialog.cat.name}`
+                        : dialog?.mode === "returned-to-partner"
+                          ? `Return to ${partnerName} — ${dialog.cat.name}`
                           : dialog?.mode === "readmit"
                             ? `Bring Back — ${dialog.cat.name}`
                             : dialog?.mode === "transfer"
@@ -221,8 +223,8 @@ export default function CatsPage() {
               <SiblingsForm catId={dialog.cat.id} />
             ) : dialog?.mode === "status" ? (
               <CatStatusForm cat={dialog.cat} onSuccess={close} />
-            ) : dialog?.mode === "returned-to-rcc" ? (
-              <ReturnToRccForm cat={dialog.cat} onSuccess={close} />
+            ) : dialog?.mode === "returned-to-partner" ? (
+              <ReturnToPartnerForm cat={dialog.cat} onSuccess={close} />
             ) : dialog?.mode === "readmit" ? (
               <ReadmitCatForm cat={dialog.cat} onSuccess={close} />
             ) : dialog?.mode === "transfer" ? (
@@ -251,7 +253,7 @@ export default function CatsPage() {
               <AlertDialogDescription>
                 Delete {deletingCat?.name} permanently? This is for a cat added by mistake and
                 can&apos;t be undone. A cat with shift reports, photos or other history can&apos;t
-                be deleted; use Returned to RCC to take it off the roster instead.
+                be deleted; use Return to {partnerName} to take it off the roster instead.
               </AlertDialogDescription>
             </AlertDialogHeader>
             {deleteMutation.isError && (

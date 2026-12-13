@@ -15,7 +15,7 @@ import {
   completeSignTask,
   confirmPickup,
   createCatWithArrivalNotification,
-  returnCatToRcc,
+  returnCatToPartner,
 } from "../src/lib/catStatus.ts";
 import { markKennelNeedsReset } from "../src/lib/kennelResets.ts";
 import { createKennelMoveRequest } from "../src/lib/kennelMoveRequests.ts";
@@ -308,7 +308,7 @@ async function seedRoster(locationId: number) {
   console.log("Seeded roster: 8 kennels, 4 cats, 1 bonded pair of kennel mates");
 }
 
-// Exercises the real business-logic helpers (changeCatStatus, returnCatToRcc,
+// Exercises the real business-logic helpers (changeCatStatus, returnCatToPartner,
 // etc.) rather than inserting Notification rows directly, so the seeded data
 // obeys the same invariants the app enforces at runtime (e.g. a NeedsReset
 // kennel always has a matching open notification, or nobody could complete
@@ -512,7 +512,7 @@ async function seedNotifications(locationId: number) {
         orderBy: { id: "desc" },
       });
       await completeSignTask(tx, { signTaskId: tunaSign.id, actorId: volunteer.id });
-      await returnCatToRcc(tx, {
+      await returnCatToPartner(tx, {
         catId: tuna.id,
         reason: "Medical — referred back to RCC for treatment",
         actorId: admin.id,

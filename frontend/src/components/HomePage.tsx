@@ -28,7 +28,7 @@ import { Button, buttonVariants } from "./ui/button";
 import { Card } from "./ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
 import { Skeleton } from "./ui/skeleton";
-import { useIsLocationAdmin, useLocationStorageKey } from "../lib/location";
+import { useIsLocationAdmin, useLocationStorageKey, usePartnerName } from "../lib/location";
 
 const NEEDS_ACTION_SHOWN = 3;
 const ANNOUNCEMENTS_SHOWN = 2;
@@ -172,6 +172,7 @@ function ReportCard() {
 }
 
 function NeedsActionCard({ notifications }: { notifications: Notification[] | undefined }) {
+  const partnerName = usePartnerName();
   // Same rule as the Notifications page's "Needs action" chip, so the count
   // matches what "See all" shows.
   const open = (notifications ?? []).filter(
@@ -202,7 +203,9 @@ function NeedsActionCard({ notifications }: { notifications: Notification[] | un
       <ul className="divide-y">
         {open.slice(0, NEEDS_ACTION_SHOWN).map((n) => (
           <li key={n.id} className="py-2 first:pt-0 last:pb-0">
-            <span className="text-xs text-muted-foreground">{notificationTypeLabel(n)}</span>
+            <span className="text-xs text-muted-foreground">
+              {notificationTypeLabel(n, partnerName)}
+            </span>
             <p className="font-medium">{notificationHeadline(n)}</p>
           </li>
         ))}
@@ -212,6 +215,7 @@ function NeedsActionCard({ notifications }: { notifications: Notification[] | un
 }
 
 function MedicalCard({ notifications }: { notifications: Notification[] | undefined }) {
+  const partnerName = usePartnerName();
   // Same rule as the Notifications page's "Medical" chip: open medical
   // concerns, dewormer and probiotic reminders.
   const open = (notifications ?? []).filter(
@@ -229,7 +233,9 @@ function MedicalCard({ notifications }: { notifications: Notification[] | undefi
         <ul className="divide-y">
           {open.slice(0, NEEDS_ACTION_SHOWN).map((n) => (
             <li key={n.id} className="py-2 first:pt-0 last:pb-0">
-              <span className="text-xs text-muted-foreground">{notificationTypeLabel(n)}</span>
+              <span className="text-xs text-muted-foreground">
+                {notificationTypeLabel(n, partnerName)}
+              </span>
               <p className="font-medium">{notificationHeadline(n)}</p>
               {n.type === NotificationType.MedicalConcern && n.message && (
                 <p className="line-clamp-2 text-sm text-muted-foreground">{n.message}</p>

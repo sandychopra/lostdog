@@ -4,6 +4,7 @@ import {
   EMAIL_SETTING_LABELS,
   type EmailSettingKey,
 } from "shared/constants/emailSetting.ts";
+import { partnerRescueLabel } from "shared/constants/partnerRescue.ts";
 import { emailSettingKeySchema, updateEmailSettingSchema } from "shared/schemas/emailSettings.ts";
 import { locationEmailDeliverySchema } from "shared/schemas/organizations.ts";
 import { currentUser } from "../middleware/requireAuth.ts";
@@ -29,16 +30,24 @@ router.get("/", requireLocationAdmin, async (req, res: Response) => {
     disabledEmailKeys(locationId),
     prisma.location.findUniqueOrThrow({
       where: { id: locationId },
-      select: { notificationEmails: true, timeZone: true },
+      select: { notificationEmails: true, timeZone: true, organizationId: true },
     }),
   ]);
+  const organization = await prisma.organization.findUnique({
+    where: { id: location.organizationId },
+  });
+  // "Returned to RCC" for an organization whose partner rescue is the RCC.
+  const labelFor = (key: EmailSettingKey) =>
+    key === "ReturnedToPartner"
+      ? `Returned to ${partnerRescueLabel(organization?.partnerRescueName)}`
+      : EMAIL_SETTING_LABELS[key];
   res.json({
-    delivery: location,
+    delivery: { notificationEmails: location.notificationEmails, timeZone: location.timeZone },
     groups: EMAIL_SETTING_GROUPS.map((group) => ({
       title: group.title,
       settings: group.keys.map((key) => ({
         key,
-        label: EMAIL_SETTING_LABELS[key],
+        label: labelFor(key),
         enabled: !disabled.has(key),
       })),
     })),

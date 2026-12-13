@@ -1,4 +1,5 @@
 import { CatStatus } from "shared/constants/catStatus.ts";
+import { partnerRescueLabel } from "shared/constants/partnerRescue.ts";
 import { SignAction } from "shared/constants/signAction.ts";
 import { NotificationType } from "shared/constants/notificationType.ts";
 import { TaskState } from "shared/constants/taskState.ts";
@@ -21,6 +22,18 @@ export class PickupUndoConflictError extends Error {}
 export class InvalidTransferError extends Error {}
 
 /** Cards after which a cat starts with no sign up: it came back, or came from another location. */
+/** The partner rescue's name for a location's organization ("RCC"), for activity text. */
+async function partnerOf(tx: Tx, locationId: number): Promise<string> {
+  const location = await tx.location.findUnique({
+    where: { id: locationId },
+    select: { organizationId: true },
+  });
+  const organization = location
+    ? await tx.organization.findUnique({ where: { id: location.organizationId } })
+    : null;
+  return partnerRescueLabel(organization?.partnerRescueName);
+}
+
 export const FRESH_START_TYPES: NotificationType[] = [
   NotificationType.Readmitted,
   NotificationType.TransferredIn,
@@ -521,12 +534,13 @@ export async function undoPickup(tx: Tx, args: { catId: number; actorId: string 
   return tx.cat.findUniqueOrThrow({ where: { id: args.catId } });
 }
 
-/** Returns a Cat to the RCC: deactivates it and mirrors the same sign-task/notification rules as a status change. */
-export async function returnCatToRcc(
+/** Returns a Cat to its organization's partner rescue (e.g. the RCC): deactivates it and mirrors the same sign-task/notification rules as a status change. */
+export async function returnCatToPartner(
   tx: Tx,
   args: { catId: number; reason?: string; actorId: string },
 ) {
   const cat = await tx.cat.findUniqueOrThrow({ where: { id: args.catId } });
+  const partner = await partnerOf(tx, cat.locationId);
   const kennelId = await effectiveKennelId(tx, cat);
 
   await cancelOpenSignTasks(tx, args.catId);
@@ -536,7 +550,11 @@ export async function returnCatToRcc(
   await closeOpenCatNotifications(tx, args.catId, args.actorId);
 
   const notification = await tx.notification.create({
-    data: { locationId: cat.locationId, type: NotificationType.ReturnedToRcc, catId: args.catId },
+    data: {
+      locationId: cat.locationId,
+      type: NotificationType.ReturnedToPartner,
+      catId: args.catId,
+    },
   });
   const hasSignTask = await maybeCreateRemoveSignTask(tx, {
     catId: args.catId,
@@ -555,7 +573,7 @@ export async function returnCatToRcc(
       catId: args.catId,
       kennelMatesId: cat.kennelMatesId,
       actorId: args.actorId,
-      reason: "returned to RCC",
+      reason: `returned to ${partner}`,
     });
     kennelNowEmpty = result.catsLeftInKennel === 0;
   }
@@ -567,7 +585,7 @@ export async function returnCatToRcc(
     tx,
     args.catId,
     args.actorId,
-    args.reason ? `Returned to RCC: ${args.reason}` : "Returned to RCC",
+    args.reason ? `Returned to ${partner}: ${args.reason}` : `Returned to ${partner}`,
   );
 
   return tx.cat.update({
@@ -605,7 +623,10 @@ export async function readmitCat(
   if (cat.active) {
     throw new InvalidReadmitError(`Cat ${args.catId} is already at PetSmart`);
   }
-  const leftAs = cat.status === CatStatus.PickedUp ? "Picked up" : "Returned to RCC";
+  const leftAs =
+    cat.status === CatStatus.PickedUp
+      ? "Picked up"
+      : `Returned to ${await partnerOf(tx, cat.locationId)}`;
 
   await tx.cat.update({
     where: { id: args.catId },
@@ -699,7 +720,7 @@ export async function completeSignTask(tx: Tx, args: { signTaskId: number; actor
   });
 
   // The task was the card's last thing to do: a remove-sign task closes its
-  // BackAvailable/ReturnedToRcc/PickedUp card, and posting the pending sign
+  // BackAvailable/ReturnedToPartner/PickedUp card, and posting the pending sign
   // closes the PendingAdoption card. (PostAdopted doesn't — the Adopted card
   // still has the pickup to do.)
   if (resolvesItsNotification(updated.action)) {

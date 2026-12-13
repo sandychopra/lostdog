@@ -62,6 +62,10 @@ export interface AccessibleOrganization {
   id: number;
   name: string;
   slug: string;
+  /** "RCC": where cats go back to when they leave without being adopted. */
+  partnerRescueName: string | null;
+  /** Has a logo, served at /api/organizations/:id/logo (`logoVersion` changes when it does). */
+  logoVersion: string | null;
   /** The user is an admin of the whole organization (or a super admin). */
   isAdmin: boolean;
   locations: { id: number; name: string; slug: string; role: LocationRole }[];
@@ -94,6 +98,8 @@ export async function accessibleOrganizations(user: AccessUser): Promise<Accessi
       id: true,
       name: true,
       slug: true,
+      partnerRescueName: true,
+      logoKey: true,
       memberships: { where: { userId: user.id }, select: { role: true } },
       locations: {
         where: { archivedAt: null },
@@ -114,6 +120,8 @@ export async function accessibleOrganizations(user: AccessUser): Promise<Accessi
       id: org.id,
       name: org.name,
       slug: org.slug,
+      partnerRescueName: org.partnerRescueName,
+      logoVersion: org.logoKey ? (org.logoKey.split("/").pop()?.slice(0, 8) ?? null) : null,
       isAdmin,
       locations: org.locations.flatMap((location) => {
         const role = isAdmin ? LocationRole.Admin : location.memberships[0]?.role;

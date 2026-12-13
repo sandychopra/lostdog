@@ -18,6 +18,15 @@ import { hasPassword, sendPasswordLink } from "../lib/passwordLinks.ts";
 import { logActivity } from "../lib/activityLog.ts";
 import { renderOrganizationAdminEmail } from "../lib/emailTemplates.ts";
 import { isUniqueViolation } from "../lib/prismaErrors.ts";
+import { storage } from "../lib/storage.ts";
+import { queueStorageDeletes } from "../lib/storageDeletes.ts";
+import { detectImageType } from "../lib/imageType.ts";
+import {
+  buildImageKey,
+  discardStoredImage,
+  imageUpload,
+  uploadLimiter,
+} from "../lib/imageUpload.ts";
 
 // Platform setup, for the super admin only: organizations, their locations,
 // and who administers each organization. Not location-scoped.
@@ -85,7 +94,9 @@ router.post("/organizations", async (req, res: Response) => {
     return;
   }
   try {
-    const organization = await prisma.organization.create({ data: { name: data.name, slug } });
+    const organization = await prisma.organization.create({
+      data: { name: data.name, slug, partnerRescueName: data.partnerRescueName },
+    });
     res.status(201).json({ organization });
   } catch (error) {
     if (isUniqueViolation(error)) {
@@ -109,12 +120,65 @@ router.put("/organizations/:id", async (req, res: Response) => {
     where: { id: existing.id },
     data: {
       name: data.name,
+      partnerRescueName: data.partnerRescueName,
       ...(data.archived !== undefined && {
         archivedAt: data.archived ? (existing.archivedAt ?? new Date()) : null,
       }),
     },
   });
   res.json({ organization });
+});
+
+// The organization's logo, shown beside its name in the app. Replacing or
+// removing it queues the old file for deletion.
+router.post(
+  "/organizations/:id/logo",
+  uploadLimiter,
+  imageUpload.single("logo"),
+  async (req, res: Response) => {
+    const id = parseId(req.params.id);
+    const organization =
+      id === null ? null : await prisma.organization.findUnique({ where: { id } });
+    if (!organization) {
+      res.status(404).json({ error: "Organization not found" });
+      return;
+    }
+    if (!req.file) {
+      res.status(400).json({ error: "No logo uploaded" });
+      return;
+    }
+    const contentType = detectImageType(req.file.buffer);
+    if (!contentType) {
+      res.status(415).json({ error: "The logo must be a JPEG, PNG, GIF, WebP, or HEIC image" });
+      return;
+    }
+    const key = buildImageKey(`organizations/${organization.id}`, req.file.originalname);
+    await storage.put(key, req.file.buffer, contentType);
+    try {
+      await prisma.$transaction(async (tx) => {
+        await tx.organization.update({ where: { id: organization.id }, data: { logoKey: key } });
+        if (organization.logoKey) await queueStorageDeletes(tx, [organization.logoKey]);
+      });
+    } catch (error) {
+      await discardStoredImage(key, null);
+      throw error;
+    }
+    res.status(201).json({ logoKey: key });
+  },
+);
+
+router.delete("/organizations/:id/logo", async (req, res: Response) => {
+  const id = parseId(req.params.id);
+  const organization = id === null ? null : await prisma.organization.findUnique({ where: { id } });
+  if (!organization?.logoKey) {
+    res.status(404).json({ error: "No logo to remove" });
+    return;
+  }
+  await prisma.$transaction(async (tx) => {
+    await tx.organization.update({ where: { id: organization.id }, data: { logoKey: null } });
+    await queueStorageDeletes(tx, [organization.logoKey!]);
+  });
+  res.json({ message: "Logo removed" });
 });
 
 // Makes someone an admin of the whole organization (Admin at all its

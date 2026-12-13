@@ -26,6 +26,21 @@ mock.module("../lib/mailer.ts", () => ({
   mailer: { send: async (message: EmailMessage) => void mailSent.push(message) },
 }));
 
+const stored = new Map<string, Buffer>();
+mock.module("../lib/storage.ts", () => ({
+  storage: {
+    put: async (key: string, data: Buffer) => void stored.set(key, data),
+    get: async () => null,
+    delete: async (key: string) => void stored.delete(key),
+    signedUrl: async () => null,
+    list: async function* () {},
+  },
+}));
+const sharp = (await import("sharp")).default;
+const png = await sharp({ create: { width: 2, height: 2, channels: 3, background: "#fff" } })
+  .png()
+  .toBuffer();
+
 const { default: router } = await import("./admin.ts");
 const server = await serveRouter("/api/admin", router);
 afterAll(() => server.close());
@@ -205,5 +220,59 @@ describe("locations", () => {
       notificationEmails: ["a@example.org"],
     });
     expect(db.get("location", 1).archivedAt).toBeInstanceOf(Date);
+  });
+});
+
+describe("partner rescue and logo", () => {
+  test("an organization keeps its partner rescue's name, and a blank clears it", async () => {
+    await server.call("PUT", "/organizations/1", superAdmin, {
+      name: "Lost Dog",
+      partnerRescueName: " RCC ",
+    });
+    expect(db.get("organization", 1).partnerRescueName).toBe("RCC");
+    await server.call("PUT", "/organizations/1", superAdmin, {
+      name: "Lost Dog",
+      partnerRescueName: "",
+    });
+    expect(db.get("organization", 1).partnerRescueName).toBeNull();
+  });
+
+  function uploadLogo(file: Buffer, type = "image/png") {
+    const form = new FormData();
+    form.append("logo", new Blob([new Uint8Array(file)], { type }), "logo.png");
+    return fetch(`${server.url}/organizations/1/logo`, {
+      method: "POST",
+      headers: {
+        "x-test-user-id": "root",
+        "x-test-user-role": "Admin",
+        "x-test-super-admin": "true",
+      },
+      body: form,
+    });
+  }
+
+  test("uploading a logo stores it, and replacing it queues the old file for deletion", async () => {
+    expect((await uploadLogo(png)).status).toBe(201);
+    const first = db.get("organization", 1).logoKey as string;
+    expect(first).toStartWith("organizations/1/");
+    expect(stored.has(first)).toBe(true);
+
+    expect((await uploadLogo(png)).status).toBe(201);
+    expect(db.get("organization", 1).logoKey).not.toBe(first);
+    expect(db.rows("pendingStorageDelete").map((r) => r.key)).toEqual([first]);
+  });
+
+  test("a file that isn't an image is refused", async () => {
+    const res = await uploadLogo(Buffer.from("not an image"), "text/plain");
+    expect([400, 415]).toContain(res.status);
+    expect(db.get("organization", 1).logoKey ?? null).toBeNull();
+  });
+
+  test("removing the logo queues its file for deletion", async () => {
+    db.get("organization", 1).logoKey = "organizations/1/old.png";
+    const res = await server.call("DELETE", "/organizations/1/logo", superAdmin);
+    expect(res.status).toBe(200);
+    expect(db.get("organization", 1).logoKey).toBeNull();
+    expect(db.rows("pendingStorageDelete").map((r) => r.key)).toEqual(["organizations/1/old.png"]);
   });
 });

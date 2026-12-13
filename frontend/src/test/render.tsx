@@ -24,7 +24,13 @@ export function testLocationContext({
     name: "Test Location",
     slug: "test-location",
     role,
-    organization: { id: 1, name: "Test Rescue", isAdmin: isOrganizationAdmin },
+    organization: {
+      id: 1,
+      name: "Test Rescue",
+      isAdmin: isOrganizationAdmin,
+      partnerRescueName: "RCC",
+      logoVersion: null,
+    },
   };
   return {
     me: {
@@ -34,6 +40,8 @@ export function testLocationContext({
           id: 1,
           name: "Test Rescue",
           slug: "test-rescue",
+          partnerRescueName: "RCC",
+          logoVersion: null,
           isAdmin: isOrganizationAdmin,
           locations: [active],
         },

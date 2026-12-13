@@ -6,10 +6,11 @@ import {
   updateCatSchema,
   updateGroupedCatSchema,
 } from "shared/schemas/cats.ts";
-import { changeCatStatusSchema, returnToRccSchema } from "shared/schemas/catStatus.ts";
+import { changeCatStatusSchema, returnToPartnerSchema } from "shared/schemas/catStatus.ts";
 import { DewormerStatus } from "shared/constants/dewormerStatus.ts";
 import { CatStatus } from "shared/constants/catStatus.ts";
 import { LocationRole } from "shared/constants/locationRole.ts";
+import { partnerRescueLabel } from "shared/constants/partnerRescue.ts";
 import { ActivityAction, ActivityEntityType } from "shared/constants/activityLog.ts";
 import { currentUser } from "../middleware/requireAuth.ts";
 import { validate } from "../lib/validate.ts";
@@ -26,7 +27,7 @@ import {
   InvalidTransferError,
   PickupUndoConflictError,
   readmitCat,
-  returnCatToRcc,
+  returnCatToPartner,
   transferCat,
   undoPickup,
 } from "../lib/catStatus.ts";
@@ -50,7 +51,7 @@ const router = Router();
 // Every route acts in the request's location (X-Location-Id); see requireLocation.
 router.use(requireLocation);
 
-// The Returned-to-RCC reason is Admin-only (volunteers just see that the kennel
+// The returned-to-partner reason is Admin-only (volunteers just see that the kennel
 // needs a reset), so strip it from any cat a non-Admin can fetch.
 function forViewer<T extends { inactiveReason: string | null }>(
   cat: T,
@@ -235,6 +236,15 @@ router.get("/:id/history", async (req, res: Response) => {
   res.json({ history: reports });
 });
 
+/** The location's partner rescue ("RCC"), for messages. */
+async function partnerNameAt(locationId: number): Promise<string> {
+  const location = await prisma.location.findUnique({ where: { id: locationId } });
+  const organization = location
+    ? await prisma.organization.findUnique({ where: { id: location.organizationId } })
+    : null;
+  return partnerRescueLabel(organization?.partnerRescueName);
+}
+
 const kennelOccupied = {
   error: "That kennel is already occupied",
   code: "KENNEL_OCCUPIED",
@@ -412,7 +422,7 @@ router.delete("/:id", requireLocationAdmin, async (req, res: Response) => {
   ].filter(Boolean);
   if (history.length > 0) {
     res.status(409).json({
-      error: `${existing.name} appears in ${history.join(", ")}, so deleting would erase that history. Use Returned to RCC to take ${existing.name} off the roster instead.`,
+      error: `${existing.name} appears in ${history.join(", ")}, so deleting would erase that history. Use Return to ${await partnerNameAt(existing.locationId)} to take ${existing.name} off the roster instead.`,
     });
     return;
   }
@@ -531,10 +541,10 @@ router.patch("/:id/status", async (req, res: Response) => {
   }
 });
 
-router.patch("/:id/returned-to-rcc", async (req, res: Response) => {
+router.patch("/:id/returned-to-partner", async (req, res: Response) => {
   const id = Number(req.params.id);
 
-  const data = validate(returnToRccSchema, req.body, res);
+  const data = validate(returnToPartnerSchema, req.body, res);
   if (!data) return;
 
   const existing = await prisma.cat.findFirst({
@@ -551,7 +561,7 @@ router.patch("/:id/returned-to-rcc", async (req, res: Response) => {
   const actorId = currentUser(req).id;
 
   const cat = await prisma.$transaction(async (tx) => {
-    await returnCatToRcc(tx, { catId: id, reason: data.reason, actorId });
+    await returnCatToPartner(tx, { catId: id, reason: data.reason, actorId });
     return tx.cat.findUniqueOrThrow({ where: { id }, include: catInclude });
   });
 

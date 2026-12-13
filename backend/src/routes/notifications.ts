@@ -461,7 +461,7 @@ router.patch("/:id/reopen", requireLocationAdmin, async (req, res: Response) => 
 const SIGN_ONLY_TYPES: NotificationType[] = [
   NotificationType.PendingAdoption,
   NotificationType.BackAvailable,
-  NotificationType.ReturnedToRcc,
+  NotificationType.ReturnedToPartner,
   NotificationType.PickedUp,
   NotificationType.TransferredOut,
 ];

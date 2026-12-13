@@ -3,7 +3,7 @@ export const NotificationType = {
   PendingAdoption: "PendingAdoption",
   Adopted: "Adopted",
   BackAvailable: "BackAvailable",
-  ReturnedToRcc: "ReturnedToRcc",
+  ReturnedToPartner: "ReturnedToPartner",
   KennelMoveRequested: "KennelMoveRequested",
   KennelNeedsReset: "KennelNeedsReset",
   DewormerDue: "DewormerDue",

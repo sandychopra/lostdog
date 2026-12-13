@@ -15,6 +15,8 @@ const twoOrgs: Me = {
       id: 1,
       name: "Lost Dog",
       slug: "lost-dog",
+      partnerRescueName: "RCC",
+      logoVersion: null,
       isAdmin: false,
       locations: [
         { id: 1, name: "7 Corners", slug: "7-corners", role: "Volunteer" },
@@ -25,6 +27,8 @@ const twoOrgs: Me = {
       id: 2,
       name: "Demo Paws",
       slug: "demo-paws",
+      partnerRescueName: null,
+      logoVersion: null,
       isAdmin: false,
       locations: [{ id: 3, name: "Springfield", slug: "springfield", role: "Volunteer" }],
     },
@@ -40,7 +44,16 @@ function contextFor(me: Me, activeId: number | null): LocationContextValue {
     me,
     active:
       org && location
-        ? { ...location, organization: { id: org.id, name: org.name, isAdmin: org.isAdmin } }
+        ? {
+            ...location,
+            organization: {
+              id: org.id,
+              name: org.name,
+              isAdmin: org.isAdmin,
+              partnerRescueName: org.partnerRescueName,
+              logoVersion: org.logoVersion,
+            },
+          }
         : null,
     setActiveLocationId: mock(() => {}),
   };
