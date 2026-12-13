@@ -6,6 +6,7 @@ import { readmitCatSchema, type ReadmitCatInput } from "shared/schemas/cats.ts";
 import { CatStatus } from "shared/constants/catStatus.ts";
 import { DEWORMER_STATUS_LABELS, DewormerStatus } from "shared/constants/dewormerStatus.ts";
 import { api } from "../lib/api";
+import { usePartnerName } from "../lib/location";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
@@ -22,7 +23,7 @@ const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
 const joinNames = (cats: readonly { name: string }[]) => listFormat.format(cats.map((c) => c.name));
 
 interface ReadmitCatFormProps {
-  /** A cat that has left PetSmart (returned to RCC or picked up). */
+  /** A cat that has left PetSmart (returned to the partner rescue or picked up). */
   cat: Pick<
     Cat,
     "id" | "name" | "status" | "dewormerStatus" | "dewormerDueDate" | "needsProbiotic"
@@ -36,7 +37,8 @@ interface ReadmitCatFormProps {
  */
 export default function ReadmitCatForm({ cat, onSuccess }: ReadmitCatFormProps) {
   const queryClient = useQueryClient();
-  const leftAs = cat.status === CatStatus.PickedUp ? "picked up" : "returned to RCC";
+  const partnerName = usePartnerName();
+  const leftAs = cat.status === CatStatus.PickedUp ? "picked up" : `returned to ${partnerName}`;
 
   const { data: kennels } = useQuery({
     queryKey: ["kennels"],

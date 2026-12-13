@@ -11,6 +11,15 @@ mock.module("../lib/prisma.ts", () => ({
 mock.module("../middleware/requireAuth.ts", () => fakeAuthModule);
 mock.module("../middleware/requireLocation.ts", () => fakeLocationModule);
 
+// Where the caller is an Admin, for transfers: location id → organization.
+let adminAt: Record<number, number> = {};
+mock.module("../lib/locationAccess.ts", () => ({
+  resolveLocationAccess: async (_user: unknown, locationId: number) =>
+    adminAt[locationId] === undefined
+      ? null
+      : { id: locationId, organizationId: adminAt[locationId], role: "Admin", via: "organization" },
+}));
+
 const { default: router } = await import("./cats.ts");
 const server = await serveRouter("/api/cats", router);
 afterAll(() => server.close());
@@ -295,5 +304,87 @@ describe("PATCH /api/cats/:id/undo-pickup", () => {
 
     expect(res.status).toBe(409);
     expect(res.body.error).toContain("reset");
+  });
+});
+
+describe("PATCH /api/cats/:id/transfer", () => {
+  beforeEach(() => {
+    db.insert("location", { id: 1, organizationId: 1, name: "7 Corners", archivedAt: null });
+    db.insert("location", { id: 2, organizationId: 1, name: "Fairfax", archivedAt: null });
+    adminAt = { 1: 1, 2: 1 };
+  });
+
+  test("an Admin at both locations moves the cat into a kennel there", async () => {
+    const { cat } = seedCat();
+    const there = db.insert("kennel", {
+      locationId: 2,
+      number: 4,
+      state: "Ready",
+      deletedAt: null,
+    });
+
+    const res = await server.call("PATCH", `/${cat.id}/transfer`, admin, {
+      toLocationId: 2,
+      kennelId: there.id,
+    });
+
+    expect(res.status).toBe(200);
+    expect(db.get("cat", cat.id)).toMatchObject({ locationId: 2, kennelId: there.id });
+  });
+
+  test("someone who isn't an Admin at the destination can't", async () => {
+    adminAt = { 1: 1 };
+    const { cat } = seedCat();
+    const there = db.insert("kennel", {
+      locationId: 2,
+      number: 4,
+      state: "Ready",
+      deletedAt: null,
+    });
+
+    const res = await server.call("PATCH", `/${cat.id}/transfer`, admin, {
+      toLocationId: 2,
+      kennelId: there.id,
+    });
+
+    expect(res.status).toBe(404);
+    expect(db.get("cat", cat.id).locationId).toBe(1);
+  });
+
+  test("the kennel must be the destination's", async () => {
+    const { cat } = seedCat();
+    const here = db.insert("kennel", { locationId: 1, number: 9, state: "Ready", deletedAt: null });
+
+    const res = await server.call("PATCH", `/${cat.id}/transfer`, admin, {
+      toLocationId: 2,
+      kennelId: here.id,
+    });
+
+    expect(res.status).toBe(404);
+  });
+
+  test("a Volunteer can't move cats", async () => {
+    const { cat } = seedCat();
+    const res = await server.call(
+      "PATCH",
+      `/${cat.id}/transfer`,
+      { id: "vol", role: "Volunteer" },
+      {
+        toLocationId: 2,
+        kennelId: 1,
+      },
+    );
+    expect(res.status).toBe(403);
+  });
+
+  test("transfer targets list the other locations with their kennels", async () => {
+    db.insert("kennel", { locationId: 2, number: 1, state: "Ready", deletedAt: null });
+
+    const res = await server.call("GET", "/transfer-targets", admin);
+
+    expect(res.status).toBe(200);
+    expect(res.body.locations).toEqual([
+      { id: 2, name: "Fairfax", kennels: [expect.objectContaining({ number: 1, occupants: [] })] },
+    ]);
   });
 });

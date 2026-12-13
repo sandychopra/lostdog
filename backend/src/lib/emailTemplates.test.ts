@@ -22,7 +22,7 @@ const location = {
   name: "7 Corners",
   timeZone: "America/New_York",
   notificationEmails: ["team@example.org"],
-  organization: { name: "Rescue" },
+  organization: { name: "Rescue", partnerRescueName: "RCC" },
 };
 
 function notification(overrides: Partial<NotificationForEmail>): NotificationForEmail {

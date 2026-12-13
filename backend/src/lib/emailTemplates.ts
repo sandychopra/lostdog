@@ -12,6 +12,7 @@ import {
 } from "shared/constants/catEntrySummary.ts";
 import type { Prisma } from "../generated/prisma/client.ts";
 import type { EmailContent, EmailMessage } from "./mailer.ts";
+import { partnerRescueLabel } from "shared/constants/partnerRescue.ts";
 
 const catSelect = { select: { id: true, name: true } } as const;
 const kennelSelect = { select: { id: true, number: true } } as const;
@@ -23,7 +24,7 @@ const locationEmailSelect = {
     name: true,
     timeZone: true,
     notificationEmails: true,
-    organization: { select: { name: true } },
+    organization: { select: { name: true, partnerRescueName: true } },
   },
 } as const;
 
@@ -94,13 +95,15 @@ export const EMAILED_NOTIFICATION_TYPES = [
   NotificationType.PendingAdoption,
   NotificationType.Adopted,
   NotificationType.BackAvailable,
-  NotificationType.ReturnedToRcc,
+  NotificationType.ReturnedToPartner,
   NotificationType.PickedUp,
   NotificationType.KennelMoveRequested,
   NotificationType.KennelNeedsReset,
   NotificationType.Manual,
   NotificationType.MedicalConcern,
   NotificationType.Readmitted,
+  NotificationType.TransferredOut,
+  NotificationType.TransferredIn,
 ] as const;
 
 const SHIFT_LABELS: Record<string, string> = {
@@ -168,6 +171,7 @@ export function renderNotificationEmail(notification: NotificationForEmail): Ema
     notification.kennel?.number;
   const lines: string[] = [];
   let subject: string;
+  const partner = partnerRescueLabel(notification.location.organization.partnerRescueName);
 
   switch (notification.type) {
     case NotificationType.NewArrival:
@@ -198,9 +202,19 @@ export function renderNotificationEmail(notification: NotificationForEmail): Ema
       lines.push(`${catName} is back available for adoption.`);
       if (kennelNumber !== undefined) lines.push(`Kennel: ${kennelNumber}`);
       break;
-    case NotificationType.ReturnedToRcc:
-      subject = `${catName} returned to RCC`;
-      lines.push(`${catName} is returning to the RCC and is no longer at this location.`);
+    case NotificationType.TransferredOut:
+      subject = `${catName} moved to another location`;
+      lines.push(`${notification.message ?? `${catName} moved to another location`}.`);
+      lines.push(`${catName} is no longer at ${notification.location.name}.`);
+      break;
+    case NotificationType.TransferredIn:
+      subject = `Arrived from another location: ${catName}`;
+      lines.push(`${notification.message ?? `${catName} moved here`}.`);
+      if (kennelNumber !== undefined) lines.push(`Kennel: ${kennelNumber}`);
+      break;
+    case NotificationType.ReturnedToPartner:
+      subject = `${catName} returned to ${partner}`;
+      lines.push(`${catName} is returning to ${partner} and is no longer at this location.`);
       break;
     case NotificationType.PickedUp:
       subject = `${catName} has been picked up`;
@@ -454,6 +468,25 @@ export function renderAddedToLocationEmail(
       `Hi ${user.name},`,
       "",
       `An admin added you to ${location.name} (${location.organizationName}) in Biscuits. Sign in with your usual email and password, then pick ${location.name} from the location menu:`,
+      "",
+      url,
+    ].join("\n"),
+  };
+}
+
+/** Sent when the super admin makes an existing account an organization admin. */
+export function renderOrganizationAdminEmail(
+  user: { name: string; email: string },
+  organization: { name: string },
+  url: string,
+): EmailMessage {
+  return {
+    to: user.email,
+    subject: `You're now an admin of ${organization.name}`,
+    text: [
+      `Hi ${user.name},`,
+      "",
+      `You're now an admin of ${organization.name} in Biscuits, so you can manage every one of its locations. Sign in with your usual email and password, then pick a location from the menu under "Biscuits":`,
       "",
       url,
     ].join("\n"),

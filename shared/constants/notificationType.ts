@@ -3,7 +3,7 @@ export const NotificationType = {
   PendingAdoption: "PendingAdoption",
   Adopted: "Adopted",
   BackAvailable: "BackAvailable",
-  ReturnedToRcc: "ReturnedToRcc",
+  ReturnedToPartner: "ReturnedToPartner",
   KennelMoveRequested: "KennelMoveRequested",
   KennelNeedsReset: "KennelNeedsReset",
   DewormerDue: "DewormerDue",
@@ -12,6 +12,8 @@ export const NotificationType = {
   Manual: "Manual",
   MedicalConcern: "MedicalConcern",
   Readmitted: "Readmitted",
+  TransferredOut: "TransferredOut",
+  TransferredIn: "TransferredIn",
 } as const;
 
 export type NotificationType = (typeof NotificationType)[keyof typeof NotificationType];

@@ -1,32 +1,34 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { returnToRccSchema, type ReturnToRccInput } from "shared/schemas/catStatus.ts";
+import { returnToPartnerSchema, type ReturnToPartnerInput } from "shared/schemas/catStatus.ts";
 import { api } from "../lib/api";
+import { usePartnerName } from "../lib/location";
 import { Button } from "./ui/button";
 import { Label } from "./ui/label";
 import { Textarea } from "./ui/textarea";
 import ErrorAlert from "./ErrorAlert";
 import { kennelMatesLabel, type Cat } from "./CatsTable";
 
-interface ReturnToRccFormProps {
+interface ReturnToPartnerFormProps {
   cat: Cat;
   onSuccess: () => void;
 }
 
-export default function ReturnToRccForm({ cat, onSuccess }: ReturnToRccFormProps) {
+export default function ReturnToPartnerForm({ cat, onSuccess }: ReturnToPartnerFormProps) {
+  const partnerName = usePartnerName();
   const queryClient = useQueryClient();
   const mates = cat.kennelMatesId !== null ? kennelMatesLabel(cat) : "";
   const kennel = cat.kennelMates?.kennel ? `kennel ${cat.kennelMates.kennel.number}` : "the kennel";
 
   const form = useForm({
-    resolver: zodResolver(returnToRccSchema),
+    resolver: zodResolver(returnToPartnerSchema),
     defaultValues: { reason: "" },
   });
 
   const mutation = useMutation({
-    mutationFn: async (payload: ReturnToRccInput) => {
-      const { data } = await api.patch(`/api/cats/${cat.id}/returned-to-rcc`, payload);
+    mutationFn: async (payload: ReturnToPartnerInput) => {
+      const { data } = await api.patch(`/api/cats/${cat.id}/returned-to-partner`, payload);
       return data.cat;
     },
     onSuccess: () => {
@@ -58,11 +60,11 @@ export default function ReturnToRccForm({ cat, onSuccess }: ReturnToRccFormProps
       </div>
       <div className="shrink-0 space-y-4 pt-4">
         {mutation.error && (
-          <ErrorAlert error={mutation.error} fallback="Failed to return cat to RCC" />
+          <ErrorAlert error={mutation.error} fallback={`Failed to return cat to ${partnerName}`} />
         )}
         <div className="flex justify-end">
           <Button type="submit" variant="destructive" disabled={mutation.isPending}>
-            {mutation.isPending ? "Saving..." : "Return to RCC"}
+            {mutation.isPending ? "Saving..." : `Return to ${partnerName}`}
           </Button>
         </div>
       </div>

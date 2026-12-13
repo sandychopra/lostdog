@@ -126,7 +126,7 @@ enum NotificationType {
   PendingAdoption
   Adopted
   BackAvailable
-  ReturnedToRcc
+  ReturnedToPartner
   KennelMoveRequested
   KennelNeedsReset
   DewormerDue
@@ -139,6 +139,11 @@ enum NotificationType {
   // An Admin brought a cat that had left (returned to RCC or picked up) back
   // onto the roster. Informational, created already resolved.
   Readmitted
+  // An organization admin moved a cat to another of the organization's
+  // locations. Out is posted at the old location (with a remove-sign task if
+  // a sign is still up); In at the new one, informational.
+  TransferredOut
+  TransferredIn
 }
 
 // Shared by SignTask and KennelMoveRequest — both are volunteer-completable
@@ -205,6 +210,7 @@ model User {
   updatedEmailSettings      EmailSetting[]
   locationMemberships       LocationMembership[]
   organizationMemberships   OrganizationMembership[]
+  catTransfers              CatTransfer[]
 
   @@unique([email])
   @@map("user")
@@ -264,12 +270,17 @@ model Verification {
 // super admin creates one. Its admins (OrganizationMembership) act as Admin at
 // every one of its locations.
 model Organization {
-  id         Int       @id @default(autoincrement())
-  name       String
-  slug       String    @unique
-  archivedAt DateTime? @map("archived_at")
-  createdAt  DateTime  @default(now()) @map("created_at")
-  updatedAt  DateTime  @updatedAt @map("updated_at")
+  id                Int       @id @default(autoincrement())
+  name              String
+  slug              String    @unique
+  /// The rescue its cats go back to when they leave without being adopted
+  /// ("RCC" for Lost Dog). Shown as "Return to …"; null reads "the partner rescue".
+  partnerRescueName String?   @map("partner_rescue_name")
+  /// Storage key of its logo (PhotoStorage), shown beside its name in the app.
+  logoKey           String?   @map("logo_key")
+  archivedAt        DateTime? @map("archived_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
 
   locations   Location[]
   memberships OrganizationMembership[]
@@ -309,6 +320,8 @@ model Location {
   reminders          Reminder[]
   emailSettings      EmailSetting[]
   feedback           Feedback[]
+  transfersOut       CatTransfer[]         @relation("CatTransferFrom")
+  transfersIn        CatTransfer[]         @relation("CatTransferTo")
 
   @@unique([organizationId, slug])
   @@index([organizationId])
@@ -349,6 +362,25 @@ model LocationMembership {
 }
 
 // --- Roster ---
+
+// A cat moved between two locations of one organization (same Cat record).
+// Its history stays where it happened; this row is the trail.
+model CatTransfer {
+  id              Int      @id @default(autoincrement())
+  catId           Int      @map("cat_id")
+  cat             Cat      @relation(fields: [catId], references: [id])
+  fromLocationId  Int      @map("from_location_id")
+  fromLocation    Location @relation("CatTransferFrom", fields: [fromLocationId], references: [id])
+  toLocationId    Int      @map("to_location_id")
+  toLocation      Location @relation("CatTransferTo", fields: [toLocationId], references: [id])
+  transferredById String   @map("transferred_by_id")
+  transferredBy   User     @relation(fields: [transferredById], references: [id])
+  note            String?
+  transferredAt   DateTime @default(now()) @map("transferred_at")
+
+  @@index([catId])
+  @@map("cat_transfer")
+}
 
 model Cat {
   id                 Int            @id @default(autoincrement())
@@ -394,6 +426,7 @@ model Cat {
   checklistActions        ChecklistAction[]
   kennelMoveRequests      KennelMoveRequest[]
   probioticDoses          ProbioticDose[]
+  transfers               CatTransfer[]
 
   @@index([kennelId])
   @@index([kennelMatesId])

@@ -76,6 +76,7 @@ Production runs as **one Railway service** built from the root `Dockerfile`, plu
    - Saving them redeploys. From then on, signing in only works on `7cornerscats.com`, which is intended.
    - Install the app on phones only after this step: an installed PWA is tied to the address it was installed from.
    - The app ran on `app.7cornerscats.com` from Nov 22 to Nov 28, 2026. That address now 301-redirects to the bare domain through a Cloudflare redirect rule.
+   - **Next: `biscuitslove.com`.** The platform is moving to `biscuitslove.com` (bought Dec 13, 2026; not set up yet), with `7cornerscats.com` redirecting there. The steps, staging first, are in [`external-services.md`](external-services.md#moving-to-biscuitslovecom-planned).
 
 ## Moving to organizations and locations
 
@@ -209,4 +210,5 @@ dropdb lostdog_restore_test
 ## Still to do (Phase 9)
 
 - Run the restore drill above once and record the result in [`external-services.md`](external-services.md#railway-production-hosting).
-- At launch: switch `NOTIFICATION_TO` to the Google Group, then have volunteers install the app from `7cornerscats.com` (send them [`install-app.md`](install-app.md)).
+- Move to `biscuitslove.com` ([steps](external-services.md#moving-to-biscuitslovecom-planned)), before volunteers install the app, so nobody has to reinstall.
+- At launch: set 7 Corners' email recipients to the Google Group (Email settings), then have volunteers install the app from the new address (send them [`install-app.md`](install-app.md), updated for it).

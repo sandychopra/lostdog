@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { changeCatStatusSchema, returnToRccSchema } from "./catStatus.ts";
+import { changeCatStatusSchema, returnToPartnerSchema } from "./catStatus.ts";
 import { createCatSchema, updateCatSchema, updateGroupedCatSchema } from "./cats.ts";
 import { createKennelMatesSchema } from "./kennelMates.ts";
 import { createKennelMoveRequestSchema } from "./kennelMoveRequests.ts";
@@ -138,7 +138,7 @@ describe("changeCatStatusSchema", () => {
   });
 
   test("a blank return reason becomes undefined", () => {
-    expect(returnToRccSchema.parse({ reason: "  " }).reason).toBeUndefined();
+    expect(returnToPartnerSchema.parse({ reason: "  " }).reason).toBeUndefined();
   });
 });
 

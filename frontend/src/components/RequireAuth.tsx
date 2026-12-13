@@ -4,6 +4,7 @@ import { authClient } from "../lib/auth-client";
 import { useLocationContext } from "../lib/location";
 import { useSignOut } from "../lib/useSignOut";
 import AuthPageShell from "./AuthPageShell";
+import ChooseLocationPage from "./ChooseLocationPage";
 import { Button } from "./ui/button";
 
 export const CHANGE_PASSWORD_PATH = "/account/password";
@@ -35,7 +36,7 @@ function NoLocations() {
 export default function RequireAuth({ children }: { children: ReactNode }) {
   const { data: session, isPending } = authClient.useSession();
   const { pathname } = useLocation();
-  const { me, active, isLoading } = useLocationContext();
+  const { me, active, needsChoice, isLoading } = useLocationContext();
 
   if (isPending) return <Loading />;
 
@@ -55,7 +56,9 @@ export default function RequireAuth({ children }: { children: ReactNode }) {
 
   // Every page below works in a location; wait until one is chosen.
   if (isLoading || !me) return <Loading />;
-  if (!active && pathname !== CHANGE_PASSWORD_PATH) return <NoLocations />;
+  if (!active && pathname !== CHANGE_PASSWORD_PATH) {
+    return needsChoice ? <ChooseLocationPage /> : <NoLocations />;
+  }
 
   return <>{children}</>;
 }

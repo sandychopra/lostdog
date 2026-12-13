@@ -7,7 +7,7 @@ export interface CatOption {
   active: boolean;
 }
 
-/** All cats (including inactive, i.e. returned to RCC) for filters and tag pickers. */
+/** All cats (including inactive, i.e. returned to the partner rescue) for filters and tag pickers. */
 export function useCatOptions() {
   return useQuery({
     queryKey: ["cats", "options"],

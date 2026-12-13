@@ -5,6 +5,7 @@ import { LocationRole } from "shared/constants/locationRole.ts";
 import { currentUser } from "../middleware/requireAuth.ts";
 import { validate } from "../lib/validate.ts";
 import { prisma } from "../lib/prisma.ts";
+import { isUniqueViolation } from "../lib/prismaErrors.ts";
 import { storage } from "../lib/storage.ts";
 import { photoStorageKeys, queueStorageDeletes } from "../lib/storageDeletes.ts";
 import { ZipArchive } from "archiver";
@@ -22,16 +23,11 @@ import {
   uploadLimiter,
   viewKey,
 } from "../lib/imageUpload.ts";
-import { Prisma } from "../generated/prisma/client.ts";
 import {
   activeLocation,
   requireLocation,
   requireLocationAdmin,
 } from "../middleware/requireLocation.ts";
-
-function isUniqueViolation(error: unknown): boolean {
-  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
-}
 
 const router = Router();
 
@@ -318,12 +314,25 @@ router.get("/:id/download", requireLocationAdmin, async (req, res: Response) => 
 
 // A short-lived direct-from-bucket URL, so image bytes skip the API entirely.
 // `{ url: null }` means storage can't sign (local disk in dev): use /file.
+/**
+ * A photo this location may look at: its own, or one taken at another of the
+ * organization's locations of a cat that has since moved here (shown in that
+ * cat's history). Changing or downloading one stays with its own location.
+ */
+async function findViewablePhoto(id: number, locationId: number) {
+  const photo = await prisma.photo.findUnique({ where: { id } });
+  if (!photo || photo.locationId === locationId) return photo;
+  const tags = await prisma.photoCatTag.findMany({ where: { photoId: photo.id } });
+  const catsHere = await prisma.cat.count({
+    where: { id: { in: tags.map((t) => t.catId) }, locationId },
+  });
+  return catsHere > 0 ? photo : null;
+}
+
 router.get("/:id/url", async (req, res: Response) => {
   const id = Number(req.params.id);
 
-  const photo = await prisma.photo.findUnique({
-    where: { id, locationId: activeLocation(req).id },
-  });
+  const photo = await findViewablePhoto(id, activeLocation(req).id);
   if (!photo) {
     res.status(404).json({ error: "Photo not found" });
     return;
@@ -336,9 +345,7 @@ router.get("/:id/url", async (req, res: Response) => {
 router.get("/:id/file", async (req, res: Response) => {
   const id = Number(req.params.id);
 
-  const photo = await prisma.photo.findUnique({
-    where: { id, locationId: activeLocation(req).id },
-  });
+  const photo = await findViewablePhoto(id, activeLocation(req).id);
   if (!photo) {
     res.status(404).json({ error: "Photo not found" });
     return;
