@@ -28,7 +28,7 @@ import { Button, buttonVariants } from "./ui/button";
 import { Card } from "./ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
 import { Skeleton } from "./ui/skeleton";
-import { useIsLocationAdmin } from "../lib/location";
+import { useIsLocationAdmin, useLocationStorageKey } from "../lib/location";
 
 const NEEDS_ACTION_SHOWN = 3;
 const ANNOUNCEMENTS_SHOWN = 2;
@@ -60,9 +60,9 @@ function HomeCard({
   );
 }
 
-function readLastSeenReminder(): number | null {
+function readLastSeenReminder(key: string): number | null {
   try {
-    const value = Number(localStorage.getItem(REMINDER_LAST_SEEN_KEY));
+    const value = Number(localStorage.getItem(key));
     return Number.isInteger(value) && value > 0 ? value : null;
   } catch {
     return null;
@@ -80,9 +80,11 @@ function RemindersCard({ isAdmin }: { isAdmin: boolean }) {
  * device, so regulars work through all of them instead of one per day.
  */
 function ReminderRotator({ reminders, isAdmin }: { reminders: Reminder[]; isAdmin: boolean }) {
+  // Each location has its own reminders, so each remembers its own place.
+  const storageKey = useLocationStorageKey(REMINDER_LAST_SEEN_KEY);
   const count = reminders.length;
   const [position, setPosition] = useState(() => {
-    const lastSeen = reminders.findIndex((r) => r.id === readLastSeenReminder());
+    const lastSeen = reminders.findIndex((r) => r.id === readLastSeenReminder(storageKey));
     return lastSeen < 0 ? 0 : lastSeen + 1;
   });
   // The list can shrink under us (an Admin hides one), so wrap on every render.
@@ -93,11 +95,11 @@ function ReminderRotator({ reminders, isAdmin }: { reminders: Reminder[]; isAdmi
   // harmless, so StrictMode's double-run effects don't skip a reminder.
   useEffect(() => {
     try {
-      localStorage.setItem(REMINDER_LAST_SEEN_KEY, String(reminder.id));
+      localStorage.setItem(storageKey, String(reminder.id));
     } catch {
       // Private mode or blocked storage: Home just starts from the first one.
     }
-  }, [reminder.id]);
+  }, [storageKey, reminder.id]);
 
   return (
     <Card className="gap-3 p-4">

@@ -48,8 +48,10 @@ export interface ActiveLocation extends AccessibleLocation {
 
 export interface LocationContextValue {
   me: Me | null;
-  /** null while loading, signed out, or when the user has no locations. */
+  /** null while loading, signed out, before a choice, or when the user has no locations. */
   active: ActiveLocation | null;
+  /** Several locations and none picked yet on this device: ask which. */
+  needsChoice: boolean;
   isLoading: boolean;
   setActiveLocationId: (id: number) => void;
 }
@@ -57,6 +59,7 @@ export interface LocationContextValue {
 export const LocationContext = createContext<LocationContextValue>({
   me: null,
   active: null,
+  needsChoice: false,
   isLoading: false,
   setActiveLocationId: () => {},
 });
@@ -95,8 +98,9 @@ export function allLocations(me: Me | null): ActiveLocation[] {
 /**
  * Loads /api/me once signed in and picks the active location: a `?location=`
  * link first, then the last one this user picked on this device, then their
- * first. Switching clears every cached query, so nothing from one location is
- * ever shown in another.
+ * only one. Someone with several and no choice yet gets `needsChoice` (see
+ * RequireAuth). Switching clears every cached query, so nothing from one
+ * location is ever shown in another.
  */
 export function LocationProvider({ children }: { children: ReactNode }) {
   const { data: session } = authClient.useSession();
@@ -118,8 +122,14 @@ export function LocationProvider({ children }: { children: ReactNode }) {
   const active = useMemo(() => {
     if (!me || !userId) return null;
     const byId = (id: number | null) => locations.find((l) => l.id === id) ?? null;
-    return byId(chosenId) ?? byId(linkedId) ?? byId(readStored(userId)) ?? locations[0] ?? null;
+    return (
+      byId(chosenId) ??
+      byId(linkedId) ??
+      byId(readStored(userId)) ??
+      (locations.length === 1 ? locations[0]! : null)
+    );
   }, [me, userId, locations, chosenId, linkedId]);
+  const needsChoice = me !== null && active === null && locations.length > 1;
 
   // Set during render, before any child query runs with it.
   setActiveLocationIdForApi(active?.id ?? null);
@@ -148,8 +158,14 @@ export function LocationProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ me, active, isLoading: userId !== null && isLoading, setActiveLocationId }),
-    [me, active, userId, isLoading, setActiveLocationId],
+    () => ({
+      me,
+      active,
+      needsChoice,
+      isLoading: userId !== null && isLoading,
+      setActiveLocationId,
+    }),
+    [me, active, needsChoice, userId, isLoading, setActiveLocationId],
   );
   return <LocationContext.Provider value={value}>{children}</LocationContext.Provider>;
 }
@@ -171,6 +187,12 @@ export function useIsLocationAdmin(): boolean {
 /** Runs the platform: organizations, locations, and all feedback. */
 export function useIsSuperAdmin(): boolean {
   return useContext(LocationContext).me?.user.isSuperAdmin ?? false;
+}
+
+/** A localStorage key for something remembered per location (e.g. the last reminder seen). */
+export function useLocationStorageKey(base: string): string {
+  const id = useActiveLocation()?.id;
+  return id === undefined ? base : `${base}.${id}`;
 }
 
 /** Forgets the active location, e.g. on sign-out. */

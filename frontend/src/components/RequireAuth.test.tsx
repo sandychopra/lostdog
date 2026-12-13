@@ -66,6 +66,14 @@ describe("RequireAuth", () => {
     expect(screen.queryByText("cats page")).toBeNull();
   });
 
+  test("asks someone with several locations which one first", () => {
+    session = { user: { id: "1", mustChangePassword: false } };
+    locationContext = { ...testLocationContext(), active: null, needsChoice: true };
+    renderAt("/cats");
+    expect(screen.getByRole("heading", { name: "Choose a location" })).toBeInTheDocument();
+    expect(screen.queryByText("cats page")).toBeNull();
+  });
+
   test("tells someone in no location to ask an admin", () => {
     session = { user: { id: "1", mustChangePassword: false } };
     const signedIn = testLocationContext();

@@ -216,7 +216,7 @@ Status: In progress (Dec 2026), as a stack of PRs:
   - People: the Users page manages this location's memberships, and adding an existing account adds a membership and emails them. Feedback: the super admin triages, location admins read their location's.
   - Frontend: `LocationProvider`/`useIsLocationAdmin`, with the location picked automatically (link, last used, first).
   - Scripts: `create-super-admin`, `seed-kennels --location`, `backfill-location-settings`.
-- [ ] **PR 3 — Location switcher** in the navbar and More sheet, a choose-location page, and per-location local storage
+- [x] **PR 3 — Location switcher** under "Biscuits" in the banner (a menu grouped by organization when there is more than one; switching goes Home), a choose-location page for someone with several and no choice on this device, and per-location reminder rotation
 - [ ] **PR 4 — Admin consoles:** super admin (organizations, locations, org admins, logo, recipients and time zone) and an organization overview for org admins
 - [ ] **PR 5 — Cat transfer** between locations of one organization (`CatTransfer`, TransferredOut/TransferredIn cards, history labelled by location)
 - [ ] **PR 6 — Partner rescue name** per organization (`ReturnedToRcc` → `ReturnedToPartner`) and org branding

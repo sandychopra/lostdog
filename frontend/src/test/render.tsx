@@ -31,6 +31,7 @@ export function testLocationContext({
       ],
     },
     active,
+    needsChoice: false,
     isLoading: false,
     setActiveLocationId: () => {},
   };

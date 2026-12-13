@@ -2,6 +2,7 @@ import { Link, NavLink, useLocation } from "react-router";
 import { KeyRound, Lightbulb, LogOut, Mail, MessageSquareText, UserCog } from "lucide-react";
 import { authClient } from "../lib/auth-client";
 import { useSignOut } from "../lib/useSignOut";
+import LocationSwitcher from "./LocationSwitcher";
 import { useReportShortcut } from "../lib/useMyDraft";
 import { cn } from "../lib/utils";
 import EnvironmentBanner from "./EnvironmentBanner";
@@ -40,13 +41,10 @@ export function initialsOf(name: string | undefined): string {
   return (first + last).toUpperCase();
 }
 
-const todayLabel = () =>
-  new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
-
 /**
  * The navy banner with a gold rule, framed like the Biscuits logo. On
- * phones it only identifies the app and the day (navigation is the bottom
- * bar); from md up it also carries the nav links and "New Report" (or "Edit Draft" when the user has
+ * phones it only identifies the app and the location, with the location menu
+ * (navigation is the bottom bar); from md up it also carries the nav links and "New Report" (or "Edit Draft" when the user has
  * an open draft).
  */
 export default function Navbar() {
@@ -63,18 +61,26 @@ export default function Navbar() {
     <header className="border-b-4 border-gold bg-navy pt-[env(safe-area-inset-top)] text-white">
       <EnvironmentBanner />
       <nav className="mx-auto flex h-20 max-w-6xl items-center gap-4 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] sm:px-6">
-        <Link
-          to="/"
-          className="flex shrink-0 items-center gap-3 rounded-md focus-visible:ring-2 focus-visible:ring-gold focus-visible:outline-none"
-        >
-          <img src="/logo-mark.png" alt="" className="size-16" />
-          <span className="flex flex-col leading-tight md:hidden lg:flex">
-            <span className="font-display text-[1.05rem] font-semibold tracking-tight">
+        <div className="flex min-w-0 shrink items-center gap-3">
+          <Link
+            to="/"
+            aria-label="Biscuits home"
+            className="shrink-0 rounded-md focus-visible:ring-2 focus-visible:ring-gold focus-visible:outline-none"
+          >
+            <img src="/logo-mark.png" alt="" className="size-16" />
+          </Link>
+          <div className="flex min-w-0 flex-col leading-tight">
+            <Link
+              to="/"
+              tabIndex={-1}
+              className="font-display text-[1.05rem] font-semibold tracking-tight md:hidden lg:inline"
+            >
               Biscuits
-            </span>
-            <span className="text-xs text-white/70">{todayLabel()}</span>
-          </span>
-        </Link>
+            </Link>
+            {/* Which location the whole app is showing, and the menu to change it. */}
+            {session && <LocationSwitcher className="max-w-48 md:max-w-36 lg:max-w-48" />}
+          </div>
+        </div>
 
         <div className="hidden min-w-0 flex-1 items-center gap-1 md:flex">
           {items.map((item) => (
