@@ -435,12 +435,7 @@ function OverviewCard() {
 
   // Once read, it folds into a plain line at the bottom rather than a card.
   return (
-    <Card
-      className={cn(
-        "gap-3",
-        open ? "p-4" : "bg-transparent px-1 py-2 ring-0",
-      )}
-    >
+    <Card className={cn("gap-3", open ? "p-4" : "bg-transparent px-1 py-2 ring-0")}>
       <Collapsible open={open} onOpenChange={setOpen}>
         <CollapsibleTrigger className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-md text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
           <h2 className={cn("font-semibold", open ? "text-lg" : "text-base text-navy")}>
