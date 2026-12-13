@@ -3,13 +3,14 @@ import { NotificationType } from "shared/constants/notificationType.ts";
 import { SignAction } from "shared/constants/signAction.ts";
 import { TaskState } from "shared/constants/taskState.ts";
 import { createFakeDb, type FakeDb } from "../test/fakeDb.ts";
-import { fakeRequireAuth, serveRouter } from "../test/routeHarness.ts";
+import { fakeAuthModule, fakeLocationModule, serveRouter } from "../test/routeHarness.ts";
 
 let db: FakeDb = createFakeDb();
 mock.module("../lib/prisma.ts", () => ({
   prisma: new Proxy({}, { get: (_t, prop) => (db.client as Record<PropertyKey, unknown>)[prop] }),
 }));
-mock.module("../middleware/requireAuth.ts", () => ({ requireAuth: fakeRequireAuth }));
+mock.module("../middleware/requireAuth.ts", () => fakeAuthModule);
+mock.module("../middleware/requireLocation.ts", () => fakeLocationModule);
 
 const { default: router } = await import("./notifications.ts");
 const server = await serveRouter("/api/notifications", router);

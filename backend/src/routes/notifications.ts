@@ -9,17 +9,24 @@ import {
   createMedicalConcernSchema,
   resolveNotificationSchema,
 } from "shared/schemas/notifications.ts";
-import { Role } from "shared/constants/role.ts";
+import { LocationRole } from "shared/constants/locationRole.ts";
 import { TaskState } from "shared/constants/taskState.ts";
-import { requireAuth, type AuthedRequest } from "../middleware/requireAuth.ts";
-import { requireAdmin } from "../middleware/requireAdmin.ts";
+import { currentUser } from "../middleware/requireAuth.ts";
 import { validate } from "../lib/validate.ts";
 import { prisma } from "../lib/prisma.ts";
 import { createChecklistTasks } from "../lib/kennelPrepChecklists.ts";
 import { getProbioticDoseLog } from "../lib/medicalAlerts.ts";
 import { ReopenConflictError, reopenNotification } from "../lib/reopenNotification.ts";
+import {
+  activeLocation,
+  requireLocation,
+  requireLocationAdmin,
+} from "../middleware/requireLocation.ts";
 
 const router = Router();
+
+// Every route acts in the request's location (X-Location-Id); see requireLocation.
+router.use(requireLocation);
 
 // Email-outbox bookkeeping (attempt count, raw email-provider error) is internal and
 // never sent to clients.
@@ -94,7 +101,7 @@ const notificationInclude = {
   commentedBy: { select: { id: true, name: true } },
 } as const;
 
-router.get("/", requireAuth, async (req, res: Response) => {
+router.get("/", async (req, res: Response) => {
   const activeOnly = req.query.activeOnly === "true";
   // Open cards come back whatever their date, so an old task still waiting to
   // be done never falls outside the Notifications page's date range.
@@ -106,6 +113,7 @@ router.get("/", requireAuth, async (req, res: Response) => {
 
   const notifications = await prisma.notification.findMany({
     where: {
+      locationId: activeLocation(req).id,
       ...(activeOnly ? { resolved: false } : {}),
       ...(inRange ? (includeOpen ? { OR: [inRange, { resolved: false }] } : inRange) : {}),
     },
@@ -138,7 +146,7 @@ router.get("/", requireAuth, async (req, res: Response) => {
   res.json({ notifications: withDoseLogs });
 });
 
-router.post("/", requireAuth, requireAdmin, async (req, res: Response) => {
+router.post("/", requireLocationAdmin, async (req, res: Response) => {
   const data = validate(createManualNotificationSchema, req.body, res);
   if (!data) return;
 
@@ -164,13 +172,16 @@ router.post("/", requireAuth, requireAdmin, async (req, res: Response) => {
     ),
   ];
 
+  const locationId = activeLocation(req).id;
   const [kennels, cats, kennelMatesList] = await Promise.all([
     kennelIds.length > 0
-      ? prisma.kennel.findMany({ where: { id: { in: kennelIds }, deletedAt: null } })
+      ? prisma.kennel.findMany({ where: { id: { in: kennelIds }, locationId, deletedAt: null } })
       : [],
-    catIds.length > 0 ? prisma.cat.findMany({ where: { id: { in: catIds }, active: true } }) : [],
+    catIds.length > 0
+      ? prisma.cat.findMany({ where: { id: { in: catIds }, locationId, active: true } })
+      : [],
     kennelMatesIds.length > 0
-      ? prisma.kennelMates.findMany({ where: { id: { in: kennelMatesIds } } })
+      ? prisma.kennelMates.findMany({ where: { id: { in: kennelMatesIds }, locationId } })
       : [],
   ]);
   if (kennels.length !== kennelIds.length) {
@@ -186,16 +197,21 @@ router.post("/", requireAuth, requireAdmin, async (req, res: Response) => {
     return;
   }
 
-  const createdById = (req as AuthedRequest).session.user.id;
+  const createdById = currentUser(req).id;
 
   const notification = await prisma.$transaction(async (tx) => {
     let checklistId: number | undefined;
     if (data.tasks.length > 0) {
-      const checklist = await createChecklistTasks(tx, { actions: data.tasks, createdById });
+      const checklist = await createChecklistTasks(tx, {
+        actions: data.tasks,
+        createdById,
+        locationId,
+      });
       checklistId = checklist.id;
     }
     return tx.notification.create({
       data: {
+        locationId,
         type: NotificationType.Manual,
         title: data.title,
         message: data.message ?? null,
@@ -212,11 +228,13 @@ router.post("/", requireAuth, requireAdmin, async (req, res: Response) => {
 
 // Anyone signed in can flag something wrong with a cat. Emailed like an
 // announcement, and open (under Medical) until an Admin marks it handled.
-router.post("/medical-concerns", requireAuth, async (req, res: Response) => {
+router.post("/medical-concerns", async (req, res: Response) => {
   const data = validate(createMedicalConcernSchema, req.body, res);
   if (!data) return;
 
-  const cat = await prisma.cat.findFirst({ where: { id: data.catId, active: true } });
+  const cat = await prisma.cat.findFirst({
+    where: { id: data.catId, locationId: activeLocation(req).id, active: true },
+  });
   if (!cat) {
     res.status(404).json({ error: "Cat not found" });
     return;
@@ -239,10 +257,11 @@ router.post("/medical-concerns", requireAuth, async (req, res: Response) => {
 
     const created = await tx.notification.create({
       data: {
+        locationId: cat.locationId,
         type: NotificationType.MedicalConcern,
         catId: cat.id,
         message: data.message,
-        createdById: (req as AuthedRequest).session.user.id,
+        createdById: currentUser(req).id,
       },
       include: notificationInclude,
       omit: outboxOmit,
@@ -253,10 +272,12 @@ router.post("/medical-concerns", requireAuth, async (req, res: Response) => {
   res.status(result.alreadyReported ? 200 : 201).json(result);
 });
 
-router.put("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
+router.put("/:id", requireLocationAdmin, async (req, res: Response) => {
   const id = Number(req.params.id);
 
-  const existing = await prisma.notification.findUnique({ where: { id } });
+  const existing = await prisma.notification.findUnique({
+    where: { id, locationId: activeLocation(req).id },
+  });
   if (!existing) {
     res.status(404).json({ error: "Notification not found" });
     return;
@@ -284,10 +305,12 @@ router.put("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
   res.json({ notification });
 });
 
-router.delete("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
+router.delete("/:id", requireLocationAdmin, async (req, res: Response) => {
   const id = Number(req.params.id);
 
-  const existing = await prisma.notification.findUnique({ where: { id } });
+  const existing = await prisma.notification.findUnique({
+    where: { id, locationId: activeLocation(req).id },
+  });
   if (!existing) {
     res.status(404).json({ error: "Notification not found" });
     return;
@@ -302,10 +325,12 @@ router.delete("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
   res.json({ message: "Notification deleted" });
 });
 
-router.patch("/:id/resolve", requireAuth, requireAdmin, async (req, res: Response) => {
+router.patch("/:id/resolve", requireLocationAdmin, async (req, res: Response) => {
   const id = Number(req.params.id);
 
-  const existing = await prisma.notification.findUnique({ where: { id } });
+  const existing = await prisma.notification.findUnique({
+    where: { id, locationId: activeLocation(req).id },
+  });
   if (!existing) {
     res.status(404).json({ error: "Notification not found" });
     return;
@@ -323,7 +348,7 @@ router.patch("/:id/resolve", requireAuth, requireAdmin, async (req, res: Respons
   const data = validate(resolveNotificationSchema, req.body ?? {}, res);
   if (!data) return;
 
-  const resolvedById = (req as AuthedRequest).session.user.id;
+  const resolvedById = currentUser(req).id;
   const now = new Date();
 
   const notification = await prisma.notification.update({
@@ -348,10 +373,12 @@ router.patch("/:id/resolve", requireAuth, requireAdmin, async (req, res: Respons
 // leaves closes by itself (closeOpenCatNotifications). Its open sign tasks and
 // kennel move request are cancelled with it; the cat/kennel itself is left
 // unchanged (dewormer/probiotic flags, status, kennel state).
-router.patch("/:id/dismiss", requireAuth, requireAdmin, async (req, res: Response) => {
+router.patch("/:id/dismiss", requireLocationAdmin, async (req, res: Response) => {
   const id = Number(req.params.id);
 
-  const existing = await prisma.notification.findUnique({ where: { id } });
+  const existing = await prisma.notification.findUnique({
+    where: { id, locationId: activeLocation(req).id },
+  });
   if (!existing) {
     res.status(404).json({ error: "Notification not found" });
     return;
@@ -365,7 +392,7 @@ router.patch("/:id/dismiss", requireAuth, requireAdmin, async (req, res: Respons
     return;
   }
 
-  const actorId = (req as AuthedRequest).session.user.id;
+  const actorId = currentUser(req).id;
 
   const notification = await prisma.$transaction(async (tx) => {
     await tx.signTask.updateMany({
@@ -396,10 +423,12 @@ router.patch("/:id/dismiss", requireAuth, requireAdmin, async (req, res: Respons
 
 // Admin-only undo of "Cancel task": puts back the sign task / kennel move it
 // cancelled where they still apply (see reopenNotification).
-router.patch("/:id/reopen", requireAuth, requireAdmin, async (req, res: Response) => {
+router.patch("/:id/reopen", requireLocationAdmin, async (req, res: Response) => {
   const id = Number(req.params.id);
 
-  const existing = await prisma.notification.findUnique({ where: { id } });
+  const existing = await prisma.notification.findUnique({
+    where: { id, locationId: activeLocation(req).id },
+  });
   if (!existing) {
     res.status(404).json({ error: "Notification not found" });
     return;
@@ -456,11 +485,11 @@ function isInformational(notification: {
 
 // Any Volunteer or Admin can leave a note on a notification that has something
 // to do — not on informational ones.
-router.patch("/:id/comment", requireAuth, async (req, res: Response) => {
+router.patch("/:id/comment", async (req, res: Response) => {
   const id = Number(req.params.id);
 
   const existing = await prisma.notification.findUnique({
-    where: { id },
+    where: { id, locationId: activeLocation(req).id },
     include: { signTasks: { select: { id: true } } },
   });
   if (!existing) {
@@ -476,7 +505,7 @@ router.patch("/:id/comment", requireAuth, async (req, res: Response) => {
   if (
     existing.type === NotificationType.MedicalConcern &&
     (existing.resolved || existing.dismissed) &&
-    (req as AuthedRequest).session.user.role !== Role.Admin
+    activeLocation(req).role !== LocationRole.Admin
   ) {
     res
       .status(403)
@@ -488,7 +517,7 @@ router.patch("/:id/comment", requireAuth, async (req, res: Response) => {
   if (!data) return;
 
   const cleared = data.comment.length === 0;
-  const commentedById = (req as AuthedRequest).session.user.id;
+  const commentedById = currentUser(req).id;
 
   const notification = await prisma.notification.update({
     where: { id },

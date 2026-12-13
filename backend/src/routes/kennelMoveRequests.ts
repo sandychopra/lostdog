@@ -1,8 +1,7 @@
 import { Router, type Response, type Request } from "express";
 import { createKennelMoveRequestSchema } from "shared/schemas/kennelMoveRequests.ts";
 import { TaskState } from "shared/constants/taskState.ts";
-import { requireAuth, type AuthedRequest } from "../middleware/requireAuth.ts";
-import { requireAdmin } from "../middleware/requireAdmin.ts";
+import { currentUser } from "../middleware/requireAuth.ts";
 import { validate } from "../lib/validate.ts";
 import { prisma } from "../lib/prisma.ts";
 import {
@@ -13,8 +12,16 @@ import {
   uncompleteKennelMoveRequest,
 } from "../lib/kennelMoveRequests.ts";
 import { isKennelOccupied } from "../lib/kennelResets.ts";
+import {
+  activeLocation,
+  requireLocation,
+  requireLocationAdmin,
+} from "../middleware/requireLocation.ts";
 
 const router = Router();
+
+// Every route acts in the request's location (X-Location-Id); see requireLocation.
+router.use(requireLocation);
 
 const kennelMoveRequestInclude = {
   cat: { select: { id: true, name: true } },
@@ -23,21 +30,22 @@ const kennelMoveRequestInclude = {
   toKennel: { select: { id: true, number: true } },
 } as const;
 
-router.get("/", requireAuth, async (_req, res: Response) => {
+router.get("/", async (req, res: Response) => {
   const kennelMoveRequests = await prisma.kennelMoveRequest.findMany({
-    where: { state: TaskState.Open },
+    where: { locationId: activeLocation(req).id, state: TaskState.Open },
     include: kennelMoveRequestInclude,
   });
 
   res.json({ kennelMoveRequests });
 });
 
-router.post("/", requireAuth, requireAdmin, async (req: Request, res: Response) => {
+router.post("/", requireLocationAdmin, async (req: Request, res: Response) => {
   const data = validate(createKennelMoveRequestSchema, req.body, res);
   if (!data) return;
 
+  const locationId = activeLocation(req).id;
   const toKennel = await prisma.kennel.findUnique({
-    where: { id: data.toKennelId, deletedAt: null },
+    where: { id: data.toKennelId, locationId, deletedAt: null },
   });
   if (!toKennel) {
     res.status(404).json({ error: "Destination kennel not found" });
@@ -49,7 +57,7 @@ router.post("/", requireAuth, requireAdmin, async (req: Request, res: Response) 
   }
 
   if (data.catId !== undefined) {
-    const cat = await prisma.cat.findUnique({ where: { id: data.catId } });
+    const cat = await prisma.cat.findUnique({ where: { id: data.catId, locationId } });
     if (!cat || !cat.active) {
       res.status(404).json({ error: "Cat not found" });
       return;
@@ -59,7 +67,9 @@ router.post("/", requireAuth, requireAdmin, async (req: Request, res: Response) 
       return;
     }
   } else {
-    const kennelMates = await prisma.kennelMates.findUnique({ where: { id: data.kennelMatesId! } });
+    const kennelMates = await prisma.kennelMates.findUnique({
+      where: { id: data.kennelMatesId!, locationId },
+    });
     if (!kennelMates) {
       res.status(404).json({ error: "Kennel mates not found" });
       return;
@@ -70,7 +80,7 @@ router.post("/", requireAuth, requireAdmin, async (req: Request, res: Response) 
     }
   }
 
-  const requestedById = (req as AuthedRequest).session.user.id;
+  const requestedById = currentUser(req).id;
 
   const kennelMoveRequest = await prisma.$transaction((tx) =>
     createKennelMoveRequest(tx, { ...data, requestedById }),
@@ -79,11 +89,13 @@ router.post("/", requireAuth, requireAdmin, async (req: Request, res: Response) 
   res.status(201).json({ kennelMoveRequest });
 });
 
-router.patch("/:id/cancel", requireAuth, requireAdmin, async (req, res: Response) => {
+router.patch("/:id/cancel", requireLocationAdmin, async (req, res: Response) => {
   const id = Number(req.params.id);
-  const actorId = (req as AuthedRequest).session.user.id;
+  const actorId = currentUser(req).id;
 
-  const existing = await prisma.kennelMoveRequest.findUnique({ where: { id } });
+  const existing = await prisma.kennelMoveRequest.findUnique({
+    where: { id, locationId: activeLocation(req).id },
+  });
   if (!existing) {
     res.status(404).json({ error: "Kennel move request not found" });
     return;
@@ -105,11 +117,13 @@ router.patch("/:id/cancel", requireAuth, requireAdmin, async (req, res: Response
 });
 
 // Completed directly from the Notifications page — any authenticated user, same as a Sign Task.
-router.patch("/:id/complete", requireAuth, async (req, res: Response) => {
+router.patch("/:id/complete", async (req, res: Response) => {
   const id = Number(req.params.id);
-  const actorId = (req as AuthedRequest).session.user.id;
+  const actorId = currentUser(req).id;
 
-  const existing = await prisma.kennelMoveRequest.findUnique({ where: { id } });
+  const existing = await prisma.kennelMoveRequest.findUnique({
+    where: { id, locationId: activeLocation(req).id },
+  });
   if (!existing) {
     res.status(404).json({ error: "Kennel move request not found" });
     return;
@@ -136,11 +150,13 @@ router.patch("/:id/complete", requireAuth, async (req, res: Response) => {
 
 // Undoes a mistaken completion — any authenticated user, like unticking a
 // sign or a kennel reset — while the move hasn't been overtaken.
-router.patch("/:id/uncomplete", requireAuth, async (req, res: Response) => {
+router.patch("/:id/uncomplete", async (req, res: Response) => {
   const id = Number(req.params.id);
-  const actorId = (req as AuthedRequest).session.user.id;
+  const actorId = currentUser(req).id;
 
-  const existing = await prisma.kennelMoveRequest.findUnique({ where: { id } });
+  const existing = await prisma.kennelMoveRequest.findUnique({
+    where: { id, locationId: activeLocation(req).id },
+  });
   if (!existing) {
     res.status(404).json({ error: "Kennel move request not found" });
     return;

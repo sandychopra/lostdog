@@ -40,6 +40,7 @@ describe("describeChanges", () => {
 describe("logActivity", () => {
   test("stores a null actor when none is given", async () => {
     const db = createFakeDb();
+    db.insert("kennel", { id: 1, number: 1 });
 
     await logActivity(db.tx, {
       entityType: "Kennel",
@@ -50,12 +51,41 @@ describe("logActivity", () => {
 
     expect(db.rows("activityLog")).toEqual([expect.objectContaining({ actorId: null })]);
   });
+
+  test("files the row under the entity's location", async () => {
+    const db = createFakeDb();
+    const cat = db.insert("cat", { name: "Pepsi", locationId: 7 });
+
+    await logActivity(db.tx, {
+      entityType: "Cat",
+      entityId: cat.id,
+      action: "Update",
+      description: "Renamed",
+    });
+
+    expect(db.rows("activityLog")[0]?.locationId).toBe(7);
+  });
+
+  test("takes the location it's given for an entity that's already gone", async () => {
+    const db = createFakeDb();
+
+    await logActivity(db.tx, {
+      entityType: "Cat",
+      entityId: 99,
+      action: "Delete",
+      description: "Deleted",
+      locationId: 3,
+    });
+
+    expect(db.rows("activityLog")[0]?.locationId).toBe(3);
+  });
 });
 
 describe("logOccupantMoved", () => {
   test("a cat with no previous kennel is described as moving from 'none'", async () => {
     const db = createFakeDb();
     const to = db.insert("kennel", { number: 8 });
+    db.insert("cat", { id: 3, name: "Pepsi" });
 
     await logOccupantMoved(db.tx, {
       catId: 3,

@@ -8,10 +8,9 @@ import {
 import { changeCatStatusSchema, returnToRccSchema } from "shared/schemas/catStatus.ts";
 import { DewormerStatus } from "shared/constants/dewormerStatus.ts";
 import { CatStatus } from "shared/constants/catStatus.ts";
-import { Role } from "shared/constants/role.ts";
+import { LocationRole } from "shared/constants/locationRole.ts";
 import { ActivityAction, ActivityEntityType } from "shared/constants/activityLog.ts";
-import { requireAuth, type AuthedRequest } from "../middleware/requireAuth.ts";
-import { requireAdmin } from "../middleware/requireAdmin.ts";
+import { currentUser } from "../middleware/requireAuth.ts";
 import { validate } from "../lib/validate.ts";
 import { prisma } from "../lib/prisma.ts";
 import { parsePaging, reportsInvolvingCat, submittedOnly } from "../lib/reportQueries.ts";
@@ -36,8 +35,16 @@ import {
   syncProbioticNotification,
   logProbioticDose,
 } from "../lib/medicalAlerts.ts";
+import {
+  activeLocation,
+  requireLocation,
+  requireLocationAdmin,
+} from "../middleware/requireLocation.ts";
 
 const router = Router();
+
+// Every route acts in the request's location (X-Location-Id); see requireLocation.
+router.use(requireLocation);
 
 // The Returned-to-RCC reason is Admin-only (volunteers just see that the kennel
 // needs a reset), so strip it from any cat a non-Admin can fetch.
@@ -45,7 +52,7 @@ function forViewer<T extends { inactiveReason: string | null }>(
   cat: T,
   req: Request,
 ): Omit<T, "inactiveReason"> | T {
-  if ((req as AuthedRequest).session.user.role === Role.Admin) return cat;
+  if (activeLocation(req).role === LocationRole.Admin) return cat;
   const { inactiveReason: _hidden, ...rest } = cat;
   return rest;
 }
@@ -93,10 +100,10 @@ async function logCatEdit(
   });
 }
 
-router.get("/", requireAuth, async (req, res: Response) => {
+router.get("/", async (req, res: Response) => {
   const includeInactive = req.query.includeInactive === "true";
   const cats = await prisma.cat.findMany({
-    where: includeInactive ? {} : { active: true },
+    where: { locationId: activeLocation(req).id, ...(!includeInactive && { active: true }) },
     include: catInclude,
     orderBy: { name: "asc" },
   });
@@ -104,14 +111,17 @@ router.get("/", requireAuth, async (req, res: Response) => {
   res.json({ cats: cats.map((cat) => forViewer(cat, req)) });
 });
 
-router.get("/:id", requireAuth, async (req, res: Response) => {
+router.get("/:id", async (req, res: Response) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id)) {
     res.status(404).json({ error: "Cat not found" });
     return;
   }
 
-  const cat = await prisma.cat.findUnique({ where: { id }, include: catInclude });
+  const cat = await prisma.cat.findFirst({
+    where: { id, locationId: activeLocation(req).id },
+    include: catInclude,
+  });
   if (!cat) {
     res.status(404).json({ error: "Cat not found" });
     return;
@@ -123,14 +133,17 @@ router.get("/:id", requireAuth, async (req, res: Response) => {
 // Per-cat view of Submitted shift reports, newest first: this cat's own entry
 // (or its per-cat details within a group entry), meet & greets and play groups
 // it was tagged in, and photos tagged with it. Inactive cats work too.
-router.get("/:id/history", requireAuth, async (req, res: Response) => {
+router.get("/:id/history", async (req, res: Response) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id)) {
     res.status(404).json({ error: "Cat not found" });
     return;
   }
 
-  const cat = await prisma.cat.findUnique({ where: { id }, select: { id: true } });
+  const cat = await prisma.cat.findFirst({
+    where: { id, locationId: activeLocation(req).id },
+    select: { id: true },
+  });
   if (!cat) {
     res.status(404).json({ error: "Cat not found" });
     return;
@@ -173,24 +186,28 @@ const kennelOccupied = {
   code: "KENNEL_OCCUPIED",
 } as const;
 
-router.post("/", requireAuth, async (req, res: Response) => {
+router.post("/", async (req, res: Response) => {
   const data = validate(createCatSchema, req.body, res);
   if (!data) return;
   const { kennelId, shareKennel, bonded, ...fields } = data;
 
   const kennel = await prisma.kennel.findUnique({
-    where: { id: kennelId, deletedAt: null },
+    where: { id: kennelId, locationId: activeLocation(req).id, deletedAt: null },
   });
   if (!kennel) {
     res.status(404).json({ error: "Kennel not found" });
     return;
   }
 
-  const actorId = (req as AuthedRequest).session.user.id;
+  const actorId = currentUser(req).id;
 
   try {
     const cat = await prisma.$transaction(async (tx) => {
-      const created = await createCatWithArrivalNotification(tx, fields, { actorId });
+      const created = await createCatWithArrivalNotification(
+        tx,
+        { ...fields, locationId: kennel.locationId },
+        { actorId },
+      );
       await logActivity(tx, {
         entityType: ActivityEntityType.Cat,
         entityId: created.id,
@@ -212,16 +229,18 @@ router.post("/", requireAuth, async (req, res: Response) => {
   }
 });
 
-router.put("/:id", requireAuth, async (req, res: Response) => {
+router.put("/:id", async (req, res: Response) => {
   const id = Number(req.params.id);
 
-  const existing = await prisma.cat.findUnique({ where: { id } });
+  const existing = await prisma.cat.findFirst({
+    where: { id, locationId: activeLocation(req).id },
+  });
   if (!existing) {
     res.status(404).json({ error: "Cat not found" });
     return;
   }
 
-  const actorId = (req as AuthedRequest).session.user.id;
+  const actorId = currentUser(req).id;
 
   if (existing.kennelMatesId !== null) {
     const data = validate(updateGroupedCatSchema, req.body, res);
@@ -246,7 +265,7 @@ router.put("/:id", requireAuth, async (req, res: Response) => {
 
   if (kennelChanged) {
     const kennel = await prisma.kennel.findUnique({
-      where: { id: kennelId, deletedAt: null },
+      where: { id: kennelId, locationId: activeLocation(req).id, deletedAt: null },
     });
     if (!kennel) {
       res.status(404).json({ error: "Kennel not found" });
@@ -289,11 +308,13 @@ router.put("/:id", requireAuth, async (req, res: Response) => {
 
 // Any signed-in user can add, edit, change status and return cats; only an
 // Admin can delete one (meant for a cat added by mistake).
-router.delete("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
+router.delete("/:id", requireLocationAdmin, async (req, res: Response) => {
   const id = Number(req.params.id);
-  const actorId = (req as AuthedRequest).session.user.id;
+  const actorId = currentUser(req).id;
 
-  const existing = await prisma.cat.findUnique({ where: { id } });
+  const existing = await prisma.cat.findFirst({
+    where: { id, locationId: activeLocation(req).id },
+  });
   if (!existing) {
     res.status(404).json({ error: "Cat not found" });
     return;
@@ -357,6 +378,7 @@ router.delete("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
       action: ActivityAction.Delete,
       actorId,
       description: `Cat "${existing.name}" deleted`,
+      locationId: existing.locationId,
     });
     if (existing.kennelId !== null) {
       await markKennelNeedsReset(tx, existing.kennelId, actorId);
@@ -366,11 +388,13 @@ router.delete("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
   res.json({ message: "Cat deleted" });
 });
 
-router.patch("/:id/dewormer", requireAuth, async (req, res: Response) => {
+router.patch("/:id/dewormer", async (req, res: Response) => {
   const id = Number(req.params.id);
-  const actorId = (req as AuthedRequest).session.user.id;
+  const actorId = currentUser(req).id;
 
-  const existing = await prisma.cat.findUnique({ where: { id } });
+  const existing = await prisma.cat.findFirst({
+    where: { id, locationId: activeLocation(req).id },
+  });
   if (!existing) {
     res.status(404).json({ error: "Cat not found" });
     return;
@@ -396,11 +420,13 @@ router.patch("/:id/dewormer", requireAuth, async (req, res: Response) => {
   res.json({ cat: forViewer(cat, req) });
 });
 
-router.post("/:id/probiotic-dose", requireAuth, async (req, res: Response) => {
+router.post("/:id/probiotic-dose", async (req, res: Response) => {
   const id = Number(req.params.id);
-  const actorId = (req as AuthedRequest).session.user.id;
+  const actorId = currentUser(req).id;
 
-  const existing = await prisma.cat.findUnique({ where: { id } });
+  const existing = await prisma.cat.findFirst({
+    where: { id, locationId: activeLocation(req).id },
+  });
   if (!existing) {
     res.status(404).json({ error: "Cat not found" });
     return;
@@ -411,18 +437,20 @@ router.post("/:id/probiotic-dose", requireAuth, async (req, res: Response) => {
   res.status(201).json({ message: "Dose logged" });
 });
 
-router.patch("/:id/status", requireAuth, async (req, res: Response) => {
+router.patch("/:id/status", async (req, res: Response) => {
   const id = Number(req.params.id);
 
   const data = validate(changeCatStatusSchema, req.body, res);
   if (!data) return;
 
-  const existing = await prisma.cat.findUnique({ where: { id } });
+  const existing = await prisma.cat.findFirst({
+    where: { id, locationId: activeLocation(req).id },
+  });
   if (!existing) {
     res.status(404).json({ error: "Cat not found" });
     return;
   }
-  const actorId = (req as AuthedRequest).session.user.id;
+  const actorId = currentUser(req).id;
 
   try {
     const cat = await prisma.$transaction(async (tx) => {
@@ -449,13 +477,15 @@ router.patch("/:id/status", requireAuth, async (req, res: Response) => {
   }
 });
 
-router.patch("/:id/returned-to-rcc", requireAuth, async (req, res: Response) => {
+router.patch("/:id/returned-to-rcc", async (req, res: Response) => {
   const id = Number(req.params.id);
 
   const data = validate(returnToRccSchema, req.body, res);
   if (!data) return;
 
-  const existing = await prisma.cat.findUnique({ where: { id } });
+  const existing = await prisma.cat.findFirst({
+    where: { id, locationId: activeLocation(req).id },
+  });
   if (!existing) {
     res.status(404).json({ error: "Cat not found" });
     return;
@@ -464,7 +494,7 @@ router.patch("/:id/returned-to-rcc", requireAuth, async (req, res: Response) => 
     res.status(409).json({ error: "Cat is already inactive" });
     return;
   }
-  const actorId = (req as AuthedRequest).session.user.id;
+  const actorId = currentUser(req).id;
 
   const cat = await prisma.$transaction(async (tx) => {
     await returnCatToRcc(tx, { catId: id, reason: data.reason, actorId });
@@ -476,12 +506,14 @@ router.patch("/:id/returned-to-rcc", requireAuth, async (req, res: Response) => 
 
 // Admin-only: brings a cat that left (returned to RCC or picked up) back onto
 // the roster as the same record, in the chosen kennel.
-router.patch("/:id/readmit", requireAuth, requireAdmin, async (req, res: Response) => {
+router.patch("/:id/readmit", requireLocationAdmin, async (req, res: Response) => {
   const id = Number(req.params.id);
   const data = validate(readmitCatSchema, req.body, res);
   if (!data) return;
 
-  const existing = Number.isInteger(id) ? await prisma.cat.findUnique({ where: { id } }) : null;
+  const existing = Number.isInteger(id)
+    ? await prisma.cat.findFirst({ where: { id, locationId: activeLocation(req).id } })
+    : null;
   if (!existing) {
     res.status(404).json({ error: "Cat not found" });
     return;
@@ -491,13 +523,13 @@ router.patch("/:id/readmit", requireAuth, requireAdmin, async (req, res: Respons
     return;
   }
   const kennel = await prisma.kennel.findUnique({
-    where: { id: data.kennelId, deletedAt: null },
+    where: { id: data.kennelId, locationId: activeLocation(req).id, deletedAt: null },
   });
   if (!kennel) {
     res.status(404).json({ error: "Kennel not found" });
     return;
   }
-  const actorId = (req as AuthedRequest).session.user.id;
+  const actorId = currentUser(req).id;
 
   try {
     const cat = await prisma.$transaction(async (tx) => {
@@ -519,11 +551,13 @@ router.patch("/:id/readmit", requireAuth, requireAdmin, async (req, res: Respons
 });
 
 // Completed directly from the Notifications page — any authenticated user.
-router.patch("/:id/confirm-pickup", requireAuth, async (req, res: Response) => {
+router.patch("/:id/confirm-pickup", async (req, res: Response) => {
   const id = Number(req.params.id);
-  const actorId = (req as AuthedRequest).session.user.id;
+  const actorId = currentUser(req).id;
 
-  const existing = await prisma.cat.findUnique({ where: { id } });
+  const existing = await prisma.cat.findFirst({
+    where: { id, locationId: activeLocation(req).id },
+  });
   if (!existing) {
     res.status(404).json({ error: "Cat not found" });
     return;
@@ -545,16 +579,18 @@ router.patch("/:id/confirm-pickup", requireAuth, async (req, res: Response) => {
 });
 
 // Reverses a mistaken Confirm Pickup — an Admin, or whoever confirmed it.
-router.patch("/:id/undo-pickup", requireAuth, async (req, res: Response) => {
+router.patch("/:id/undo-pickup", async (req, res: Response) => {
   const id = Number(req.params.id);
-  const { user } = (req as AuthedRequest).session;
+  const user = currentUser(req);
 
-  const existing = await prisma.cat.findUnique({ where: { id } });
+  const existing = await prisma.cat.findFirst({
+    where: { id, locationId: activeLocation(req).id },
+  });
   if (!existing) {
     res.status(404).json({ error: "Cat not found" });
     return;
   }
-  if (user.role !== Role.Admin && existing.pickedUpById !== user.id) {
+  if (activeLocation(req).role !== LocationRole.Admin && existing.pickedUpById !== user.id) {
     res.status(403).json({ error: "Only an Admin or whoever confirmed the pickup can undo it" });
     return;
   }

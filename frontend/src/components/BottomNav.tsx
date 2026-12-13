@@ -12,12 +12,13 @@ import {
   Menu,
   MessageSquareText,
 } from "lucide-react";
-import { Role } from "shared/constants/role.ts";
 import { authClient } from "../lib/auth-client";
 import { useReportShortcut } from "../lib/useMyDraft";
 import { cn } from "../lib/utils";
-import { ADMIN_PAGES, useSignOut } from "./Navbar";
+import { ADMIN_PAGES } from "./Navbar";
+import { useSignOut } from "../lib/useSignOut";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "./ui/sheet";
+import { useIsLocationAdmin } from "../lib/location";
 
 const MORE_ITEMS: {
   to: string;
@@ -46,9 +47,9 @@ export default function BottomNav() {
   const [moreOpen, setMoreOpen] = useState(false);
   const reportShortcut = useReportShortcut();
   const ReportIcon = reportShortcut.icon;
+  const isAdmin = useIsLocationAdmin();
 
   if (!session) return null;
-  const isAdmin = session.user.role === Role.Admin;
   const adminItems = isAdmin ? ADMIN_PAGES : [];
   const moreActive = [...MORE_ITEMS, ...adminItems].some((item) => pathname.startsWith(item.to));
   const renderItem = ({ to, label, icon: Icon }: (typeof MORE_ITEMS)[number]) => (

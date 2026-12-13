@@ -8,10 +8,10 @@ import {
 } from "shared/schemas/shiftReports.ts";
 import { CatEntryType } from "shared/constants/catEntryType.ts";
 import { NotificationType } from "shared/constants/notificationType.ts";
-import { Role } from "shared/constants/role.ts";
+import { LocationRole } from "shared/constants/locationRole.ts";
 import { ShiftReportStatus } from "shared/constants/shiftReportStatus.ts";
 import { ShiftType } from "shared/constants/shiftType.ts";
-import { requireAuth, type AuthedRequest } from "../middleware/requireAuth.ts";
+import { currentUser } from "../middleware/requireAuth.ts";
 import { validate } from "../lib/validate.ts";
 import { prisma } from "../lib/prisma.ts";
 import { photoStorageKeys, queueStorageDeletes } from "../lib/storageDeletes.ts";
@@ -23,8 +23,12 @@ import {
   reportsInvolvingCat,
   submittedOnly,
 } from "../lib/reportQueries.ts";
+import { activeLocation, requireLocation } from "../middleware/requireLocation.ts";
 
 const router = Router();
+
+// Every route acts in the request's location (X-Location-Id); see requireLocation.
+router.use(requireLocation);
 
 // Email-outbox bookkeeping (attempt count, raw email-provider error) is internal and
 // never sent to clients.
@@ -186,6 +190,11 @@ export async function medicalNoteRows(
   }));
 }
 
+/** Advisory-lock key for the one-open-draft rule, per author and location. */
+function draftLockKey(authorId: string, locationId: number): string {
+  return `draft:${authorId}:${locationId}`;
+}
+
 function collectReferencedKennelMatesIds(data: CreateShiftReportInput): number[] {
   return [
     ...new Set(
@@ -198,20 +207,26 @@ function collectReferencedKennelMatesIds(data: CreateShiftReportInput): number[]
 
 // Runs every existence/membership check before any write — returns false (and
 // has already written the error response) if something doesn't check out.
-async function validateReferences(data: CreateShiftReportInput, res: Response): Promise<boolean> {
+async function validateReferences(
+  data: CreateShiftReportInput,
+  locationId: number,
+  res: Response,
+): Promise<boolean> {
   const catIds = collectReferencedCatIds(data);
   const kennelMatesIds = collectReferencedKennelMatesIds(data);
   const kennelIds = [...new Set(data.kennelsStatus.map((k) => k.kennelId))];
 
   const [cats, kennelMatesList, kennels] = await Promise.all([
-    catIds.length > 0 ? prisma.cat.findMany({ where: { id: { in: catIds } } }) : [],
+    catIds.length > 0 ? prisma.cat.findMany({ where: { id: { in: catIds }, locationId } }) : [],
     kennelMatesIds.length > 0
       ? prisma.kennelMates.findMany({
-          where: { id: { in: kennelMatesIds } },
+          where: { id: { in: kennelMatesIds }, locationId },
           include: { cats: true },
         })
       : [],
-    kennelIds.length > 0 ? prisma.kennel.findMany({ where: { id: { in: kennelIds } } }) : [],
+    kennelIds.length > 0
+      ? prisma.kennel.findMany({ where: { id: { in: kennelIds }, locationId } })
+      : [],
   ]);
 
   if (cats.length !== catIds.length) {
@@ -249,7 +264,7 @@ async function validateReferences(data: CreateShiftReportInput, res: Response): 
 // authorId. A cat/kennel/date filter restricts results to Submitted reports,
 // unless an authorId is also given: picking a person shows their drafts too.
 // An unfiltered call keeps returning Drafts, since the main reports list shows them.
-router.get("/", requireAuth, async (req, res: Response) => {
+router.get("/", async (req, res: Response) => {
   const catId = parseIdParam(req.query.catId);
   const kennelId = parseIdParam(req.query.kennelId);
   const from = parseDateParam(req.query.from);
@@ -268,7 +283,7 @@ router.get("/", requireAuth, async (req, res: Response) => {
   }
 
   const filtered = [catId, kennelId, from, to].some((v) => v !== undefined);
-  const and: Prisma.ShiftReportWhereInput[] = [];
+  const and: Prisma.ShiftReportWhereInput[] = [{ locationId: activeLocation(req).id }];
   if (filtered && authorId === undefined) and.push(submittedOnly);
   if (authorId !== undefined) and.push({ authorId });
   if (catId !== undefined) and.push(reportsInvolvingCat(catId));
@@ -277,7 +292,7 @@ router.get("/", requireAuth, async (req, res: Response) => {
     and.push({ date: { ...(from && { gte: from }), ...(to && { lte: to }) } });
   }
 
-  const where: Prisma.ShiftReportWhereInput = and.length > 0 ? { AND: and } : {};
+  const where: Prisma.ShiftReportWhereInput = { AND: and };
   // total lets the list show "Page X of Y" without fetching every report.
   const [shiftReports, total] = await prisma.$transaction([
     prisma.shiftReport.findMany({
@@ -293,23 +308,24 @@ router.get("/", requireAuth, async (req, res: Response) => {
   res.json({ shiftReports, total });
 });
 
-// The signed-in user's own open draft (the most recently edited one, in case
-// older data holds more than one), or null. Each user may have only one.
-// Everyone who has written a report, for the list's "Submitted by" filter.
-// Includes deactivated users so their old reports stay findable.
-router.get("/authors", requireAuth, async (_req, res: Response) => {
+// Everyone who has written a report here, for the list's "Submitted by"
+// filter. Includes deactivated users so their old reports stay findable.
+router.get("/authors", async (req, res: Response) => {
   const authors = await prisma.user.findMany({
-    where: { shiftReports: { some: {} } },
+    where: { shiftReports: { some: { locationId: activeLocation(req).id } } },
     select: { id: true, name: true },
     orderBy: [{ name: "asc" }, { id: "asc" }],
   });
   res.json({ authors });
 });
 
-router.get("/my-draft", requireAuth, async (req, res: Response) => {
-  const authorId = (req as AuthedRequest).session.user.id;
+// The signed-in user's own open draft at this location (the most recently
+// edited one, in case older data holds more than one), or null. Each user may
+// have only one per location.
+router.get("/my-draft", async (req, res: Response) => {
+  const authorId = currentUser(req).id;
   const shiftReport = await prisma.shiftReport.findFirst({
-    where: { authorId, status: ShiftReportStatus.Draft },
+    where: { authorId, locationId: activeLocation(req).id, status: ShiftReportStatus.Draft },
     include: shiftReportInclude,
     omit: outboxOmit,
     orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
@@ -320,9 +336,9 @@ router.get("/my-draft", requireAuth, async (req, res: Response) => {
 // The most recent submitted report from anyone, for Home's "Last shift" card.
 // Newest shift date first; between reports for the same date, the one
 // submitted last.
-router.get("/latest", requireAuth, async (_req, res: Response) => {
+router.get("/latest", async (req, res: Response) => {
   const shiftReport = await prisma.shiftReport.findFirst({
-    where: submittedOnly,
+    where: { AND: [submittedOnly, { locationId: activeLocation(req).id }] },
     include: shiftReportInclude,
     omit: outboxOmit,
     orderBy: [{ date: "desc" }, { submittedAt: "desc" }, { id: "desc" }],
@@ -330,11 +346,11 @@ router.get("/latest", requireAuth, async (_req, res: Response) => {
   res.json({ shiftReport });
 });
 
-router.get("/:id", requireAuth, async (req, res: Response) => {
+router.get("/:id", async (req, res: Response) => {
   const id = Number(req.params.id);
 
   const shiftReport = await prisma.shiftReport.findUnique({
-    where: { id },
+    where: { id, locationId: activeLocation(req).id },
     include: shiftReportInclude,
     omit: outboxOmit,
   });
@@ -346,7 +362,7 @@ router.get("/:id", requireAuth, async (req, res: Response) => {
   res.json({ shiftReport });
 });
 
-router.post("/", requireAuth, async (req, res: Response) => {
+router.post("/", async (req, res: Response) => {
   const requestedStatus = resolveRequestedStatus(req.body);
   const contentSchema =
     requestedStatus === ShiftReportStatus.Draft ? draftShiftReportSchema : createShiftReportSchema;
@@ -354,17 +370,18 @@ router.post("/", requireAuth, async (req, res: Response) => {
   if (!parsed) return;
   const data = withoutMidDayWetFood(parsed);
 
-  if (!(await validateReferences(data, res))) return;
+  if (!(await validateReferences(data, activeLocation(req).id, res))) return;
 
-  const authorId = (req as AuthedRequest).session.user.id;
+  const authorId = currentUser(req).id;
+  const locationId = activeLocation(req).id;
 
-  // One open draft per user: a new report can't be started while one exists.
-  // The advisory lock serializes creates per author so two tabs opening a new
-  // report at once can't both get past the check.
+  // One open draft per user per location: a new report can't be started there
+  // while one exists. The advisory lock serializes creates per author and
+  // location so two tabs opening a new report at once can't both get past the check.
   const result = await prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${authorId}))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${draftLockKey(authorId, locationId)}))`;
     const existingDraft = await tx.shiftReport.findFirst({
-      where: { authorId, status: ShiftReportStatus.Draft },
+      where: { authorId, locationId, status: ShiftReportStatus.Draft },
       select: { id: true },
       orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
     });
@@ -372,6 +389,7 @@ router.post("/", requireAuth, async (req, res: Response) => {
 
     const created = await tx.shiftReport.create({
       data: {
+        locationId,
         authorId,
         shiftType: data.shiftType ?? null,
         date: data.date,
@@ -424,19 +442,19 @@ router.post("/", requireAuth, async (req, res: Response) => {
   res.status(201).json({ shiftReport: result.shiftReport });
 });
 
-router.put("/:id", requireAuth, async (req, res: Response) => {
+router.put("/:id", async (req, res: Response) => {
   const id = Number(req.params.id);
-  const session = (req as AuthedRequest).session;
+  const user = currentUser(req);
 
   const existing = await prisma.shiftReport.findUnique({
-    where: { id },
+    where: { id, locationId: activeLocation(req).id },
     include: { catEntries: { select: { id: true, entryType: true } } },
   });
   if (!existing) {
     res.status(404).json({ error: "Shift report not found" });
     return;
   }
-  if (existing.authorId !== session.user.id && session.user.role !== Role.Admin) {
+  if (existing.authorId !== user.id && activeLocation(req).role !== LocationRole.Admin) {
     res.status(403).json({ error: "Only the report's author or an Admin can edit it" });
     return;
   }
@@ -455,7 +473,7 @@ router.put("/:id", requireAuth, async (req, res: Response) => {
   if (!parsed) return;
   const data = withoutMidDayWetFood(parsed);
 
-  if (!(await validateReferences(data, res))) return;
+  if (!(await validateReferences(data, activeLocation(req).id, res))) return;
 
   const existingEntryById = new Map(existing.catEntries.map((entry) => [entry.id, entry]));
   for (const entry of data.catEntries) {
@@ -625,25 +643,25 @@ router.put("/:id", requireAuth, async (req, res: Response) => {
 // group a fresh email, marked "(Updated)" if the first one already went out.
 // Blocked while the author has another Draft open, to keep the one-open-draft
 // rule that POST enforces (under the same per-author lock).
-router.post("/:id/unsubmit", requireAuth, async (req, res: Response) => {
+router.post("/:id/unsubmit", async (req, res: Response) => {
   const id = Number(req.params.id);
-  const session = (req as AuthedRequest).session;
+  const user = currentUser(req);
 
   const existing = await prisma.shiftReport.findUnique({
-    where: { id },
-    select: { authorId: true, status: true },
+    where: { id, locationId: activeLocation(req).id },
+    select: { authorId: true, locationId: true, status: true },
   });
   if (!existing) {
     res.status(404).json({ error: "Shift report not found" });
     return;
   }
-  if (existing.authorId !== session.user.id) {
+  if (existing.authorId !== user.id) {
     res.status(403).json({ error: "Only the report's author can unsubmit it" });
     return;
   }
 
   const result = await prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${existing.authorId}))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${draftLockKey(existing.authorId, existing.locationId)}))`;
     const report = await tx.shiftReport.findUniqueOrThrow({
       where: { id },
       select: { status: true, emailSentAt: true, resubmitted: true },
@@ -651,7 +669,11 @@ router.post("/:id/unsubmit", requireAuth, async (req, res: Response) => {
     if (report.status !== ShiftReportStatus.Submitted) return { notSubmitted: true as const };
 
     const otherDraft = await tx.shiftReport.findFirst({
-      where: { authorId: existing.authorId, status: ShiftReportStatus.Draft },
+      where: {
+        authorId: existing.authorId,
+        locationId: existing.locationId,
+        status: ShiftReportStatus.Draft,
+      },
       select: { id: true },
       orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
     });
@@ -694,18 +716,19 @@ router.post("/:id/unsubmit", requireAuth, async (req, res: Response) => {
 
 // Admins can delete any report; an author can discard their own Draft (most
 // often one they forgot to submit), but never a Submitted report.
-router.delete("/:id", requireAuth, async (req, res: Response) => {
+router.delete("/:id", async (req, res: Response) => {
   const id = Number(req.params.id);
-  const session = (req as AuthedRequest).session;
+  const user = currentUser(req);
 
-  const existing = await prisma.shiftReport.findUnique({ where: { id } });
+  const existing = await prisma.shiftReport.findUnique({
+    where: { id, locationId: activeLocation(req).id },
+  });
   if (!existing) {
     res.status(404).json({ error: "Shift report not found" });
     return;
   }
-  const isAdmin = session.user.role === Role.Admin;
-  const isOwnDraft =
-    existing.authorId === session.user.id && existing.status === ShiftReportStatus.Draft;
+  const isAdmin = activeLocation(req).role === LocationRole.Admin;
+  const isOwnDraft = existing.authorId === user.id && existing.status === ShiftReportStatus.Draft;
   if (!isAdmin && !isOwnDraft) {
     res.status(403).json({
       error: "Only an Admin can delete this report — authors can only discard their own draft",

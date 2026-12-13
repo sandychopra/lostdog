@@ -49,7 +49,7 @@ function fakeDelegate(rows: Row[], hooks: { afterFind?: () => void }) {
 
 const notifications: Row[] = [];
 const shiftReports: Row[] = [];
-const emailSettings: { key: string; enabled: boolean }[] = [];
+const emailSettings: { locationId: number; key: string; enabled: boolean }[] = [];
 const hooks: { afterFind?: () => void } = {};
 
 mock.module("./prisma.ts", () => ({
@@ -57,17 +57,32 @@ mock.module("./prisma.ts", () => ({
     notification: fakeDelegate(notifications, hooks),
     shiftReport: fakeDelegate(shiftReports, hooks),
     emailSetting: {
-      findMany: async ({ where }: { where: { enabled: boolean } }) =>
-        emailSettings.filter((s) => s.enabled === where.enabled),
+      findMany: async ({ where }: { where: { locationId: number; enabled: boolean } }) =>
+        emailSettings.filter(
+          (s) => s.locationId === where.locationId && s.enabled === where.enabled,
+        ),
     },
   },
 }));
 
-function setEmail(key: string, enabled: boolean) {
-  const existing = emailSettings.find((s) => s.key === key);
+function setEmail(key: string, enabled: boolean, locationId = 1) {
+  const existing = emailSettings.find((s) => s.key === key && s.locationId === locationId);
   if (existing) existing.enabled = enabled;
-  else emailSettings.push({ key, enabled });
+  else emailSettings.push({ locationId, key, enabled });
 }
+
+/** A location as the outbox loads it (see notificationEmailInclude). */
+function location(id: number, name: string, notificationEmails: string[]) {
+  return {
+    id,
+    name,
+    timeZone: "America/New_York",
+    notificationEmails,
+    organization: { name: "Rescue" },
+  };
+}
+
+const sevenCorners = location(1, "7 Corners", ["team@example.org"]);
 
 const { flushPendingEmails, MAX_EMAIL_ATTEMPTS } = await import("./emailOutbox.ts");
 
@@ -79,6 +94,7 @@ function addNotification(overrides: Partial<Row> = {}): Row {
     type: "Manual",
     title: "Deep clean",
     message: "Please help",
+    location: sevenCorners,
     cat: null,
     kennel: null,
     createdBy: null,
@@ -99,6 +115,7 @@ function addShiftReport(overrides: Partial<Row> = {}): Row {
   const row: Row = {
     id: nextId++,
     status: "Submitted",
+    location: sevenCorners,
     shiftType: "Morning",
     date: new Date("2026-10-20T00:00:00Z"),
     isSplitShift: false,
@@ -155,7 +172,8 @@ describe("flushPendingEmails", () => {
 
     await flushPendingEmails(mailer);
 
-    expect(sent.map((m) => m.subject)).toEqual(["Deep clean"]);
+    expect(sent.map((m) => m.subject)).toEqual(["[7 Corners] Deep clean"]);
+    expect(sent[0]!.to).toEqual(["team@example.org"]);
     expect(pending.emailSent).toBe(true);
     expect(pending.emailAttempts).toBe(1);
     expect(alreadySent.emailAttempts).toBe(0);
@@ -186,7 +204,7 @@ describe("flushPendingEmails", () => {
     await flushPendingEmails(mailer);
 
     expect(sent).toHaveLength(1);
-    expect(sent[0]!.subject).toStartWith("(Updated) Shift report: 2026-10-20 Morning");
+    expect(sent[0]!.subject).toStartWith("[7 Corners] (Updated) Shift report: 2026-10-20 Morning");
   });
 
   test("records a failed send and retries it on the next flush", async () => {
@@ -252,7 +270,7 @@ describe("flushPendingEmails", () => {
 
     await flushPendingEmails(mailer);
 
-    expect(sent.map((m) => m.subject)).toEqual(["First", "Second"]);
+    expect(sent.map((m) => m.subject)).toEqual(["[7 Corners] First", "[7 Corners] Second"]);
     expect(notifications.every((a) => a.emailSent)).toBe(true);
   });
 
@@ -269,7 +287,7 @@ describe("flushPendingEmails", () => {
 
       await flushPendingEmails(mailer);
 
-      expect(sent.map((m) => m.subject)).toEqual(["Still emailed"]);
+      expect(sent.map((m) => m.subject)).toEqual(["[7 Corners] Still emailed"]);
       expect(reset.emailSkipped).toBe(true);
       expect(reset.emailSent).toBe(false);
       expect(reset.emailAttempts).toBe(0);
@@ -288,7 +306,7 @@ describe("flushPendingEmails", () => {
 
       await flushPendingEmails(mailer);
 
-      expect(sent.map((m) => m.subject)).toEqual(["Vet visit"]);
+      expect(sent.map((m) => m.subject)).toEqual(["[7 Corners] Vet visit"]);
       expect(announcement.emailSent).toBe(true);
       expect(task.emailSkipped).toBe(true);
     });
@@ -309,5 +327,37 @@ describe("flushPendingEmails", () => {
       expect(sent).toHaveLength(1);
       expect(report.emailSentAt).toBeInstanceOf(Date);
     });
+  });
+});
+
+describe("flushPendingEmails — locations", () => {
+  test("each location's emails go to its own list, under its own switches", async () => {
+    const fairfax = location(2, "Fairfax", ["fairfax@example.org", "lead@example.org"]);
+    setEmail("Announcement", false, 1);
+    addNotification({ title: "Off at 7 Corners" });
+    addNotification({ title: "On at Fairfax", location: fairfax });
+    const { mailer, sent } = recordingMailer();
+
+    await flushPendingEmails(mailer);
+
+    expect(sent.map((m) => [m.subject, m.to])).toEqual([
+      ["[Fairfax] On at Fairfax", ["fairfax@example.org", "lead@example.org"]],
+    ]);
+  });
+
+  test("a location with nobody on its list keeps its emails pending, without using attempts", async () => {
+    const empty = location(3, "Springfield", []);
+    const notification = addNotification({ title: "Nobody to tell", location: empty });
+    const report = addShiftReport({ location: empty });
+    const { mailer, sent } = recordingMailer();
+
+    await flushPendingEmails(mailer);
+    await flushPendingEmails(mailer);
+
+    expect(sent).toHaveLength(0);
+    for (const row of [notification, report]) {
+      expect(row.emailAttempts).toBe(0);
+      expect(row.emailLastError).toBe("No notification email recipients are set for Springfield");
+    }
   });
 });

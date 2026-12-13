@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronLeft, ChevronRight, Lightbulb } from "lucide-react";
 import { KENNEL_STATE_LABELS, KennelState } from "shared/constants/kennelState.ts";
 import { NotificationType } from "shared/constants/notificationType.ts";
-import { Role } from "shared/constants/role.ts";
 import { shiftTypeLabel } from "shared/constants/shiftType.ts";
 import { api } from "../lib/api";
 import { authClient } from "../lib/auth-client";
@@ -29,6 +28,7 @@ import { Button, buttonVariants } from "./ui/button";
 import { Card } from "./ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
 import { Skeleton } from "./ui/skeleton";
+import { useIsLocationAdmin } from "../lib/location";
 
 const NEEDS_ACTION_SHOWN = 3;
 const ANNOUNCEMENTS_SHOWN = 2;
@@ -455,6 +455,7 @@ function OverviewCard() {
  */
 export default function HomePage() {
   const { data: session } = authClient.useSession();
+  const isLocationAdmin = useIsLocationAdmin();
   const firstName = session?.user.name.trim().split(/\s+/)[0];
   const { data: notifications } = useQuery({
     queryKey: ["notifications", "open"],
@@ -485,7 +486,7 @@ export default function HomePage() {
         <ReportCard />
         <NeedsActionCard notifications={notifications} />
         <MedicalCard notifications={notifications} />
-        <RemindersCard isAdmin={session?.user.role === Role.Admin} />
+        <RemindersCard isAdmin={isLocationAdmin} />
         <KennelsCard />
         <LastShiftCard />
         <AnnouncementsCard notifications={recentNotifications ?? []} />

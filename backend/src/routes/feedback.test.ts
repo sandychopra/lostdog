@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { createFakeDb, type FakeDb } from "../test/fakeDb.ts";
-import { fakeRequireAuth, serveRouter } from "../test/routeHarness.ts";
+import { fakeAuthModule, fakeLocationModule, serveRouter } from "../test/routeHarness.ts";
 
 // In-memory Prisma and header-based auth. Storage is never touched: deletes go
 // through the PendingStorageDelete outbox and no test uploads a file.
@@ -17,7 +17,8 @@ let db: FakeDb = createFakeDb({ relations, defaults });
 mock.module("../lib/prisma.ts", () => ({
   prisma: new Proxy({}, { get: (_t, prop) => (db.client as Record<PropertyKey, unknown>)[prop] }),
 }));
-mock.module("../middleware/requireAuth.ts", () => ({ requireAuth: fakeRequireAuth }));
+mock.module("../middleware/requireAuth.ts", () => fakeAuthModule);
+mock.module("../middleware/requireLocation.ts", () => fakeLocationModule);
 
 const { default: router, feedbackListWhere } = await import("./feedback.ts");
 const server = await serveRouter("/api/feedback", router);
@@ -25,10 +26,17 @@ afterAll(() => server.close());
 
 const submitter = { id: "submitter", role: "Volunteer" } as const;
 const otherVolunteer = { id: "other", role: "Volunteer" } as const;
-const admin = { id: "admin", role: "Admin" } as const;
+/** The dev team: the super admin, who sees every location's feedback and triages it. */
+const admin = { id: "admin", role: "Admin", isSuperAdmin: true } as const;
+/** An Admin of the location, but not the dev team. */
+const locationAdmin = { id: "location-admin", role: "Admin" } as const;
 
-const sessionFor = (user: { id: string; role: string }) =>
-  ({ user: { id: user.id, role: user.role } }) as Parameters<typeof feedbackListWhere>[1];
+const viewerFor = (user: { id: string; role: string; isSuperAdmin?: boolean }) => ({
+  id: user.id,
+  isSuperAdmin: !!user.isSuperAdmin,
+  locationId: 1,
+  isLocationAdmin: user.role === "Admin",
+});
 
 let feedbackId: number;
 
@@ -67,7 +75,55 @@ describe("GET /api/feedback — visibility", () => {
     expect(res.body.feedback.map((f: { title: string }) => f.title)).toEqual(["Save spins"]);
   });
 
-  test("an Admin sees everyone's, newest first, with internal notes", async () => {
+  test("a location Admin sees everyone's at their location, without internal notes", async () => {
+    db.insert("feedback", {
+      type: "Bug",
+      title: "Elsewhere",
+      description: "Another store",
+      submittedById: otherVolunteer.id,
+      locationId: 2,
+      createdAt: new Date("2026-11-28T12:00:00Z"),
+    });
+
+    const res = await server.call("GET", "/", locationAdmin);
+
+    expect(res.body.feedback.map((f: { title: string }) => f.title)).toEqual([
+      "Save spins",
+      "Dark mode",
+    ]);
+    expect(res.body.feedback[0]).not.toHaveProperty("internalNotes");
+  });
+
+  test("a location Admin can't open another location's item (404)", async () => {
+    const elsewhere = db.insert("feedback", {
+      type: "Bug",
+      title: "Elsewhere",
+      description: "Another store",
+      submittedById: otherVolunteer.id,
+      locationId: 2,
+    });
+
+    const res = await server.call("GET", `/${elsewhere.id}`, locationAdmin);
+
+    expect(res.status).toBe(404);
+  });
+
+  test("the dev team sees every location's, with internal notes", async () => {
+    db.insert("feedback", {
+      type: "Bug",
+      title: "Elsewhere",
+      description: "Another store",
+      submittedById: otherVolunteer.id,
+      locationId: 2,
+      createdAt: new Date("2026-11-28T12:00:00Z"),
+    });
+    const all = await server.call("GET", "/", admin);
+    expect(all.body.total).toBe(3);
+    const filtered = await server.call("GET", "/?locationId=2", admin);
+    expect(filtered.body.feedback.map((f: { title: string }) => f.title)).toEqual(["Elsewhere"]);
+  });
+
+  test("the dev team sees everyone's, newest first, with internal notes", async () => {
     const res = await server.call("GET", "/", admin);
 
     expect(res.body.total).toBe(2);
@@ -97,14 +153,15 @@ describe("GET /api/feedback — visibility", () => {
 
 describe("feedbackListWhere", () => {
   test("open means New, Under review or Planned", () => {
-    const where = feedbackListWhere({ status: "open" }, sessionFor(admin));
+    const where = feedbackListWhere({ status: "open" }, viewerFor(admin));
     expect(where).toEqual({ AND: [{ status: { in: ["New", "UnderReview", "Planned"] } }] });
   });
 
   test("text search matches title or description, case-insensitively", () => {
-    const where = feedbackListWhere({ q: " spin " }, sessionFor(submitter));
+    const where = feedbackListWhere({ q: " spin " }, viewerFor(submitter));
     expect(where).toEqual({
       AND: [
+        { locationId: 1 },
         { submittedById: submitter.id },
         {
           OR: [
@@ -119,7 +176,7 @@ describe("feedbackListWhere", () => {
   test("from/to bound createdAt, with to exclusive", () => {
     const where = feedbackListWhere(
       { from: "2026-11-30T05:00:00.000Z", to: "2026-12-01T05:00:00.000Z" },
-      sessionFor(admin),
+      viewerFor(admin),
     );
     expect(where).toEqual({
       AND: [
@@ -134,7 +191,7 @@ describe("feedbackListWhere", () => {
   });
 
   test("returns null for a bad date", () => {
-    expect(feedbackListWhere({ from: "yesterday" }, sessionFor(admin))).toBeNull();
+    expect(feedbackListWhere({ from: "yesterday" }, viewerFor(admin))).toBeNull();
   });
 });
 
@@ -157,7 +214,7 @@ describe("GET /api/feedback/:id", () => {
     expect(res.body.feedback).not.toHaveProperty("internalNotes");
   });
 
-  test("an Admin sees internal notes", async () => {
+  test("the dev team sees internal notes", async () => {
     const res = await server.call("GET", `/${feedbackId}`, admin);
 
     expect(res.body.feedback.internalNotes).toBe("Probably the photo queue");
@@ -229,7 +286,7 @@ describe("editing and deleting — submitter only while New", () => {
     ]);
   });
 
-  test("the submitter can't delete once planned, but an Admin can", async () => {
+  test("the submitter can't delete once planned, but the dev team can", async () => {
     db.get("feedback", feedbackId).status = "Planned";
 
     expect((await server.call("DELETE", `/${feedbackId}`, submitter)).status).toBe(409);
@@ -252,7 +309,15 @@ describe("PATCH /api/feedback/:id/admin", () => {
     expect(res.status).toBe(403);
   });
 
-  test("an Admin sets status, priority and notes, stamping statusChangedAt", async () => {
+  test("a location Admin can't triage", async () => {
+    const res = await server.call("PATCH", `/${feedbackId}/admin`, locationAdmin, {
+      status: "Done",
+    });
+
+    expect(res.status).toBe(403);
+  });
+
+  test("the dev team sets status, priority and notes, stamping statusChangedAt", async () => {
     const res = await server.call("PATCH", `/${feedbackId}/admin`, admin, {
       status: "Planned",
       priority: "High",
@@ -294,7 +359,7 @@ describe("comments", () => {
     expect(res.status).toBe(404);
   });
 
-  test("only the author or an Admin can delete a reply", async () => {
+  test("only the author or the dev team can delete a reply", async () => {
     const comment = db.insert("feedbackComment", {
       feedbackId,
       authorId: admin.id,

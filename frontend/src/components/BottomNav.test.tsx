@@ -2,8 +2,9 @@ import { describe, expect, mock, test } from "bun:test";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithQuery } from "../test/render";
+import type { LocationRole } from "shared/constants/locationRole.ts";
 
-let role = "Volunteer";
+let role: LocationRole = "Volunteer";
 
 mock.module("../lib/auth-client", () => ({
   authClient: {
@@ -20,7 +21,7 @@ const { default: BottomNav } = await import("./BottomNav");
 describe("BottomNav", () => {
   test("has the main tabs and a New Report button", () => {
     role = "Volunteer";
-    renderWithQuery(<BottomNav />);
+    renderWithQuery(<BottomNav />, { role });
     const nav = within(screen.getByRole("navigation", { name: "Main" }));
     expect(nav.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
     expect(nav.getByRole("link", { name: "Cats" })).toBeInTheDocument();
@@ -34,7 +35,7 @@ describe("BottomNav", () => {
   test("More opens a sheet with the other pages and closes when one is tapped", async () => {
     role = "Volunteer";
     const user = userEvent.setup();
-    renderWithQuery(<BottomNav />);
+    renderWithQuery(<BottomNav />, { role });
 
     await user.click(screen.getByRole("button", { name: "More" }));
     const sheet = within(await screen.findByRole("dialog"));
@@ -57,7 +58,7 @@ describe("BottomNav", () => {
   test("More lists the Admin pages under an Admin heading for Admins", async () => {
     role = "Admin";
     const user = userEvent.setup();
-    renderWithQuery(<BottomNav />);
+    renderWithQuery(<BottomNav />, { role });
     await user.click(screen.getByRole("button", { name: "More" }));
     const sheet = within(await screen.findByRole("dialog"));
     expect(sheet.getByText("Admin")).toBeInTheDocument();

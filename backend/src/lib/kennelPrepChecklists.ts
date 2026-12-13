@@ -23,10 +23,10 @@ interface TaskInput {
  * its own; the caller (an ad-hoc Manual notification) owns that. */
 export async function createChecklistTasks(
   tx: Tx,
-  args: { actions: TaskInput[]; createdById: string },
+  args: { actions: TaskInput[]; createdById: string; locationId: number },
 ) {
   const checklist = await tx.kennelPrepChecklist.create({
-    data: { createdById: args.createdById },
+    data: { createdById: args.createdById, locationId: args.locationId },
   });
 
   await tx.checklistAction.createMany({

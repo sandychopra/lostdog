@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import sharp from "sharp";
 import { createFakeDb, type FakeDb } from "../test/fakeDb.ts";
-import { fakeRequireAuth, serveRouter } from "../test/routeHarness.ts";
+import { fakeAuthModule, fakeLocationModule, serveRouter } from "../test/routeHarness.ts";
 
 // In-memory Prisma and header-based auth; storage is never called by DELETE
 // (files go through the PendingStorageDelete outbox), so nothing leaves the process.
@@ -9,7 +9,8 @@ let db: FakeDb = createFakeDb();
 mock.module("../lib/prisma.ts", () => ({
   prisma: new Proxy({}, { get: (_t, prop) => (db.client as Record<PropertyKey, unknown>)[prop] }),
 }));
-mock.module("../middleware/requireAuth.ts", () => ({ requireAuth: fakeRequireAuth }));
+mock.module("../middleware/requireAuth.ts", () => fakeAuthModule);
+mock.module("../middleware/requireLocation.ts", () => fakeLocationModule);
 // Uploads write to an in-memory map instead of disk or a bucket.
 const stored = new Map<string, Buffer>();
 mock.module("../lib/storage.ts", () => ({

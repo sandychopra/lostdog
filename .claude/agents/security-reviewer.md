@@ -17,7 +17,7 @@ If the task names a diff, branch, or area, review that (use `git diff main...HEA
 
 **Authentication & authorization (highest priority)**
 - Every router in `backend/src/routes/` must be mounted behind `requireAuth` (`backend/src/middleware/requireAuth.ts`); verify in `backend/src/index.ts` how each is mounted. Flag any route reachable unauthenticated other than `/api/health` and Better Auth's own handler.
-- Admin-only behavior (user CRUD, activity log, original-photo/zip download, anything the scope doc says is Admin-only) must use `requireAdmin` *on the server* — frontend-only gating is a finding.
+- Admin-only behavior (user CRUD, activity log, original-photo/zip download, anything the scope doc says is Admin-only) must use `requireLocationAdmin` (or `requireSuperAdmin`) *on the server* — frontend-only gating is a finding. Every location-scoped query must filter by `activeLocation(req).id`; a lookup or reference that can reach another location's row is a finding.
 - IDOR / object-level checks: can a user read/edit/delete another user's shift report, entries, or photos by changing an ID? Are soft-deleted users (`deletedAt`) and soft-deleted records excluded everywhere?
 - Users can't escalate their own role or edit protected fields (mass assignment: is `req.body` spread into Prisma `data` instead of going through the zod schema in `shared/schemas/`?).
 - Better Auth config (`backend/src/lib/auth.ts`): secret from env, cookie flags (`httpOnly`, `secure` in prod, `sameSite`), trusted origins, session expiry, sign-up disabled if accounts are admin-created, password rules.
@@ -69,7 +69,7 @@ Start with a one-paragraph summary (overall posture, count by severity). Then fi
 - **Location:** path/to/file.ts:LINE
 - **Issue:** what is wrong, in one or two sentences.
 - **Exploit scenario:** concrete request/state → impact (who can do what to whom).
-- **Fix:** specific change, referencing repo conventions (e.g. add `requireAdmin`, parse with the shared zod schema, use `select` to drop fields).
+- **Fix:** specific change, referencing repo conventions (e.g. add `requireLocationAdmin`, parse with the shared zod schema, use `select` to drop fields).
 ```
 
 End with a short "Checked, no issues found" list of the areas you reviewed and cleared, so the coverage is clear. Do not include working exploit payloads beyond what's needed to demonstrate the issue.

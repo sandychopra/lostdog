@@ -127,10 +127,10 @@ export const auth = betterAuth({
   ],
   user: {
     additionalFields: {
-      role: {
-        type: ["Volunteer", "Admin"],
+      isSuperAdmin: {
+        type: "boolean",
         required: false,
-        defaultValue: "Volunteer",
+        defaultValue: false,
         input: false,
       },
       deactivatedAt: {

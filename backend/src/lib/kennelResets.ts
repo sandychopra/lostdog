@@ -47,7 +47,9 @@ export async function markKennelNeedsReset(
   });
   if (alreadyOpen) return;
 
-  await tx.notification.create({ data: { type: NotificationType.KennelNeedsReset, kennelId } });
+  await tx.notification.create({
+    data: { locationId: before.locationId, type: NotificationType.KennelNeedsReset, kennelId },
+  });
 }
 
 /** Completes a kennel's reset from the Notifications page: flips it back to

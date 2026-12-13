@@ -6,7 +6,8 @@ type Tx = Prisma.TransactionClient;
 /**
  * Appends an audit-trail row for a Cat or Kennel mutation. Call inside the
  * same transaction as the mutation it describes so the two commit together.
- * actorId is null for changes with no acting user.
+ * actorId is null for changes with no acting user. The row takes the
+ * entity's location; pass `locationId` when the entity is already deleted.
  */
 export async function logActivity(
   tx: Tx,
@@ -16,10 +17,14 @@ export async function logActivity(
     action: ActivityAction;
     actorId?: string | null;
     description: string;
+    locationId?: number;
   },
 ): Promise<void> {
+  const locationId =
+    args.locationId ?? (await entityLocationId(tx, args.entityType, args.entityId));
   await tx.activityLog.create({
     data: {
+      locationId,
       entityType: args.entityType,
       entityId: args.entityId,
       action: args.action,
@@ -27,6 +32,19 @@ export async function logActivity(
       description: args.description,
     },
   });
+}
+
+async function entityLocationId(
+  tx: Tx,
+  entityType: ActivityEntityType,
+  entityId: number,
+): Promise<number> {
+  const entity =
+    entityType === "Cat"
+      ? await tx.cat.findUnique({ where: { id: entityId }, select: { locationId: true } })
+      : await tx.kennel.findUnique({ where: { id: entityId }, select: { locationId: true } });
+  if (!entity) throw new Error(`logActivity: ${entityType} ${entityId} not found; pass locationId`);
+  return entity.locationId;
 }
 
 /** "field: old → new" for each listed field whose value differs, comma-joined; empty if none. */

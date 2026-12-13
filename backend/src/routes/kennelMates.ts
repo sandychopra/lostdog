@@ -4,21 +4,28 @@ import {
   createKennelMatesSchema,
   updateKennelMatesSchema,
 } from "shared/schemas/kennelMates.ts";
-import { requireAuth, type AuthedRequest } from "../middleware/requireAuth.ts";
+import { currentUser } from "../middleware/requireAuth.ts";
 import { validate } from "../lib/validate.ts";
 import { prisma } from "../lib/prisma.ts";
 import { isKennelOccupied, markKennelNeedsReset, markKennelOccupied } from "../lib/kennelResets.ts";
 import { logActivity } from "../lib/activityLog.ts";
 import { addCatToKennelMates, removeCatFromKennelMates } from "../lib/kennelMates.ts";
+import { activeLocation, requireLocation } from "../middleware/requireLocation.ts";
 
 const router = Router();
 
-router.post("/", requireAuth, async (req, res: Response) => {
-  const actorId = (req as AuthedRequest).session.user.id;
+// Every route acts in the request's location (X-Location-Id); see requireLocation.
+router.use(requireLocation);
+
+router.post("/", async (req, res: Response) => {
+  const actorId = currentUser(req).id;
   const data = validate(createKennelMatesSchema, req.body, res);
   if (!data) return;
 
-  const cats = await prisma.cat.findMany({ where: { id: { in: data.catIds }, active: true } });
+  const locationId = activeLocation(req).id;
+  const cats = await prisma.cat.findMany({
+    where: { id: { in: data.catIds }, locationId, active: true },
+  });
   if (cats.length !== data.catIds.length) {
     res.status(404).json({ error: "One or more cats not found" });
     return;
@@ -28,7 +35,9 @@ router.post("/", requireAuth, async (req, res: Response) => {
     return;
   }
 
-  const kennel = await prisma.kennel.findUnique({ where: { id: data.kennelId, deletedAt: null } });
+  const kennel = await prisma.kennel.findUnique({
+    where: { id: data.kennelId, locationId, deletedAt: null },
+  });
   if (!kennel) {
     res.status(404).json({ error: "Kennel not found" });
     return;
@@ -50,7 +59,7 @@ router.post("/", requireAuth, async (req, res: Response) => {
 
   const kennelMates = await prisma.$transaction(async (tx) => {
     const created = await tx.kennelMates.create({
-      data: { kennelId: data.kennelId, bonded: data.bonded },
+      data: { locationId, kennelId: data.kennelId, bonded: data.bonded },
     });
 
     await tx.cat.updateMany({
@@ -80,13 +89,14 @@ router.post("/", requireAuth, async (req, res: Response) => {
   res.status(201).json({ kennelMates });
 });
 
-router.put("/:id", requireAuth, async (req, res: Response) => {
+router.put("/:id", async (req, res: Response) => {
   const id = Number(req.params.id);
 
   const data = validate(updateKennelMatesSchema, req.body, res);
   if (!data) return;
 
-  const kennelMates = await prisma.kennelMates.findUnique({ where: { id } });
+  const locationId = activeLocation(req).id;
+  const kennelMates = await prisma.kennelMates.findUnique({ where: { id, locationId } });
   if (!kennelMates) {
     res.status(404).json({ error: "Kennel mates not found" });
     return;
@@ -105,20 +115,21 @@ router.put("/:id", requireAuth, async (req, res: Response) => {
   res.json({ kennelMates: updated });
 });
 
-router.post("/:id/cats", requireAuth, async (req, res: Response) => {
+router.post("/:id/cats", async (req, res: Response) => {
   const id = Number(req.params.id);
-  const actorId = (req as AuthedRequest).session.user.id;
+  const actorId = currentUser(req).id;
 
   const data = validate(addKennelMatesCatSchema, req.body, res);
   if (!data) return;
 
-  const kennelMates = await prisma.kennelMates.findUnique({ where: { id } });
+  const locationId = activeLocation(req).id;
+  const kennelMates = await prisma.kennelMates.findUnique({ where: { id, locationId } });
   if (!kennelMates) {
     res.status(404).json({ error: "Kennel mates not found" });
     return;
   }
 
-  const cat = await prisma.cat.findUnique({ where: { id: data.catId } });
+  const cat = await prisma.cat.findUnique({ where: { id: data.catId, locationId } });
   if (!cat || !cat.active) {
     res.status(404).json({ error: "Cat not found" });
     return;
@@ -142,18 +153,21 @@ router.post("/:id/cats", requireAuth, async (req, res: Response) => {
   res.json({ message: "Cat added to kennel mates" });
 });
 
-router.delete("/:id/cats/:catId", requireAuth, async (req, res: Response) => {
+router.delete("/:id/cats/:catId", async (req, res: Response) => {
   const kennelMatesId = Number(req.params.id);
   const catId = Number(req.params.catId);
-  const actorId = (req as AuthedRequest).session.user.id;
+  const actorId = currentUser(req).id;
 
-  const kennelMates = await prisma.kennelMates.findUnique({ where: { id: kennelMatesId } });
+  const locationId = activeLocation(req).id;
+  const kennelMates = await prisma.kennelMates.findUnique({
+    where: { id: kennelMatesId, locationId },
+  });
   if (!kennelMates) {
     res.status(404).json({ error: "Kennel mates not found" });
     return;
   }
 
-  const cat = await prisma.cat.findUnique({ where: { id: catId } });
+  const cat = await prisma.cat.findUnique({ where: { id: catId, locationId } });
   if (!cat || cat.kennelMatesId !== kennelMatesId) {
     res.status(404).json({ error: "Cat not found in these kennel mates" });
     return;

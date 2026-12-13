@@ -1,10 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { Role } from "shared/constants/role.ts";
 import type { ActivityEntityType } from "shared/constants/activityLog.ts";
 import { api } from "../lib/api";
-import { authClient } from "../lib/auth-client";
 import ErrorAlert from "./ErrorAlert";
 import { Skeleton } from "./ui/skeleton";
+import { useIsLocationAdmin } from "../lib/location";
 
 interface ActivityEntry {
   id: number;
@@ -22,8 +21,7 @@ export default function ActivitySection({
   entityType: ActivityEntityType;
   entityId: number;
 }) {
-  const { data: session } = authClient.useSession();
-  const isAdmin = session?.user.role === Role.Admin;
+  const isAdmin = useIsLocationAdmin();
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["activity", entityType, entityId],

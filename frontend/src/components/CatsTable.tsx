@@ -13,13 +13,11 @@ import {
   MoreVertical,
   Undo2,
 } from "lucide-react";
-import { Role } from "shared/constants/role.ts";
 import { DewormerStatus } from "shared/constants/dewormerStatus.ts";
 import { CatStatus } from "shared/constants/catStatus.ts";
 import { VALID_STATUS_TRANSITIONS } from "shared/constants/catStatusTransitions.ts";
 import { api } from "../lib/api";
 import { cn } from "../lib/utils";
-import { authClient } from "../lib/auth-client";
 import ErrorAlert from "./ErrorAlert";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -35,6 +33,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
+import { useIsLocationAdmin } from "../lib/location";
 
 export interface Cat {
   id: number;
@@ -279,8 +278,7 @@ export default function CatsTable({
   onClearFilters,
   ...handlers
 }: CatsTableProps) {
-  const { data: session } = authClient.useSession();
-  const isAdmin = session?.user.role === Role.Admin;
+  const isAdmin = useIsLocationAdmin();
   // Cats that left PetSmart only come back when asked for.
   const includeInactive = status === "left" || status === "all";
 
