@@ -382,7 +382,7 @@ export function renderPasswordResetEmail(
 ): EmailMessage {
   return {
     to: user.email,
-    subject: "Reset your Lost Dog and Cat Rescue password",
+    subject: "Reset your Biscuits password",
     text: [
       `Hi ${user.name},`,
       "",
@@ -402,7 +402,7 @@ export function renderInviteEmail(
 ): EmailMessage {
   return {
     to: user.email,
-    subject: "Set up your Lost Dog and Cat Rescue account",
+    subject: "Set up your Biscuits account",
     text: [
       `Hi ${user.name},`,
       "",
@@ -424,7 +424,7 @@ export function renderAdminPasswordResetEmail(
 ): EmailMessage {
   return {
     to: user.email,
-    subject: "Reset your Lost Dog and Cat Rescue password",
+    subject: "Reset your Biscuits password",
     text: [
       `Hi ${user.name},`,
       "",

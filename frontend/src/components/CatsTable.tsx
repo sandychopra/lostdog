@@ -26,6 +26,7 @@ import { Button } from "./ui/button";
 import { Skeleton } from "./ui/skeleton";
 import { Card } from "./ui/card";
 import CollarDot from "./CollarDot";
+import EmptyState from "./EmptyState";
 import KennelTile from "./KennelTile";
 import {
   DropdownMenu,
@@ -345,10 +346,9 @@ export default function CatsTable({
 
   if (shown.length === 0) {
     return (
-      <Card className="items-center px-4 py-10 text-center">
-        <p className="font-display text-lg font-semibold text-navy">No cats on the roster</p>
+      <EmptyState title="No cats on the roster" illustration="box">
         <p className="text-sm text-muted-foreground">Add a cat when one arrives.</p>
-      </Card>
+      </EmptyState>
     );
   }
 

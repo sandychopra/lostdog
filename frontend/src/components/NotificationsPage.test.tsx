@@ -372,6 +372,7 @@ describe("NotificationsPage default chip", () => {
     current = [notification(1, "NewArrival", { cat: pepsi })];
     renderWithQuery(<NotificationsPage />);
     expect(await screen.findByText("No open tasks right now.")).toBeTruthy();
+    expect(screen.getByText("All caught up!")).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Show all notifications" }));
     expect(await screen.findByRole("link", { name: "Pepsi" })).toBeTruthy();

@@ -18,7 +18,7 @@ export interface Mailer {
 
 // Emails come from a no-reply address (EMAIL_FROM), so every one says so.
 export const NO_REPLY_FOOTER =
-  "This is an automated message from the 7 Corners Cats app — please don't reply to this email.";
+  "This is an automated message from the Biscuits app — please don't reply to this email.";
 
 export function withNoReplyFooter(text: string): string {
   return `${text}\n\n-- \n${NO_REPLY_FOOTER}`;

@@ -11,6 +11,7 @@ import { Button } from "./ui/button";
 import { Skeleton } from "./ui/skeleton";
 import { Card } from "./ui/card";
 import CollarDot from "./CollarDot";
+import EmptyState from "./EmptyState";
 import KennelTile from "./KennelTile";
 
 interface KennelCat {
@@ -156,12 +157,11 @@ export default function KennelsTable({ onEdit, onDelete }: KennelsTableProps) {
           ))}
         </div>
       ) : !kennels || kennels.length === 0 ? (
-        <Card className="items-center px-4 py-10 text-center">
-          <p className="font-display text-lg font-semibold text-navy">No kennels yet</p>
+        <EmptyState title="No kennels yet" illustration="box">
           {isAdmin && (
             <p className="text-sm text-muted-foreground">Add the kennels at your site to start.</p>
           )}
-        </Card>
+        </EmptyState>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {kennels.map((kennel) => {
