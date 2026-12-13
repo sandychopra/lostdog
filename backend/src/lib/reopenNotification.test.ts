@@ -34,7 +34,7 @@ describe("reopenNotification", () => {
     const card = closedCard(NotificationType.KennelMoveRequested, cat.id);
     const move = db.insert("kennelMoveRequest", {
       catId: cat.id,
-      groupId: null,
+      kennelMatesId: null,
       fromKennelId: kennel.id,
       toKennelId: otherKennel.id,
       notificationId: card.id,
@@ -57,7 +57,7 @@ describe("reopenNotification", () => {
     const card = closedCard(NotificationType.KennelMoveRequested, cat.id);
     db.insert("kennelMoveRequest", {
       catId: cat.id,
-      groupId: null,
+      kennelMatesId: null,
       fromKennelId: kennel.id,
       toKennelId: otherKennel.id,
       notificationId: card.id,

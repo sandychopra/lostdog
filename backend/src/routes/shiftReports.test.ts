@@ -320,8 +320,8 @@ describe("withoutMidDayWetFood", () => {
   const entries = [
     { entryType: "Individual", catId: 1, wetFoodAmount: "All", dryFoodAmount: "Some" },
     {
-      entryType: "Group",
-      groupId: 2,
+      entryType: "KennelMates",
+      kennelMatesId: 2,
       dryFoodAmount: "Most",
       catDetails: [{ catId: 3, wetFoodAmount: "Some", foodNotes: "ate treats" }],
     },

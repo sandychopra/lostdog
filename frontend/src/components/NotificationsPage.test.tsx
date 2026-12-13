@@ -718,7 +718,7 @@ describe("NotificationsPage checklist undo", () => {
     description: `Step ${order + 1}`,
     kennel: actionType === "FreeText" ? null : { id: 5, number: 5 },
     cat: actionType === "MoveCat" ? { id: 1, name: "Pepsi" } : null,
-    group: null,
+    kennelMates: null,
     completed,
     completedBy: completed ? { name: "Vera" } : null,
     completedAt: completed ? now : null,
@@ -816,7 +816,7 @@ describe("NotificationsPage checklist undo", () => {
           {
             id: 9,
             cat: { id: 1, name: "Pepsi" },
-            group: null,
+            kennelMates: null,
             fromKennel: { id: 2, number: 2 },
             toKennel: { id: 6, number: 6 },
             state: "Done",
@@ -847,7 +847,7 @@ describe("NotificationsPage kennel mates", () => {
         cat: {
           ...cat(1, "Pepsi"),
           kennel: null,
-          group: {
+          kennelMates: {
             id: 9,
             bonded: true,
             kennel: { id: 6, number: 6 },

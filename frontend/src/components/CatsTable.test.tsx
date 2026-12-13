@@ -14,7 +14,7 @@ function cat(id: number, name: string, overrides: Record<string, unknown> = {}) 
     collarColor: null,
     microchipNumber: null,
     kennelId: id,
-    groupId: null,
+    kennelMatesId: null,
     litterId: null,
     status: "Available",
     active: true,
@@ -23,7 +23,7 @@ function cat(id: number, name: string, overrides: Record<string, unknown> = {}) 
     needsProbiotic: false,
     pickupAt: null,
     kennel: { id, number: id },
-    group: null,
+    kennelMates: null,
     litter: null,
     ...overrides,
   };
@@ -180,7 +180,7 @@ describe("CatsPage sorting and filtering", () => {
   });
 
   test("kennel mates sit next to each other and name each other", async () => {
-    const group = (bonded: boolean) => ({
+    const kennelMates = (bonded: boolean) => ({
       id: 5,
       bonded,
       kennel: { id: 8, number: 8 },
@@ -192,8 +192,18 @@ describe("CatsPage sorting and filtering", () => {
     roster = [
       cat(3, "Apple"),
       cat(1, "Pepsi"),
-      cat(20, "Zed", { kennel: null, kennelId: null, groupId: 5, group: group(true) }),
-      cat(21, "Bean", { kennel: null, kennelId: null, groupId: 5, group: group(true) }),
+      cat(20, "Zed", {
+        kennel: null,
+        kennelId: null,
+        kennelMatesId: 5,
+        kennelMates: kennelMates(true),
+      }),
+      cat(21, "Bean", {
+        kennel: null,
+        kennelId: null,
+        kennelMatesId: 5,
+        kennelMates: kennelMates(true),
+      }),
     ];
     const user = userEvent.setup();
     await renderPage();

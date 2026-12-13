@@ -46,7 +46,7 @@ export default function KennelMoveRequestForm({ kennel, onSuccess }: KennelMoveR
     resolver: zodResolver(createKennelMoveRequestSchema),
     defaultValues: {
       catId: kennel?.cats[0]?.id,
-      groupId: kennel?.groups[0]?.id,
+      kennelMatesId: kennel?.kennelMates[0]?.id,
       fromKennelId: kennel?.id,
       toKennelId: undefined,
       reason: "",
@@ -55,7 +55,7 @@ export default function KennelMoveRequestForm({ kennel, onSuccess }: KennelMoveR
 
   // A kennel with an open move can't get a second one (the server refuses it).
   const kennelsWithOpenMove = new Set((openMoveRequests ?? []).map((r) => r.fromKennel.id));
-  const isEmpty = (k: Kennel) => k.cats.length === 0 && k.groups.length === 0;
+  const isEmpty = (k: Kennel) => k.cats.length === 0 && k.kennelMates.length === 0;
   const sourceOptions = (kennels ?? []).filter(
     (k) => !isEmpty(k) && !kennelsWithOpenMove.has(k.id),
   );
@@ -69,7 +69,7 @@ export default function KennelMoveRequestForm({ kennel, onSuccess }: KennelMoveR
   const selectSource = (id: string) => {
     const picked = (kennels ?? []).find((k) => k.id === Number(id));
     form.setValue("catId", picked?.cats[0]?.id);
-    form.setValue("groupId", picked?.groups[0]?.id);
+    form.setValue("kennelMatesId", picked?.kennelMates[0]?.id);
   };
 
   const mutation = useMutation({

@@ -18,7 +18,7 @@ const router = Router();
 
 const kennelInclude = {
   cats: { select: { id: true, name: true, collarColor: true } },
-  groups: {
+  kennelMates: {
     select: {
       id: true,
       bonded: true,
@@ -153,11 +153,11 @@ router.delete("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
     return;
   }
 
-  const [catCount, groupCount] = await Promise.all([
+  const [catCount, kennelMatesCount] = await Promise.all([
     prisma.cat.count({ where: { kennelId: id } }),
-    prisma.group.count({ where: { kennelId: id } }),
+    prisma.kennelMates.count({ where: { kennelId: id } }),
   ]);
-  if (catCount > 0 || groupCount > 0) {
+  if (catCount > 0 || kennelMatesCount > 0) {
     res.status(409).json({ error: "Cannot delete an occupied kennel" });
     return;
   }

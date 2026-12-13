@@ -1,6 +1,6 @@
 ---
 name: security-reviewer
-description: Reviews the LostDog codebase (or a specific diff/area) for security vulnerabilities — auth/authorization gaps, injection, file-upload and path issues, data exposure, and insecure config. Use when asked to audit security, before merging a phase/feature branch, or after changes to routes, auth, uploads, email, or env handling. Read-only; reports findings, does not fix them.
+description: Reviews the Biscuits codebase (or a specific diff/area) for security vulnerabilities — auth/authorization gaps, injection, file-upload and path issues, data exposure, and insecure config. Use when asked to audit security, before merging a phase/feature branch, or after changes to routes, auth, uploads, email, or env handling. Read-only; reports findings, does not fix them.
 tools: Read, Grep, Glob, Bash
 model: inherit
 ---

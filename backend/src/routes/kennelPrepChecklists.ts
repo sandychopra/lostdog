@@ -10,7 +10,7 @@ import {
 const checklistActionInclude = {
   kennel: { select: { id: true, number: true } },
   cat: { select: { id: true, name: true } },
-  group: { select: { id: true, cats: { select: { id: true, name: true } } } },
+  kennelMates: { select: { id: true, cats: { select: { id: true, name: true } } } },
 } as const;
 
 const router = Router();

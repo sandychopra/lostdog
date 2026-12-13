@@ -29,7 +29,7 @@ import {
   undoPickup,
 } from "../lib/catStatus.ts";
 import { markKennelNeedsReset, markKennelOccupied } from "../lib/kennelResets.ts";
-import { KennelOccupiedError, placeCatInKennel } from "../lib/groups.ts";
+import { KennelOccupiedError, placeCatInKennel } from "../lib/kennelMates.ts";
 import { describeChanges, logActivity } from "../lib/activityLog.ts";
 import {
   syncDewormerNotification,
@@ -52,7 +52,7 @@ function forViewer<T extends { inactiveReason: string | null }>(
 
 const catInclude = {
   kennel: { select: { id: true, number: true } },
-  group: {
+  kennelMates: {
     select: {
       id: true,
       bonded: true,
@@ -146,10 +146,10 @@ router.get("/:id/history", requireAuth, async (req, res: Response) => {
       shiftType: true,
       author: { select: { id: true, name: true } },
       catEntries: {
-        where: { OR: [{ catId: id }, { groupDetails: { some: { catId: id } } }] },
+        where: { OR: [{ catId: id }, { kennelMatesDetails: { some: { catId: id } } }] },
         include: {
-          group: { select: { id: true, cats: { select: { id: true, name: true } } } },
-          groupDetails: { where: { catId: id } },
+          kennelMates: { select: { id: true, cats: { select: { id: true, name: true } } } },
+          kennelMatesDetails: { where: { catId: id } },
         },
       },
       meetAndGreets: {
@@ -223,7 +223,7 @@ router.put("/:id", requireAuth, async (req, res: Response) => {
 
   const actorId = (req as AuthedRequest).session.user.id;
 
-  if (existing.groupId !== null) {
+  if (existing.kennelMatesId !== null) {
     const data = validate(updateGroupedCatSchema, req.body, res);
     if (!data) return;
 
@@ -266,7 +266,7 @@ router.put("/:id", requireAuth, async (req, res: Response) => {
       await logCatEdit(
         tx,
         existing,
-        updated.groupId === null ? updated : { ...updated, kennelId },
+        updated.kennelMatesId === null ? updated : { ...updated, kennelId },
         actorId,
       );
       await markKennelOccupied(tx, kennelId, actorId);
@@ -298,8 +298,8 @@ router.delete("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
     res.status(404).json({ error: "Cat not found" });
     return;
   }
-  if (existing.groupId !== null) {
-    res.status(409).json({ error: "This cat is part of a group and can't be deleted here" });
+  if (existing.kennelMatesId !== null) {
+    res.status(409).json({ error: "This cat has kennel mates and can't be deleted here" });
     return;
   }
 
@@ -309,7 +309,7 @@ router.delete("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
   // type/target check constraint rejects, so the delete would fail anyway.
   const [
     entries,
-    groupDetails,
+    kennelMatesDetails,
     medicalNotes,
     photoTags,
     meetAndGreets,
@@ -318,7 +318,7 @@ router.delete("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
     checklistSteps,
   ] = await Promise.all([
     prisma.catEntry.count({ where: { catId: id } }),
-    prisma.groupEntryCatDetail.count({ where: { catId: id } }),
+    prisma.kennelMatesEntryCatDetail.count({ where: { catId: id } }),
     prisma.medicalNote.count({ where: { catId: id } }),
     prisma.photoCatTag.count({ where: { catId: id } }),
     prisma.meetAndGreetCat.count({ where: { catId: id } }),
@@ -328,7 +328,7 @@ router.delete("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
     prisma.checklistAction.count({ where: { catId: id } }),
   ]);
   const history = [
-    (entries > 0 || groupDetails > 0 || medicalNotes > 0) && "shift reports",
+    (entries > 0 || kennelMatesDetails > 0 || medicalNotes > 0) && "shift reports",
     photoTags > 0 && "photos",
     meetAndGreets > 0 && "meet & greets",
     playGroups > 0 && "play groups",

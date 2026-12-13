@@ -29,7 +29,7 @@ export interface ShiftReportPhoto {
   uploadedBy: { id: string; name: string };
 }
 
-export interface GroupEntryCatDetail {
+export interface KennelMatesEntryCatDetail {
   id: number;
   catId: number;
   cat: { id: number; name: string };
@@ -41,9 +41,9 @@ export interface CatEntry {
   id: number;
   entryType: CatEntryType;
   catId: number | null;
-  groupId: number | null;
+  kennelMatesId: number | null;
   cat: { id: number; name: string } | null;
-  group: { id: number; bonded: boolean; cats: { id: number; name: string }[] } | null;
+  kennelMates: { id: number; bonded: boolean; cats: { id: number; name: string }[] } | null;
   fecalScores: number[];
   fecalEmpty: boolean;
   pee: boolean | null;
@@ -51,7 +51,7 @@ export interface CatEntry {
   dryFoodAmount: FoodAmount | null;
   foodNotes: string | null;
   wetFoodAmount: FoodAmount | null;
-  groupDetails: GroupEntryCatDetail[];
+  kennelMatesDetails: KennelMatesEntryCatDetail[];
   photos: ShiftReportPhoto[];
 }
 

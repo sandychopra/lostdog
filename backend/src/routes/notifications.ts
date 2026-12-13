@@ -41,7 +41,7 @@ const notificationInclude = {
       active: true,
       kennel: { select: { id: true, number: true } },
       // A cat with kennel mates has no kennel of its own; the group holds it.
-      group: {
+      kennelMates: {
         select: {
           id: true,
           bonded: true,
@@ -60,7 +60,7 @@ const notificationInclude = {
         include: {
           kennel: { select: { id: true, number: true } },
           cat: { select: { id: true, name: true } },
-          group: { select: { id: true, cats: { select: { id: true, name: true } } } },
+          kennelMates: { select: { id: true, cats: { select: { id: true, name: true } } } },
           completedBy: { select: { id: true, name: true } },
         },
       },
@@ -84,7 +84,7 @@ const notificationInclude = {
       completedAt: true,
       completedBy: { select: { id: true, name: true } },
       cat: { select: { id: true, name: true } },
-      group: { select: { id: true, cats: { select: { id: true, name: true } } } },
+      kennelMates: { select: { id: true, cats: { select: { id: true, name: true } } } },
       fromKennel: { select: { id: true, number: true } },
       toKennel: { select: { id: true, number: true } },
     },
@@ -156,20 +156,22 @@ router.post("/", requireAuth, requireAdmin, async (req, res: Response) => {
         .filter((id): id is number => id !== undefined),
     ),
   ];
-  const groupIds = [
+  const kennelMatesIds = [
     ...new Set(
       data.tasks
-        .map((t) => (t.actionType === ChecklistActionType.MoveCat ? t.groupId : undefined))
+        .map((t) => (t.actionType === ChecklistActionType.MoveCat ? t.kennelMatesId : undefined))
         .filter((id): id is number => id !== undefined),
     ),
   ];
 
-  const [kennels, cats, groups] = await Promise.all([
+  const [kennels, cats, kennelMatesList] = await Promise.all([
     kennelIds.length > 0
       ? prisma.kennel.findMany({ where: { id: { in: kennelIds }, deletedAt: null } })
       : [],
     catIds.length > 0 ? prisma.cat.findMany({ where: { id: { in: catIds }, active: true } }) : [],
-    groupIds.length > 0 ? prisma.group.findMany({ where: { id: { in: groupIds } } }) : [],
+    kennelMatesIds.length > 0
+      ? prisma.kennelMates.findMany({ where: { id: { in: kennelMatesIds } } })
+      : [],
   ]);
   if (kennels.length !== kennelIds.length) {
     res.status(404).json({ error: "One or more kennels not found" });
@@ -179,8 +181,8 @@ router.post("/", requireAuth, requireAdmin, async (req, res: Response) => {
     res.status(404).json({ error: "One or more cats not found" });
     return;
   }
-  if (groups.length !== groupIds.length) {
-    res.status(404).json({ error: "One or more groups not found" });
+  if (kennelMatesList.length !== kennelMatesIds.length) {
+    res.status(404).json({ error: "One or more sets of kennel mates not found" });
     return;
   }
 

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { changeCatStatusSchema, returnToRccSchema } from "./catStatus.ts";
 import { createCatSchema, updateCatSchema, updateGroupedCatSchema } from "./cats.ts";
-import { createGroupSchema } from "./groups.ts";
+import { createKennelMatesSchema } from "./kennelMates.ts";
 import { createKennelMoveRequestSchema } from "./kennelMoveRequests.ts";
 import { updateKennelSchema } from "./kennels.ts";
 import {
@@ -144,25 +144,25 @@ describe("changeCatStatusSchema", () => {
 
 describe("createGroupSchema", () => {
   test("needs at least two distinct cats", () => {
-    expect(messages(createGroupSchema.safeParse({ catIds: [1], kennelId: 1 }))).toContain(
+    expect(messages(createKennelMatesSchema.safeParse({ catIds: [1], kennelId: 1 }))).toContain(
       "Select at least 2 cats",
     );
-    expect(messages(createGroupSchema.safeParse({ catIds: [1, 1], kennelId: 1 }))).toContain(
+    expect(messages(createKennelMatesSchema.safeParse({ catIds: [1, 1], kennelId: 1 }))).toContain(
       "Cats must be distinct",
     );
   });
 
   test("bonded only on exactly two cats", () => {
-    expect(createGroupSchema.safeParse({ catIds: [1, 2], kennelId: 1, bonded: true }).success).toBe(
-      true,
-    );
     expect(
-      messages(createGroupSchema.safeParse({ catIds: [1, 2, 3], kennelId: 1, bonded: true })),
-    ).toContain("Bonded can only be set on a group of exactly two cats");
+      createKennelMatesSchema.safeParse({ catIds: [1, 2], kennelId: 1, bonded: true }).success,
+    ).toBe(true);
+    expect(
+      messages(createKennelMatesSchema.safeParse({ catIds: [1, 2, 3], kennelId: 1, bonded: true })),
+    ).toContain("Bonded can only be set on kennel mates of exactly two cats");
   });
 
   test("bonded defaults to false", () => {
-    expect(createGroupSchema.parse({ catIds: ["1", "2"], kennelId: "4" })).toEqual({
+    expect(createKennelMatesSchema.parse({ catIds: ["1", "2"], kennelId: "4" })).toEqual({
       catIds: [1, 2],
       kennelId: 4,
       bonded: false,
@@ -176,11 +176,11 @@ describe("createKennelMoveRequestSchema", () => {
   test("needs exactly one of a cat or a group", () => {
     expect(createKennelMoveRequestSchema.safeParse({ ...move, catId: 3 }).success).toBe(true);
     expect(messages(createKennelMoveRequestSchema.safeParse(move))).toContain(
-      "Exactly one of catId or groupId is required",
+      "Exactly one of catId or kennelMatesId is required",
     );
     expect(
-      messages(createKennelMoveRequestSchema.safeParse({ ...move, catId: 3, groupId: 4 })),
-    ).toContain("Exactly one of catId or groupId is required");
+      messages(createKennelMoveRequestSchema.safeParse({ ...move, catId: 3, kennelMatesId: 4 })),
+    ).toContain("Exactly one of catId or kennelMatesId is required");
   });
 
   test("the destination must differ from the source", () => {
@@ -236,7 +236,7 @@ describe("manual notification schemas", () => {
       title: "Prep",
       tasks: [{ actionType: "MoveCat", kennelId: 5 }],
     });
-    expect(messages(result)).toContain("Move steps need exactly one of a cat or group");
+    expect(messages(result)).toContain("Move steps need exactly one of a cat or kennel mates");
   });
 
   test("a free-text step needs a description", () => {

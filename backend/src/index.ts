@@ -17,7 +17,7 @@ import { requireAuth, type AuthedRequest } from "./middleware/requireAuth.ts";
 import usersRouter from "./routes/users.ts";
 import kennelsRouter from "./routes/kennels.ts";
 import catsRouter from "./routes/cats.ts";
-import groupsRouter from "./routes/groups.ts";
+import kennelMatesRouter from "./routes/kennelMates.ts";
 import littersRouter from "./routes/litters.ts";
 import shiftReportsRouter from "./routes/shiftReports.ts";
 import photosRouter from "./routes/photos.ts";
@@ -118,7 +118,7 @@ app.get("/api/me", requireAuth, (req, res) => {
 app.use("/api/users", usersRouter);
 app.use("/api/kennels", kennelsRouter);
 app.use("/api/cats", catsRouter);
-app.use("/api/groups", groupsRouter);
+app.use("/api/kennel-mates", kennelMatesRouter);
 app.use("/api/litters", littersRouter);
 app.use("/api/shift-reports", shiftReportsRouter);
 app.use("/api/activity-log", activityLogRouter);

@@ -5,9 +5,9 @@ import { logActivity } from "./activityLog.ts";
 
 type Tx = Prisma.TransactionClient;
 
-export interface RemoveCatFromGroupResult {
+export interface RemoveCatFromKennelMatesResult {
   /** The group's kennel at the time of removal. */
-  groupKennelId: number | null;
+  kennelMatesKennelId: number | null;
   /** Cats still in the kennel after removal (0 means the kennel is now empty). */
   catsLeftInKennel: number;
 }
@@ -19,9 +19,9 @@ export interface RemoveCatFromGroupResult {
  * (their check constraints require a cat or a group), so a group with history
  * is retired instead — it keeps its id but no longer holds a kennel.
  */
-async function retireGroup(tx: Tx, groupId: number, actorId: string): Promise<void> {
+async function retireKennelMates(tx: Tx, kennelMatesId: number, actorId: string): Promise<void> {
   const openMoves = await tx.kennelMoveRequest.findMany({
-    where: { groupId, state: TaskState.Open },
+    where: { kennelMatesId, state: TaskState.Open },
   });
   for (const move of openMoves) {
     await tx.kennelMoveRequest.update({
@@ -37,61 +37,64 @@ async function retireGroup(tx: Tx, groupId: number, actorId: string): Promise<vo
   }
 
   const [entries, checklistSteps, moves] = await Promise.all([
-    tx.catEntry.count({ where: { groupId } }),
-    tx.checklistAction.count({ where: { groupId } }),
-    tx.kennelMoveRequest.count({ where: { groupId } }),
+    tx.catEntry.count({ where: { kennelMatesId } }),
+    tx.checklistAction.count({ where: { kennelMatesId } }),
+    tx.kennelMoveRequest.count({ where: { kennelMatesId } }),
   ]);
   if (entries + checklistSteps + moves > 0) {
-    await tx.group.update({ where: { id: groupId }, data: { kennelId: null, bonded: false } });
+    await tx.kennelMates.update({
+      where: { id: kennelMatesId },
+      data: { kennelId: null, bonded: false },
+    });
   } else {
-    await tx.group.delete({ where: { id: groupId } });
+    await tx.kennelMates.delete({ where: { id: kennelMatesId } });
   }
 }
 
 /**
  * Takes a cat out of its group (the cat ends up with no group and no kennel).
  * A group left with one cat dissolves — that cat takes the group's kennel — and
- * a group left with none is retired (see retireGroup). Shared by the Admin "Remove from Group"
+ * a group left with none is retired (see retireKennelMates). Shared by the Admin "Remove from kennel mates"
  * action, Confirm Pickup and Return to RCC.
  */
-export async function removeCatFromGroup(
+export async function removeCatFromKennelMates(
   tx: Tx,
-  args: { catId: number; groupId: number; actorId: string; reason?: string },
-): Promise<RemoveCatFromGroupResult> {
-  const group = await tx.group.findUniqueOrThrow({ where: { id: args.groupId } });
+  args: { catId: number; kennelMatesId: number; actorId: string; reason?: string },
+): Promise<RemoveCatFromKennelMatesResult> {
+  const kennelMates = await tx.kennelMates.findUniqueOrThrow({ where: { id: args.kennelMatesId } });
 
-  await tx.cat.update({ where: { id: args.catId }, data: { groupId: null, kennelId: null } });
+  await tx.cat.update({ where: { id: args.catId }, data: { kennelMatesId: null, kennelId: null } });
   await logActivity(tx, {
     entityType: ActivityEntityType.Cat,
     entityId: args.catId,
     action: ActivityAction.Update,
     actorId: args.actorId,
     description: args.reason
-      ? `Removed from group ${args.groupId} (${args.reason})`
-      : `Removed from group ${args.groupId}`,
+      ? `Removed from kennel mates ${args.kennelMatesId} (${args.reason})`
+      : `Removed from kennel mates ${args.kennelMatesId}`,
   });
 
-  const otherCats = await tx.cat.findMany({ where: { groupId: args.groupId } });
+  const otherCats = await tx.cat.findMany({ where: { kennelMatesId: args.kennelMatesId } });
 
   if (otherCats.length === 1) {
     const lastCat = otherCats[0]!;
     await tx.cat.update({
       where: { id: lastCat.id },
-      data: { groupId: null, kennelId: group.kennelId },
+      data: { kennelMatesId: null, kennelId: kennelMates.kennelId },
     });
     await logActivity(tx, {
       entityType: ActivityEntityType.Cat,
       entityId: lastCat.id,
       action: ActivityAction.Update,
       actorId: args.actorId,
-      description: `Group ${args.groupId} dissolved`,
+      description: `Kennel mates ${args.kennelMatesId} dissolved`,
     });
-    await retireGroup(tx, args.groupId, args.actorId);
+    await retireKennelMates(tx, args.kennelMatesId, args.actorId);
   } else if (otherCats.length === 0) {
-    await retireGroup(tx, args.groupId, args.actorId);
+    await retireKennelMates(tx, args.kennelMatesId, args.actorId);
   }
 
-  return { groupKennelId: group.kennelId, catsLeftInKennel: otherCats.length };
+  return { kennelMatesKennelId: kennelMates.kennelId, catsLeftInKennel: otherCats.length };
 }
 
 /**
@@ -99,21 +102,24 @@ export async function removeCatFromGroup(
  * own). Bonded is pairwise-only, so a bonded group gaining a third cat loses
  * the flag. Vacating the cat's previous kennel is the caller's job.
  */
-export async function addCatToGroup(
+export async function addCatToKennelMates(
   tx: Tx,
-  args: { catId: number; groupId: number; actorId: string },
+  args: { catId: number; kennelMatesId: number; actorId: string },
 ): Promise<void> {
-  const group = await tx.group.findUniqueOrThrow({ where: { id: args.groupId } });
-  await tx.cat.update({ where: { id: args.catId }, data: { groupId: group.id, kennelId: null } });
+  const kennelMates = await tx.kennelMates.findUniqueOrThrow({ where: { id: args.kennelMatesId } });
+  await tx.cat.update({
+    where: { id: args.catId },
+    data: { kennelMatesId: kennelMates.id, kennelId: null },
+  });
   await logActivity(tx, {
     entityType: ActivityEntityType.Cat,
     entityId: args.catId,
     action: ActivityAction.Update,
     actorId: args.actorId,
-    description: `Joined group ${group.id}`,
+    description: `Joined kennel mates ${kennelMates.id}`,
   });
-  if (group.bonded) {
-    await tx.group.update({ where: { id: group.id }, data: { bonded: false } });
+  if (kennelMates.bonded) {
+    await tx.kennelMates.update({ where: { id: kennelMates.id }, data: { bonded: false } });
   }
 }
 
@@ -144,31 +150,35 @@ export async function placeCatInKennel(
 ): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`kennel:${args.kennelId}`}))`;
 
-  const [group, occupants] = await Promise.all([
-    tx.group.findFirst({ where: { kennelId: args.kennelId } }),
+  const [kennelMates, occupants] = await Promise.all([
+    tx.kennelMates.findFirst({ where: { kennelId: args.kennelId } }),
     tx.cat.findMany({
       where: { kennelId: args.kennelId, active: true, id: { not: args.catId } },
     }),
   ]);
 
-  if (!group && occupants.length === 0) {
+  if (!kennelMates && occupants.length === 0) {
     await tx.cat.update({ where: { id: args.catId }, data: { kennelId: args.kennelId } });
     return;
   }
   if (!args.shareKennel) throw new KennelOccupiedError();
 
-  if (group) {
-    await addCatToGroup(tx, { catId: args.catId, groupId: group.id, actorId: args.actorId });
+  if (kennelMates) {
+    await addCatToKennelMates(tx, {
+      catId: args.catId,
+      kennelMatesId: kennelMates.id,
+      actorId: args.actorId,
+    });
     return;
   }
 
   const catIds = [...occupants.map((c) => c.id), args.catId];
-  const created = await tx.group.create({
+  const created = await tx.kennelMates.create({
     data: { kennelId: args.kennelId, bonded: args.bonded === true && catIds.length === 2 },
   });
   await tx.cat.updateMany({
     where: { id: { in: catIds } },
-    data: { groupId: created.id, kennelId: null },
+    data: { kennelMatesId: created.id, kennelId: null },
   });
   for (const catId of catIds) {
     await logActivity(tx, {
@@ -176,7 +186,7 @@ export async function placeCatInKennel(
       entityId: catId,
       action: ActivityAction.Update,
       actorId: args.actorId,
-      description: `Joined group ${created.id} as kennel mates`,
+      description: `Joined kennel mates ${created.id} as kennel mates`,
     });
   }
 }

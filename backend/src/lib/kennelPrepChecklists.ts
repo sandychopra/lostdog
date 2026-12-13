@@ -16,7 +16,7 @@ interface TaskInput {
   description?: string;
   kennelId?: number;
   catId?: number;
-  groupId?: number;
+  kennelMatesId?: number;
 }
 
 /** Creates a KennelPrepChecklist with its ordered tasks — no Notification of
@@ -36,7 +36,7 @@ export async function createChecklistTasks(
       actionType: action.actionType,
       kennelId: action.kennelId ?? null,
       catId: action.catId ?? null,
-      groupId: action.groupId ?? null,
+      kennelMatesId: action.kennelMatesId ?? null,
       description: action.description ?? null,
     })),
   });
@@ -98,11 +98,13 @@ export async function completeChecklistAction(
       }
       fromKennelId = cat.kennelId;
     } else {
-      const group = await tx.group.findUniqueOrThrow({ where: { id: action.groupId! } });
-      if (group.kennelId === null) {
-        throw new InvalidChecklistActionError("This group no longer has a kennel");
+      const kennelMates = await tx.kennelMates.findUniqueOrThrow({
+        where: { id: action.kennelMatesId! },
+      });
+      if (kennelMates.kennelId === null) {
+        throw new InvalidChecklistActionError("These kennel mates no longer have a kennel");
       }
-      fromKennelId = group.kennelId;
+      fromKennelId = kennelMates.kennelId;
     }
 
     if (await isKennelOccupied(tx, action.kennelId!)) {
@@ -112,15 +114,15 @@ export async function completeChecklistAction(
     if (action.catId !== null) {
       await tx.cat.update({ where: { id: action.catId! }, data: { kennelId: action.kennelId! } });
     } else {
-      await tx.group.update({
-        where: { id: action.groupId! },
+      await tx.kennelMates.update({
+        where: { id: action.kennelMatesId! },
         data: { kennelId: action.kennelId! },
       });
     }
     await markKennelOccupied(tx, action.kennelId!, args.actorId);
     await logOccupantMoved(tx, {
       catId: action.catId,
-      groupId: action.groupId,
+      kennelMatesId: action.kennelMatesId,
       fromKennelId,
       toKennelId: action.kennelId!,
       actorId: args.actorId,
@@ -183,7 +185,7 @@ export async function uncompleteChecklistAction(
     try {
       await moveOccupantBack(tx, {
         catId: action.catId,
-        groupId: action.groupId,
+        kennelMatesId: action.kennelMatesId,
         fromKennelId: action.movedFromKennelId,
         toKennelId: action.kennelId!,
         actorId: args.actorId,

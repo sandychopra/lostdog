@@ -17,10 +17,10 @@ const moveCatTaskSchema = z
     actionType: z.literal(ChecklistActionType.MoveCat),
     kennelId: z.coerce.number("Kennel is required").int().positive("Kennel is required"),
     catId: z.coerce.number().int().positive().optional(),
-    groupId: z.coerce.number().int().positive().optional(),
+    kennelMatesId: z.coerce.number().int().positive().optional(),
   })
-  .refine((task) => (task.catId !== undefined) !== (task.groupId !== undefined), {
-    error: "Move steps need exactly one of a cat or group",
+  .refine((task) => (task.catId !== undefined) !== (task.kennelMatesId !== undefined), {
+    error: "Move steps need exactly one of a cat or kennel mates",
   });
 
 const taskSchema = z.discriminatedUnion("actionType", [

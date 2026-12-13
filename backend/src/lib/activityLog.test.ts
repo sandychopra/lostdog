@@ -59,7 +59,7 @@ describe("logOccupantMoved", () => {
 
     await logOccupantMoved(db.tx, {
       catId: 3,
-      groupId: null,
+      kennelMatesId: null,
       fromKennelId: null,
       toKennelId: to.id,
       actorId: "u",

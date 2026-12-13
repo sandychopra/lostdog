@@ -41,7 +41,7 @@ function notification(overrides: Partial<NotificationForEmail>): NotificationFor
     emailLastError: null,
     emailSkipped: false,
     createdAt: new Date(),
-    cat: { id: 1, name: "Pepsi", pickupAt: null, kennel: { id: 3, number: 3 }, group: null },
+    cat: { id: 1, name: "Pepsi", pickupAt: null, kennel: { id: 3, number: 3 }, kennelMates: null },
     kennel: null,
     createdBy: null,
     checklist: null,
@@ -62,7 +62,7 @@ describe("renderNotificationEmail", () => {
     const { subject, text } = renderNotificationEmail(
       notification({
         type: "PickedUp",
-        cat: { id: 1, name: "Pepsi", pickupAt: null, kennel: null, group: null },
+        cat: { id: 1, name: "Pepsi", pickupAt: null, kennel: null, kennelMates: null },
       }),
     );
     expect(subject).toBe("Pepsi has been picked up");
@@ -95,7 +95,7 @@ describe("renderNotificationEmail", () => {
           name: "Pepsi",
           pickupAt: null,
           kennel: null,
-          group: { kennel: { id: 5, number: 5 } },
+          kennelMates: { kennel: { id: 5, number: 5 } },
         },
       }),
     );
@@ -107,7 +107,7 @@ describe("renderNotificationEmail", () => {
     const { subject, text } = renderNotificationEmail(
       notification({
         type: "PendingAdoption",
-        cat: { id: 1, name: "Pepsi", pickupAt, kennel: { id: 3, number: 3 }, group: null },
+        cat: { id: 1, name: "Pepsi", pickupAt, kennel: { id: 3, number: 3 }, kennelMates: null },
       }),
     );
     expect(subject).toBe("Pepsi is pending adoption");
@@ -123,7 +123,7 @@ describe("renderNotificationEmail", () => {
           name: "Pepsi",
           pickupAt: new Date("2026-11-28T20:00:00Z"),
           kennel: { id: 3, number: 3 },
-          group: null,
+          kennelMates: null,
         },
       }),
     );
@@ -143,14 +143,14 @@ describe("renderNotificationEmail", () => {
               actionType: "ResetKennel",
               kennel: { id: 2, number: 2 },
               cat: null,
-              group: null,
+              kennelMates: null,
               description: null,
             },
             {
               actionType: "FreeText",
               kennel: null,
               cat: null,
-              group: null,
+              kennelMates: null,
               description: "Restock litter",
             },
           ],
@@ -188,8 +188,8 @@ describe("renderShiftReportEmail", () => {
         {
           entryType: "Individual",
           cat: { id: 1, name: "Pepsi" },
-          group: null,
-          groupDetails: [],
+          kennelMates: null,
+          kennelMatesDetails: [],
           fecalScores: [3],
           fecalEmpty: false,
           pee: true,
@@ -252,8 +252,8 @@ describe("renderShiftReportEmail litter box and food", () => {
     playGroups: [],
   };
   const entry = {
-    group: null,
-    groupDetails: [],
+    kennelMates: null,
+    kennelMatesDetails: [],
     fecalScores: [],
     fecalEmpty: false,
     pee: false,
@@ -267,8 +267,8 @@ describe("renderShiftReportEmail litter box and food", () => {
     catEntries: [
       {
         ...entry,
-        entryType: "Group",
-        group: {
+        entryType: "KennelMates",
+        kennelMates: {
           cats: [
             { id: 1, name: "Obsidian" },
             { id: 2, name: "Dovey" },
@@ -277,7 +277,7 @@ describe("renderShiftReportEmail litter box and food", () => {
         fecalScores: [5],
         pee: true,
         dryFoodAmount: "All",
-        groupDetails: [
+        kennelMatesDetails: [
           { cat: { id: 1, name: "Obsidian" }, wetFoodAmount: "None", foodNotes: null },
           { cat: { id: 2, name: "Dovey" }, wetFoodAmount: null, foodNotes: null },
         ],

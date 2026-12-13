@@ -46,7 +46,7 @@ export interface Cat {
   collarColor: string | null;
   microchipNumber: string | null;
   kennelId: number | null;
-  groupId: number | null;
+  kennelMatesId: number | null;
   litterId: number | null;
   status: CatStatus;
   active: boolean;
@@ -58,7 +58,7 @@ export interface Cat {
   needsProbiotic: boolean;
   pickupAt: string | null;
   kennel: { id: number; number: number } | null;
-  group: {
+  kennelMates: {
     id: number;
     bonded: boolean;
     kennel: { id: number; number: number } | null;
@@ -70,8 +70,8 @@ export interface Cat {
 interface CatActionHandlers {
   onEdit: (cat: Cat) => void;
   onDelete: (cat: Cat) => void;
-  onRemoveFromGroup: (cat: Cat) => void;
-  onEditGroup: (cat: Cat) => void;
+  onRemoveFromKennelMates: (cat: Cat) => void;
+  onEditKennelMates: (cat: Cat) => void;
   onManageSiblings: (cat: Cat) => void;
   onChangeStatus: (cat: Cat) => void;
   onReturnToRcc: (cat: Cat) => void;
@@ -139,7 +139,7 @@ export function catStatusBadgeVariant(
 }
 
 export function kennelNumberOf(cat: Cat): number | null {
-  return cat.kennel?.number ?? cat.group?.kennel?.number ?? null;
+  return cat.kennel?.number ?? cat.kennelMates?.kennel?.number ?? null;
 }
 
 function ageLabel(cat: Cat): string | null {
@@ -160,9 +160,9 @@ function detailsLabel(cat: Cat): string {
     .join(", ");
 }
 
-/** The other cats sharing this cat's kennel (its Group), by name. */
+/** The other cats sharing this cat's kennel (its KennelMates), by name. */
 export function kennelMatesLabel(cat: Cat): string {
-  return (cat.group?.cats ?? [])
+  return (cat.kennelMates?.cats ?? [])
     .filter((c) => c.id !== cat.id)
     .map((c) => c.name)
     .join(", ");
@@ -173,19 +173,19 @@ export function kennelMatesLabel(cat: Cat): string {
  * first-sorted member falls, with its other shown members right after it.
  */
 function keepKennelMatesTogether(sorted: Cat[]): Cat[] {
-  const byGroup = new Map<number, Cat[]>();
+  const byKennelMates = new Map<number, Cat[]>();
   for (const cat of sorted) {
-    if (cat.groupId === null) continue;
-    byGroup.set(cat.groupId, [...(byGroup.get(cat.groupId) ?? []), cat]);
+    if (cat.kennelMatesId === null) continue;
+    byKennelMates.set(cat.kennelMatesId, [...(byKennelMates.get(cat.kennelMatesId) ?? []), cat]);
   }
   const placed = new Set<number>();
   const result: Cat[] = [];
   for (const cat of sorted) {
-    if (cat.groupId === null) {
+    if (cat.kennelMatesId === null) {
       result.push(cat);
-    } else if (!placed.has(cat.groupId)) {
-      placed.add(cat.groupId);
-      result.push(...byGroup.get(cat.groupId)!);
+    } else if (!placed.has(cat.kennelMatesId)) {
+      placed.add(cat.kennelMatesId);
+      result.push(...byKennelMates.get(cat.kennelMatesId)!);
     }
   }
   return result;
@@ -197,8 +197,10 @@ function keepKennelMatesTogether(sorted: Cat[]): Cat[] {
  */
 export function removeFromKennelMatesText(cat: Cat): string {
   const others = kennelMatesLabel(cat);
-  const kennel = cat.group?.kennel ? `kennel ${cat.group.kennel.number}` : "their kennel";
-  const leftAlone = (cat.group?.cats.length ?? 0) <= 2;
+  const kennel = cat.kennelMates?.kennel
+    ? `kennel ${cat.kennelMates.kennel.number}`
+    : "their kennel";
+  const leftAlone = (cat.kennelMates?.cats.length ?? 0) <= 2;
   return (
     `Remove ${cat.name} from ${kennel}? ${cat.name} will have no kennel — give them one from Edit afterward. ` +
     (leftAlone && others
@@ -383,9 +385,9 @@ export default function CatsTable({
                   </div>
                 </div>
                 <p className="text-sm text-muted-foreground">{detailsLabel(cat)}</p>
-                {cat.groupId !== null && (
+                {cat.kennelMatesId !== null && (
                   <p className="flex flex-wrap items-center gap-2 text-sm">
-                    {cat.group?.bonded && <Badge variant="secondary">Bonded pair</Badge>}
+                    {cat.kennelMates?.bonded && <Badge variant="secondary">Bonded pair</Badge>}
                     <span>Kennel mates: {kennelMatesLabel(cat) || "—"}</span>
                   </p>
                 )}
@@ -449,8 +451,8 @@ function CatActions({
   cat,
   onEdit,
   onDelete,
-  onRemoveFromGroup,
-  onEditGroup,
+  onRemoveFromKennelMates,
+  onEditKennelMates,
   onManageSiblings,
   onChangeStatus,
   onReturnToRcc,
@@ -469,8 +471,8 @@ function CatActions({
             <Pencil className="h-4 w-4" />
             Edit
           </DropdownMenuItem>
-          {cat.groupId !== null && (
-            <DropdownMenuItem onClick={() => onEditGroup(cat)}>
+          {cat.kennelMatesId !== null && (
+            <DropdownMenuItem onClick={() => onEditKennelMates(cat)}>
               <Users2 className="h-4 w-4" />
               Edit Kennel Mates
             </DropdownMenuItem>
@@ -489,9 +491,9 @@ function CatActions({
             <LogOut className="h-4 w-4" />
             Return to RCC
           </DropdownMenuItem>
-          {(canDelete || cat.groupId !== null) && <DropdownMenuSeparator />}
-          {cat.groupId !== null && (
-            <DropdownMenuItem variant="destructive" onClick={() => onRemoveFromGroup(cat)}>
+          {(canDelete || cat.kennelMatesId !== null) && <DropdownMenuSeparator />}
+          {cat.kennelMatesId !== null && (
+            <DropdownMenuItem variant="destructive" onClick={() => onRemoveFromKennelMates(cat)}>
               <UserMinus className="h-4 w-4" />
               Remove from Kennel Mates
             </DropdownMenuItem>
@@ -499,11 +501,11 @@ function CatActions({
           {canDelete && (
             <DropdownMenuItem
               variant="destructive"
-              disabled={cat.groupId !== null}
+              disabled={cat.kennelMatesId !== null}
               onClick={() => onDelete(cat)}
             >
               <Trash2 className="h-4 w-4" />
-              {cat.groupId !== null ? (
+              {cat.kennelMatesId !== null ? (
                 <span className="flex flex-col">
                   Delete
                   <span className="text-xs text-muted-foreground">

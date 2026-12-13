@@ -18,7 +18,7 @@ const router = Router();
 
 const kennelMoveRequestInclude = {
   cat: { select: { id: true, name: true } },
-  group: { select: { id: true, cats: { select: { id: true, name: true } } } },
+  kennelMates: { select: { id: true, cats: { select: { id: true, name: true } } } },
   fromKennel: { select: { id: true, number: true } },
   toKennel: { select: { id: true, number: true } },
 } as const;
@@ -59,13 +59,13 @@ router.post("/", requireAuth, requireAdmin, async (req: Request, res: Response) 
       return;
     }
   } else {
-    const group = await prisma.group.findUnique({ where: { id: data.groupId! } });
-    if (!group) {
-      res.status(404).json({ error: "Group not found" });
+    const kennelMates = await prisma.kennelMates.findUnique({ where: { id: data.kennelMatesId! } });
+    if (!kennelMates) {
+      res.status(404).json({ error: "Kennel mates not found" });
       return;
     }
-    if (group.kennelId !== data.fromKennelId) {
-      res.status(409).json({ error: "Group is not currently in that kennel" });
+    if (kennelMates.kennelId !== data.fromKennelId) {
+      res.status(409).json({ error: "These kennel mates are not currently in that kennel" });
       return;
     }
   }

@@ -92,7 +92,7 @@ async function findOrCreateCat(data: {
   colorPattern: string;
   collarColor?: string;
   kennelId?: number;
-  groupId?: number;
+  kennelMatesId?: number;
   status?: CatStatus;
   pickupAt?: Date;
   dewormerStatus?: DewormerStatus;
@@ -106,10 +106,10 @@ async function findOrCreateCat(data: {
 
 // Group has no distinguishing scalar field at all, so its identity for seeding
 // purposes is "the group occupying this kennel."
-async function findOrCreateGroupByKennel(kennelId: number, bonded: boolean) {
-  const existing = await prisma.group.findFirst({ where: { kennelId } });
+async function findOrCreateKennelMatesByKennel(kennelId: number, bonded: boolean) {
+  const existing = await prisma.kennelMates.findFirst({ where: { kennelId } });
   if (existing) return existing;
-  return prisma.group.create({ data: { kennelId, bonded } });
+  return prisma.kennelMates.create({ data: { kennelId, bonded } });
 }
 
 async function seedRoster() {
@@ -172,7 +172,7 @@ async function seedRoster() {
     needsProbiotic: true,
   });
 
-  const group = await findOrCreateGroupByKennel(kennel4.id, true);
+  const kennelMates = await findOrCreateKennelMatesByKennel(kennel4.id, true);
 
   await findOrCreateCat({
     name: "Sprite",
@@ -181,7 +181,7 @@ async function seedRoster() {
     ageMonths: 8,
     sex: "Female",
     colorPattern: "Calico",
-    groupId: group.id,
+    kennelMatesId: kennelMates.id,
     status: CatStatus.Available,
     dewormerStatus: DewormerStatus.Given,
   });
@@ -193,12 +193,12 @@ async function seedRoster() {
     ageMonths: 8,
     sex: "Male",
     colorPattern: "Tuxedo",
-    groupId: group.id,
+    kennelMatesId: kennelMates.id,
     status: CatStatus.Available,
     dewormerStatus: DewormerStatus.Given,
   });
 
-  console.log("Seeded roster: 8 kennels, 4 cats, 1 bonded group");
+  console.log("Seeded roster: 8 kennels, 4 cats, 1 bonded pair of kennel mates");
 }
 
 // Exercises the real business-logic helpers (changeCatStatus, returnCatToRcc,

@@ -133,7 +133,7 @@ describe("HomePage", () => {
           name: "Oreo",
           active: true,
           kennel: { id: 4, number: 4 },
-          group: null,
+          kennelMates: null,
           dewormerStatus: "NotNeeded",
           dewormerDueDate: null,
         },

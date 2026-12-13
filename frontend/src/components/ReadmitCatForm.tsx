@@ -63,7 +63,7 @@ export default function ReadmitCatForm({ cat, onSuccess }: ReadmitCatFormProps) 
   const occupants = selectedKennel ? kennelOccupants(selectedKennel, cat.id) : null;
   const sharedWith = occupants && occupants.cats.length > 0 ? occupants : null;
   // Bonded is pairwise: only offered when this cat joins one individual cat.
-  const canBond = !!sharedWith && !sharedWith.group && sharedWith.cats.length === 1;
+  const canBond = !!sharedWith && !sharedWith.kennelMates && sharedWith.cats.length === 1;
   const [bonded, setBonded] = useState(false);
 
   const mutation = useMutation({
@@ -119,7 +119,7 @@ export default function ReadmitCatForm({ cat, onSuccess }: ReadmitCatFormProps) 
               <span>
                 {joinNames(sharedWith.cats)} {sharedWith.cats.length === 1 ? "is" : "are"} already
                 in kennel {selectedKennel.number}. {cat.name} will become their kennel mate.
-                {sharedWith.group?.bonded && " Adding a third cat removes the bonded label."}
+                {sharedWith.kennelMates?.bonded && " Adding a third cat removes the bonded label."}
               </span>
             </p>
           )}

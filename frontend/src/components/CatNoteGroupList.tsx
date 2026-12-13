@@ -60,7 +60,7 @@ interface CatNoteGroupListProps {
 // }[], >=1 cat required), so this one component drives both. Each entry is a
 // summary card edited in a dialog from its ⋮ menu, like the Food & Medical
 // cards (CatEntryCard).
-function GroupEntryCard({
+function KennelMatesEntryCard({
   form,
   name,
   index,
@@ -296,7 +296,7 @@ export default function CatNoteGroupList({
       }
     >
       {fieldArray.fields.map((field, index) => (
-        <GroupEntryCard
+        <KennelMatesEntryCard
           key={field.id}
           form={form}
           name={name}

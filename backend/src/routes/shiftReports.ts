@@ -4,7 +4,7 @@ import {
   updateShiftReportSchema,
   draftShiftReportSchema,
   type CreateShiftReportInput,
-  type GroupEntryCatDetailInput,
+  type KennelMatesEntryCatDetailInput,
 } from "shared/schemas/shiftReports.ts";
 import { CatEntryType } from "shared/constants/catEntryType.ts";
 import { NotificationType } from "shared/constants/notificationType.ts";
@@ -36,8 +36,10 @@ const shiftReportInclude = {
     orderBy: { id: "asc" },
     include: {
       cat: { select: { id: true, name: true } },
-      group: { select: { id: true, bonded: true, cats: { select: { id: true, name: true } } } },
-      groupDetails: { include: { cat: { select: { id: true, name: true } } } },
+      kennelMates: {
+        select: { id: true, bonded: true, cats: { select: { id: true, name: true } } },
+      },
+      kennelMatesDetails: { include: { cat: { select: { id: true, name: true } } } },
       photos: { include: { tags: { include: { cat: { select: { id: true, name: true } } } } } },
     },
   },
@@ -74,7 +76,7 @@ function resolveRequestedStatus(body: unknown): ShiftReportStatus {
 // Optional fields are written as `?? null` everywhere: in a Prisma update,
 // `undefined` means "leave unchanged", so a field the volunteer cleared
 // would otherwise keep its old value.
-function detailFields(detail: GroupEntryCatDetailInput) {
+function detailFields(detail: KennelMatesEntryCatDetailInput) {
   return {
     wetFoodAmount: detail.wetFoodAmount ?? null,
     foodNotes: detail.foodNotes ?? null,
@@ -121,14 +123,14 @@ function buildCatEntryCreate(
 
   return {
     entryType: entry.entryType,
-    groupId: entry.groupId,
+    kennelMatesId: entry.kennelMatesId,
     fecalScores: entry.fecalScores,
     fecalEmpty: entry.fecalEmpty,
     pee: entry.pee,
     peePoopNotes: entry.peePoopNotes ?? null,
     dryFoodAmount: entry.dryFoodAmount ?? null,
     foodNotes: entry.foodNotes ?? null,
-    groupDetails: {
+    kennelMatesDetails: {
       create: entry.catDetails.map((detail) => ({
         catId: detail.catId,
         ...detailFields(detail),
@@ -184,12 +186,12 @@ export async function medicalNoteRows(
   }));
 }
 
-function collectReferencedGroupIds(data: CreateShiftReportInput): number[] {
+function collectReferencedKennelMatesIds(data: CreateShiftReportInput): number[] {
   return [
     ...new Set(
       data.catEntries
-        .filter((entry) => entry.entryType === CatEntryType.Group)
-        .map((entry) => entry.groupId),
+        .filter((entry) => entry.entryType === CatEntryType.KennelMates)
+        .map((entry) => entry.kennelMatesId),
     ),
   ];
 }
@@ -198,13 +200,16 @@ function collectReferencedGroupIds(data: CreateShiftReportInput): number[] {
 // has already written the error response) if something doesn't check out.
 async function validateReferences(data: CreateShiftReportInput, res: Response): Promise<boolean> {
   const catIds = collectReferencedCatIds(data);
-  const groupIds = collectReferencedGroupIds(data);
+  const kennelMatesIds = collectReferencedKennelMatesIds(data);
   const kennelIds = [...new Set(data.kennelsStatus.map((k) => k.kennelId))];
 
-  const [cats, groups, kennels] = await Promise.all([
+  const [cats, kennelMatesList, kennels] = await Promise.all([
     catIds.length > 0 ? prisma.cat.findMany({ where: { id: { in: catIds } } }) : [],
-    groupIds.length > 0
-      ? prisma.group.findMany({ where: { id: { in: groupIds } }, include: { cats: true } })
+    kennelMatesIds.length > 0
+      ? prisma.kennelMates.findMany({
+          where: { id: { in: kennelMatesIds } },
+          include: { cats: true },
+        })
       : [],
     kennelIds.length > 0 ? prisma.kennel.findMany({ where: { id: { in: kennelIds } } }) : [],
   ]);
@@ -213,8 +218,8 @@ async function validateReferences(data: CreateShiftReportInput, res: Response): 
     res.status(404).json({ error: "One or more cats not found" });
     return false;
   }
-  if (groups.length !== groupIds.length) {
-    res.status(404).json({ error: "One or more groups not found" });
+  if (kennelMatesList.length !== kennelMatesIds.length) {
+    res.status(404).json({ error: "One or more sets of kennel mates not found" });
     return false;
   }
   if (kennels.length !== kennelIds.length) {
@@ -222,14 +227,16 @@ async function validateReferences(data: CreateShiftReportInput, res: Response): 
     return false;
   }
 
-  const groupById = new Map(groups.map((group) => [group.id, group]));
+  const kennelMatesById = new Map(
+    kennelMatesList.map((kennelMates) => [kennelMates.id, kennelMates]),
+  );
   for (const entry of data.catEntries) {
-    if (entry.entryType !== CatEntryType.Group) continue;
-    const group = groupById.get(entry.groupId)!;
-    const memberIds = new Set(group.cats.map((cat) => cat.id));
+    if (entry.entryType !== CatEntryType.KennelMates) continue;
+    const kennelMates = kennelMatesById.get(entry.kennelMatesId)!;
+    const memberIds = new Set(kennelMates.cats.map((cat) => cat.id));
     for (const detail of entry.catDetails) {
       if (!memberIds.has(detail.catId)) {
-        res.status(409).json({ error: "One or more cats are not members of this group" });
+        res.status(409).json({ error: "One or more cats are not part of these kennel mates" });
         return false;
       }
     }
@@ -509,7 +516,7 @@ router.put("/:id", requireAuth, async (req, res: Response) => {
         await tx.catEntry.update({
           where: { id: entry.id },
           data: {
-            groupId: entry.groupId,
+            kennelMatesId: entry.kennelMatesId,
             fecalScores: entry.fecalScores,
             fecalEmpty: entry.fecalEmpty,
             pee: entry.pee,
@@ -519,7 +526,7 @@ router.put("/:id", requireAuth, async (req, res: Response) => {
           },
         });
 
-        const currentDetails = await tx.groupEntryCatDetail.findMany({
+        const currentDetails = await tx.kennelMatesEntryCatDetail.findMany({
           where: { catEntryId: entry.id },
           select: { catId: true },
         });
@@ -529,13 +536,13 @@ router.put("/:id", requireAuth, async (req, res: Response) => {
           .filter((catId) => !incomingCatIds.has(catId));
 
         if (droppedCatIds.length > 0) {
-          await tx.groupEntryCatDetail.deleteMany({
+          await tx.kennelMatesEntryCatDetail.deleteMany({
             where: { catEntryId: entry.id, catId: { in: droppedCatIds } },
           });
         }
 
         for (const detail of entry.catDetails) {
-          await tx.groupEntryCatDetail.upsert({
+          await tx.kennelMatesEntryCatDetail.upsert({
             where: { catEntryId_catId: { catEntryId: entry.id, catId: detail.catId } },
             create: { catEntryId: entry.id, catId: detail.catId, ...detailFields(detail) },
             update: detailFields(detail),

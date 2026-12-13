@@ -68,11 +68,11 @@ export async function reopenNotification(tx: Tx, args: { notificationId: number 
     const occupantKennelId =
       move.catId !== null
         ? (await tx.cat.findUniqueOrThrow({ where: { id: move.catId } })).kennelId
-        : (await tx.group.findUnique({ where: { id: move.groupId! } }))?.kennelId;
+        : (await tx.kennelMates.findUnique({ where: { id: move.kennelMatesId! } }))?.kennelId;
     const otherOpen = await tx.kennelMoveRequest.findFirst({
       where: {
         state: TaskState.Open,
-        ...(move.catId !== null ? { catId: move.catId } : { groupId: move.groupId }),
+        ...(move.catId !== null ? { catId: move.catId } : { kennelMatesId: move.kennelMatesId }),
       },
     });
     const toKennel = await tx.kennel.findUniqueOrThrow({ where: { id: move.toKennelId } });

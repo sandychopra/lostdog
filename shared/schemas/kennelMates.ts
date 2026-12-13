@@ -5,27 +5,27 @@ const distinctCatIds = z
   .min(2, "Select at least 2 cats")
   .refine((ids) => new Set(ids).size === ids.length, "Cats must be distinct");
 
-export const createGroupSchema = z
+export const createKennelMatesSchema = z
   .object({
     catIds: distinctCatIds,
     kennelId: z.coerce.number("Kennel is required").int().positive("Kennel is required"),
     bonded: z.boolean().default(false),
   })
   .refine((data) => !data.bonded || data.catIds.length === 2, {
-    error: "Bonded can only be set on a group of exactly two cats",
+    error: "Bonded can only be set on kennel mates of exactly two cats",
     path: ["bonded"],
   });
 
-export type CreateGroupInput = z.infer<typeof createGroupSchema>;
+export type CreateKennelMatesInput = z.infer<typeof createKennelMatesSchema>;
 
-export const updateGroupSchema = z.object({
+export const updateKennelMatesSchema = z.object({
   bonded: z.boolean(),
 });
 
-export type UpdateGroupInput = z.infer<typeof updateGroupSchema>;
+export type UpdateKennelMatesInput = z.infer<typeof updateKennelMatesSchema>;
 
-export const addGroupCatSchema = z.object({
+export const addKennelMatesCatSchema = z.object({
   catId: z.coerce.number("Cat is required").int().positive("Cat is required"),
 });
 
-export type AddGroupCatInput = z.infer<typeof addGroupCatSchema>;
+export type AddKennelMatesCatInput = z.infer<typeof addKennelMatesCatSchema>;

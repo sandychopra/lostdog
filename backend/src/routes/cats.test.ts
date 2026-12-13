@@ -25,7 +25,7 @@ function seedCat() {
   const cat = db.insert("cat", {
     name: "Collar Test",
     kennelId: kennel.id,
-    groupId: null,
+    kennelMatesId: null,
     active: true,
     status: "Available",
   });
@@ -106,8 +106,8 @@ describe("assigning a cat to a kennel that's already occupied", () => {
     expect(res.status).toBe(409);
     expect(res.body.code).toBe("KENNEL_OCCUPIED");
     // (The fake db doesn't roll back the transaction's cat insert; Postgres does.)
-    expect(pepsi.groupId).toBeNull();
-    expect(db.rows("group")).toHaveLength(0);
+    expect(pepsi.kennelMatesId).toBeNull();
+    expect(db.rows("kennelMates")).toHaveLength(0);
   });
 
   test("creating with shareKennel makes the new cat a kennel mate", async () => {
@@ -120,10 +120,13 @@ describe("assigning a cat to a kennel that's already occupied", () => {
     });
 
     expect(res.status).toBe(201);
-    const [group] = db.rows("group");
-    expect(group).toMatchObject({ kennelId: kennel.id, bonded: false });
-    expect(pepsi.groupId).toBe(group!.id);
-    expect(db.get("cat", res.body.cat.id)).toMatchObject({ groupId: group!.id, kennelId: null });
+    const [kennelMates] = db.rows("kennelMates");
+    expect(kennelMates).toMatchObject({ kennelId: kennel.id, bonded: false });
+    expect(pepsi.kennelMatesId).toBe(kennelMates!.id);
+    expect(db.get("cat", res.body.cat.id)).toMatchObject({
+      kennelMatesId: kennelMates!.id,
+      kennelId: null,
+    });
   });
 
   test("moving a cat into an occupied kennel with shareKennel resets its old kennel", async () => {
@@ -132,7 +135,7 @@ describe("assigning a cat to a kennel that's already occupied", () => {
     const mover = db.insert("cat", {
       ...newCat,
       kennelId: oldKennel.id,
-      groupId: null,
+      kennelMatesId: null,
       active: true,
       status: "Available",
     });
@@ -144,7 +147,7 @@ describe("assigning a cat to a kennel that's already occupied", () => {
     });
 
     expect(res.status).toBe(200);
-    expect(mover.groupId).not.toBeNull();
+    expect(mover.kennelMatesId).not.toBeNull();
     expect(oldKennel.state).toBe("NeedsReset");
     expect(db.where("notification", { type: "KennelNeedsReset" })).toHaveLength(1);
   });
@@ -162,7 +165,7 @@ describe("PATCH /api/cats/:id/readmit", () => {
     const cat = db.insert("cat", {
       name: "Nehi",
       kennelId: null,
-      groupId: null,
+      kennelMatesId: null,
       active: false,
       status: "PickedUp",
       pickedUpById: "vol",
@@ -234,7 +237,7 @@ describe("PATCH /api/cats/:id/undo-pickup", () => {
     const cat = db.insert("cat", {
       name: "Whiskers",
       kennelId: null,
-      groupId: null,
+      kennelMatesId: null,
       active: false,
       status: "PickedUp",
       pickupAt: new Date("2026-12-05T17:00:00Z"),

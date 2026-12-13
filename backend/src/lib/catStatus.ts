@@ -10,7 +10,7 @@ import { logActivity } from "./activityLog.ts";
 import { KennelState } from "shared/constants/kennelState.ts";
 import { isKennelOccupied, markKennelNeedsReset, markKennelOccupied } from "./kennelResets.ts";
 import { syncDewormerNotification, syncProbioticNotification } from "./medicalAlerts.ts";
-import { placeCatInKennel, removeCatFromGroup } from "./groups.ts";
+import { placeCatInKennel, removeCatFromKennelMates } from "./kennelMates.ts";
 import type { DewormerStatus } from "shared/constants/dewormerStatus.ts";
 
 export class InvalidCatStatusTransitionError extends Error {}
@@ -42,11 +42,11 @@ const DRIVING_NOTIFICATION_TYPES = [
 // A grouped cat has no kennelId of its own — it lives in its group's kennel.
 async function effectiveKennelId(
   tx: Tx,
-  cat: { kennelId: number | null; groupId: number | null },
+  cat: { kennelId: number | null; kennelMatesId: number | null },
 ): Promise<number | null> {
-  if (cat.kennelId !== null || cat.groupId === null) return cat.kennelId;
-  const group = await tx.group.findUniqueOrThrow({ where: { id: cat.groupId } });
-  return group.kennelId;
+  if (cat.kennelId !== null || cat.kennelMatesId === null) return cat.kennelId;
+  const kennelMates = await tx.kennelMates.findUniqueOrThrow({ where: { id: cat.kennelMatesId } });
+  return kennelMates.kennelId;
 }
 
 /**
@@ -326,10 +326,10 @@ export async function confirmPickup(
   // the Adopted one never went up) has to come down, tracked as its own task
   // on the PickedUp card.
   let kennelNowEmpty = true;
-  if (cat.groupId !== null) {
-    const result = await removeCatFromGroup(tx, {
+  if (cat.kennelMatesId !== null) {
+    const result = await removeCatFromKennelMates(tx, {
       catId: args.catId,
-      groupId: cat.groupId,
+      kennelMatesId: cat.kennelMatesId,
       actorId: args.actorId,
       reason: "picked up",
     });
@@ -365,7 +365,7 @@ export async function confirmPickup(
       pickedUpAt: at,
       active: false,
       kennelId: null,
-      groupId: null,
+      kennelMatesId: null,
     },
   });
 }
@@ -532,10 +532,10 @@ export async function returnCatToRcc(
   // kennel (a pair dissolves, the other cat keeping the kennel), so the kennel
   // only needs a reset once nobody is left in it.
   let kennelNowEmpty = true;
-  if (cat.groupId !== null) {
-    const result = await removeCatFromGroup(tx, {
+  if (cat.kennelMatesId !== null) {
+    const result = await removeCatFromKennelMates(tx, {
       catId: args.catId,
-      groupId: cat.groupId,
+      kennelMatesId: cat.kennelMatesId,
       actorId: args.actorId,
       reason: "returned to RCC",
     });
@@ -554,7 +554,12 @@ export async function returnCatToRcc(
 
   return tx.cat.update({
     where: { id: args.catId },
-    data: { active: false, inactiveReason: args.reason ?? null, kennelId: null, groupId: null },
+    data: {
+      active: false,
+      inactiveReason: args.reason ?? null,
+      kennelId: null,
+      kennelMatesId: null,
+    },
   });
 }
 

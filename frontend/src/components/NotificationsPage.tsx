@@ -884,12 +884,14 @@ export default function NotificationsPage() {
                 )}
               </h2>
             )}
-            {notification.cat?.group && notification.type !== NotificationType.Manual && (
+            {notification.cat?.kennelMates && notification.type !== NotificationType.Manual && (
               <p className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                {notification.cat.group.bonded && <Badge variant="secondary">Bonded pair</Badge>}
+                {notification.cat.kennelMates.bonded && (
+                  <Badge variant="secondary">Bonded pair</Badge>
+                )}
                 <span>
                   Kennel mates:{" "}
-                  {notification.cat.group.cats
+                  {notification.cat.kennelMates.cats
                     .filter((c) => c.id !== notification.cat!.id)
                     .map((c) => c.name)
                     .join(", ") || "—"}

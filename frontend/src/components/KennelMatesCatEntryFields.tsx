@@ -11,13 +11,13 @@ import MidDaySnacksNote from "./MidDaySnacksNote";
 import { ShiftType } from "shared/constants/shiftType.ts";
 import type { ShiftReportFormApi } from "../lib/shiftReportForm";
 
-interface GroupCatEntryFieldsProps {
+interface KennelMatesCatEntryFieldsProps {
   form: ShiftReportFormApi;
   index: number;
   cats: Cat[];
 }
 
-function GroupCatDetailFields({
+function KennelMatesCatDetailFields({
   form,
   entryIndex,
   detailIndex,
@@ -78,7 +78,11 @@ function GroupCatDetailFields({
 }
 
 /** The editable fields of a group cat entry, shown in CatEntryCard's Edit dialog. */
-export default function GroupCatEntryFields({ form, index, cats }: GroupCatEntryFieldsProps) {
+export default function KennelMatesCatEntryFields({
+  form,
+  index,
+  cats,
+}: KennelMatesCatEntryFieldsProps) {
   const { control, register, setValue, formState } = form;
   const base = `catEntries.${index}` as const;
   // Individual and group entries share an index space, so the union's error
@@ -99,10 +103,10 @@ export default function GroupCatEntryFields({ form, index, cats }: GroupCatEntry
 
   return (
     <div className="space-y-4">
-      <input type="hidden" {...register(`${base}.groupId` as const)} />
+      <input type="hidden" {...register(`${base}.kennelMatesId` as const)} />
       <ErrorMessage
         message={
-          errors?.groupId?.message ??
+          errors?.kennelMatesId?.message ??
           errors?.catDetails?.message ??
           errors?.catDetails?.root?.message
         }
@@ -166,7 +170,7 @@ export default function GroupCatEntryFields({ form, index, cats }: GroupCatEntry
               const cat = cats.find((c) => c.id === Number(field.catId));
               if (!cat) return null;
               return (
-                <GroupCatDetailFields
+                <KennelMatesCatDetailFields
                   key={field.id}
                   form={form}
                   entryIndex={index}

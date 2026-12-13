@@ -87,7 +87,7 @@ enum ShiftReportStatus {
 
 enum CatEntryType {
   Individual
-  Group
+  KennelMates
 }
 
 enum FoodAmount {
@@ -262,8 +262,8 @@ model Cat {
   microchipNumber    String?        @map("microchip_number")
   kennelId           Int?           @map("kennel_id")
   kennel             Kennel?        @relation(fields: [kennelId], references: [id])
-  groupId            Int?           @map("group_id")
-  group              Group?         @relation(fields: [groupId], references: [id])
+  kennelMatesId      Int?           @map("kennel_mates_id")
+  kennelMates        KennelMates?   @relation(fields: [kennelMatesId], references: [id])
   status             CatStatus      @default(Available)
   pickupAt           DateTime?      @map("pickup_at")
   pickedUpById       String?        @map("picked_up_by_id")
@@ -282,25 +282,25 @@ model Cat {
   createdAt          DateTime       @default(now()) @map("created_at")
   updatedAt          DateTime       @updatedAt @map("updated_at")
 
-  individualEntries  CatEntry[]
-  groupEntryDetails  GroupEntryCatDetail[]
-  photoTags          PhotoCatTag[]
-  meetAndGreetTags   MeetAndGreetCat[]
-  playGroupTags      PlayGroupCat[]
-  medicalNotes       MedicalNote[]
-  notifications      Notification[]
-  signTasks          SignTask[]
-  checklistActions   ChecklistAction[]
-  kennelMoveRequests KennelMoveRequest[]
-  probioticDoses     ProbioticDose[]
+  individualEntries       CatEntry[]
+  kennelMatesEntryDetails KennelMatesEntryCatDetail[]
+  photoTags               PhotoCatTag[]
+  meetAndGreetTags        MeetAndGreetCat[]
+  playGroupTags           PlayGroupCat[]
+  medicalNotes            MedicalNote[]
+  notifications           Notification[]
+  signTasks               SignTask[]
+  checklistActions        ChecklistAction[]
+  kennelMoveRequests      KennelMoveRequest[]
+  probioticDoses          ProbioticDose[]
 
   @@index([kennelId])
-  @@index([groupId])
+  @@index([kennelMatesId])
   @@index([litterId])
   @@map("cat")
 }
 
-model Group {
+model KennelMates {
   id        Int      @id @default(autoincrement())
   bonded    Boolean  @default(false)
   kennelId  Int?     @map("kennel_id")
@@ -314,7 +314,7 @@ model Group {
   kennelMoveRequests KennelMoveRequest[]
 
   @@index([kennelId])
-  @@map("group")
+  @@map("kennel_mates")
 }
 
 // Membership is entirely via Cat.litterId — no scalar fields of its own.
@@ -352,7 +352,7 @@ model Reminder {
   @@map("reminder")
 }
 
-// No occupant column: occupancy is derived from the Cat.kennelId / Group.kennelId
+// No occupant column: occupancy is derived from the Cat.kennelId / KennelMates.kennelId
 // reverse relations below, rather than a polymorphic "occupant" column.
 // Kennels are archived (deletedAt set), never hard-deleted: shift reports,
 // sign tasks, and move requests keep pointing at them as history. An archived
@@ -364,7 +364,7 @@ model Kennel {
   deletedAt DateTime?   @map("deleted_at")
 
   cats                   Cat[]
-  groups                 Group[]
+  kennelMates            KennelMates[]
   checklistActions       ChecklistAction[]
   signTasks              SignTask[]
   kennelMoveRequestsFrom KennelMoveRequest[]       @relation("KennelMoveRequestFromKennel")
@@ -433,11 +433,11 @@ model ShiftReportKennelStatus {
   @@map("shift_report_kennel_status")
 }
 
-// Holds both the Individual variant's fields and the Group variant's *shared*
+// Holds both the Individual variant's fields and the KennelMates variant's *shared*
 // fields. A CHECK constraint (added by hand to the generated migration, since
-// Prisma can't express one) enforces exactly one of catId/groupId is set,
-// matching entryType. Per-cat fields for a Group entry live on
-// GroupEntryCatDetail instead.
+// Prisma can't express one) enforces exactly one of catId/kennelMatesId is set,
+// matching entryType. Per-cat fields for a KennelMates entry live on
+// KennelMatesEntryCatDetail instead.
 model CatEntry {
   id            Int          @id @default(autoincrement())
   shiftReportId Int          @map("shift_report_id")
@@ -445,8 +445,8 @@ model CatEntry {
   entryType     CatEntryType @map("entry_type")
   catId         Int?         @map("cat_id")
   cat           Cat?         @relation(fields: [catId], references: [id])
-  groupId       Int?         @map("group_id")
-  group         Group?       @relation(fields: [groupId], references: [id])
+  kennelMatesId Int?         @map("kennel_mates_id")
+  kennelMates   KennelMates? @relation(fields: [kennelMatesId], references: [id])
 
   // Shared by both variants
   // Several scores can be recorded in one shift. fecalEmpty is the "None"
@@ -466,18 +466,18 @@ model CatEntry {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  groupDetails GroupEntryCatDetail[]
-  photos       Photo[]
+  kennelMatesDetails KennelMatesEntryCatDetail[]
+  photos             Photo[]
 
   @@index([shiftReportId])
   @@index([catId])
-  @@index([groupId])
+  @@index([kennelMatesId])
   @@map("cat_entry")
 }
 
-// Per-cat fields for a Group-variant CatEntry — one row per cat in the group
+// Per-cat fields for a KennelMates-variant CatEntry — one row per kennel mate
 // for that entry. Not named as its own entity in docs/project-scope.md.
-model GroupEntryCatDetail {
+model KennelMatesEntryCatDetail {
   id         Int      @id @default(autoincrement())
   catEntryId Int      @map("cat_entry_id")
   catEntry   CatEntry @relation(fields: [catEntryId], references: [id], onDelete: Cascade)
@@ -488,10 +488,10 @@ model GroupEntryCatDetail {
   foodNotes     String?     @map("food_notes")
 
   @@unique([catEntryId, catId])
-  @@map("group_entry_cat_detail")
+  @@map("kennel_mates_entry_cat_detail")
 }
 
-// Replaces the old CatEntry/GroupEntryCatDetail probiotic-given checkboxes —
+// Replaces the old CatEntry/KennelMatesEntryCatDetail probiotic-given checkboxes —
 // probiotic dosing is managed entirely from the Probiotic notification now
 // (see medicalAlerts.ts), not tied to a shift report.
 model ProbioticDose {
@@ -620,8 +620,8 @@ model KennelPrepChecklist {
 
 // A CHECK constraint (added by hand to the generated migration) enforces, per
 // actionType: ResetKennel needs kennelId only; MoveCat needs kennelId plus
-// exactly one of catId/groupId; FreeText needs description only (no kennel/
-// cat/group) — used for ad-hoc, non-kennel tasks on a Manual notification.
+// exactly one of catId/kennelMatesId; FreeText needs description only (no kennel/
+// cat/kennel mates) — used for ad-hoc, non-kennel tasks on a Manual notification.
 model ChecklistAction {
   id                Int                 @id @default(autoincrement())
   checklistId       Int                 @map("checklist_id")
@@ -632,8 +632,8 @@ model ChecklistAction {
   kennel            Kennel?             @relation(fields: [kennelId], references: [id])
   catId             Int?                @map("cat_id")
   cat               Cat?                @relation(fields: [catId], references: [id])
-  groupId           Int?                @map("group_id")
-  group             Group?              @relation(fields: [groupId], references: [id])
+  kennelMatesId     Int?                @map("kennel_mates_id")
+  kennelMates       KennelMates?        @relation(fields: [kennelMatesId], references: [id])
   description       String?
   completed         Boolean             @default(false)
   completedById     String?             @map("completed_by_id")
@@ -714,13 +714,13 @@ model SignTask {
 }
 
 // A CHECK constraint (added by hand to the generated migration) enforces
-// exactly one of catId/groupId is set — the occupant being moved.
+// exactly one of catId/kennelMatesId is set — the occupant being moved.
 model KennelMoveRequest {
   id             Int           @id @default(autoincrement())
   catId          Int?          @map("cat_id")
   cat            Cat?          @relation(fields: [catId], references: [id])
-  groupId        Int?          @map("group_id")
-  group          Group?        @relation(fields: [groupId], references: [id])
+  kennelMatesId  Int?          @map("kennel_mates_id")
+  kennelMates    KennelMates?  @relation(fields: [kennelMatesId], references: [id])
   fromKennelId   Int           @map("from_kennel_id")
   fromKennel     Kennel        @relation("KennelMoveRequestFromKennel", fields: [fromKennelId], references: [id])
   toKennelId     Int           @map("to_kennel_id")
@@ -737,7 +737,7 @@ model KennelMoveRequest {
   createdAt      DateTime      @default(now()) @map("created_at")
 
   @@index([catId])
-  @@index([groupId])
+  @@index([kennelMatesId])
   @@map("kennel_move_request")
 }
 

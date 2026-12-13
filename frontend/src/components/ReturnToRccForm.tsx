@@ -16,8 +16,8 @@ interface ReturnToRccFormProps {
 
 export default function ReturnToRccForm({ cat, onSuccess }: ReturnToRccFormProps) {
   const queryClient = useQueryClient();
-  const mates = cat.groupId !== null ? kennelMatesLabel(cat) : "";
-  const kennel = cat.group?.kennel ? `kennel ${cat.group.kennel.number}` : "the kennel";
+  const mates = cat.kennelMatesId !== null ? kennelMatesLabel(cat) : "";
+  const kennel = cat.kennelMates?.kennel ? `kennel ${cat.kennelMates.kennel.number}` : "the kennel";
 
   const form = useForm({
     resolver: zodResolver(returnToRccSchema),
@@ -47,7 +47,7 @@ export default function ReturnToRccForm({ cat, onSuccess }: ReturnToRccFormProps
         <p className="text-sm text-muted-foreground">
           {cat.name} will be removed from the active roster.{" "}
           {mates
-            ? `This also removes ${cat.name} from ${kennel}'s kennel mates; ${mates} will stay in ${kennel}${cat.group!.cats.length <= 2 ? " on their own" : ""}.`
+            ? `This also removes ${cat.name} from ${kennel}'s kennel mates; ${mates} will stay in ${kennel}${cat.kennelMates!.cats.length <= 2 ? " on their own" : ""}.`
             : "Its kennel will be marked as needing reset."}{" "}
           This reason is only visible to Admins.
         </p>

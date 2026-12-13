@@ -94,8 +94,8 @@ const DEFAULTS: Record<string, Record<string, unknown>> = {
   signTask: { completedById: null, completedAt: null },
   kennelMoveRequest: { completedById: null, completedAt: null },
   checklistAction: { completed: false, completedById: null, completedAt: null },
-  cat: { kennelId: null, groupId: null, active: true, pickupAt: null },
-  group: { kennelId: null, bonded: false },
+  cat: { kennelId: null, kennelMatesId: null, active: true, pickupAt: null },
+  kennelMates: { kennelId: null, bonded: false },
   kennel: { deletedAt: null },
 };
 

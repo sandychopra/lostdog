@@ -68,7 +68,7 @@ describe("createChecklistTasks", () => {
     expect((checklist.actions as Row[])[0]).toMatchObject({
       kennelId: null,
       catId: null,
-      groupId: null,
+      kennelMatesId: null,
       description: "Sweep the floor",
       completed: false,
     });
@@ -151,19 +151,23 @@ describe("completeChecklistAction side effects", () => {
   });
 
   test("a move step can move a group", async () => {
-    const group = db.insert("group", { kennelId: kennel6.id });
-    db.insert("cat", { groupId: group.id });
+    const kennelMates = db.insert("kennelMates", { kennelId: kennel6.id });
+    db.insert("cat", { kennelMatesId: kennelMates.id });
     pepsi.kennelId = null;
     const checklist = await createChecklistTasks(db.tx, {
       createdById: ADMIN,
       actions: [
-        { actionType: ChecklistActionType.MoveCat, kennelId: kennel5.id, groupId: group.id },
+        {
+          actionType: ChecklistActionType.MoveCat,
+          kennelId: kennel5.id,
+          kennelMatesId: kennelMates.id,
+        },
       ],
     });
 
     await complete((checklist.actions as Row[])[0]!);
 
-    expect(group.kennelId).toBe(kennel5.id);
+    expect(kennelMates.kennelId).toBe(kennel5.id);
   });
 
   test("a free-text step has no side effect beyond being checked off", async () => {

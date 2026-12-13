@@ -67,7 +67,7 @@ erDiagram
     String collar_color "❓"
     String microchip_number "❓"
     Int kennel_id "❓"
-    Int group_id "❓"
+    Int kennel_mates_id "❓"
     CatStatus status 
     DateTime pickup_at "❓"
     String picked_up_by_id "❓"
@@ -84,7 +84,7 @@ erDiagram
     }
   
 
-  "group" {
+  "kennel_mates" {
     Int id "🗝️"
     Boolean bonded 
     Int kennel_id "❓"
@@ -159,7 +159,7 @@ erDiagram
     Int shift_report_id 
     CatEntryType entry_type 
     Int cat_id "❓"
-    Int group_id "❓"
+    Int kennel_mates_id "❓"
     Int fecal_scores 
     Boolean fecal_empty 
     Boolean pee "❓"
@@ -172,7 +172,7 @@ erDiagram
     }
   
 
-  "group_entry_cat_detail" {
+  "kennel_mates_entry_cat_detail" {
     Int id "🗝️"
     Int cat_entry_id 
     Int cat_id 
@@ -258,7 +258,7 @@ erDiagram
     ChecklistActionType action_type 
     Int kennel_id "❓"
     Int cat_id "❓"
-    Int group_id "❓"
+    Int kennel_mates_id "❓"
     String description "❓"
     Boolean completed 
     String completed_by_id "❓"
@@ -308,7 +308,7 @@ erDiagram
   "kennel_move_request" {
     Int id "🗝️"
     Int cat_id "❓"
-    Int group_id "❓"
+    Int kennel_mates_id "❓"
     Int from_kennel_id 
     Int to_kennel_id 
     String requested_by_id 
@@ -381,19 +381,19 @@ erDiagram
     "session" }o--|| "user" : "user"
     "account" }o--|| "user" : "user"
     "cat" }o--|o "kennel" : "kennel"
-    "cat" }o--|o "group" : "group"
+    "cat" }o--|o "kennel_mates" : "kennelMates"
     "cat" }o--|o "user" : "pickedUpBy"
     "cat" }o--|o "litter" : "litter"
-    "group" }o--|o "kennel" : "kennel"
+    "kennel_mates" }o--|o "kennel" : "kennel"
     "email_setting" }o--|o "user" : "updatedBy"
     "shift_report" }o--|| "user" : "author"
     "shift_report_kennel_status" }o--|| "shift_report" : "shiftReport"
     "shift_report_kennel_status" }o--|| "kennel" : "kennel"
     "cat_entry" }o--|| "shift_report" : "shiftReport"
     "cat_entry" }o--|o "cat" : "cat"
-    "cat_entry" }o--|o "group" : "group"
-    "group_entry_cat_detail" }o--|| "cat_entry" : "catEntry"
-    "group_entry_cat_detail" }o--|| "cat" : "cat"
+    "cat_entry" }o--|o "kennel_mates" : "kennelMates"
+    "kennel_mates_entry_cat_detail" }o--|| "cat_entry" : "catEntry"
+    "kennel_mates_entry_cat_detail" }o--|| "cat" : "cat"
     "probiotic_dose" }o--|| "cat" : "cat"
     "probiotic_dose" }o--|| "user" : "loggedBy"
     "photo" }o--|o "shift_report" : "shiftReport"
@@ -411,7 +411,7 @@ erDiagram
     "checklist_action" }o--|| "kennel_prep_checklist" : "checklist"
     "checklist_action" }o--|o "kennel" : "kennel"
     "checklist_action" }o--|o "cat" : "cat"
-    "checklist_action" }o--|o "group" : "group"
+    "checklist_action" }o--|o "kennel_mates" : "kennelMates"
     "checklist_action" }o--|o "user" : "completedBy"
     "notification" }o--|o "cat" : "cat"
     "notification" }o--|o "kennel_prep_checklist" : "checklist"
@@ -424,7 +424,7 @@ erDiagram
     "sign_task" }o--|| "notification" : "notification"
     "sign_task" }o--|o "user" : "completedBy"
     "kennel_move_request" }o--|o "cat" : "cat"
-    "kennel_move_request" }o--|o "group" : "group"
+    "kennel_move_request" }o--|o "kennel_mates" : "kennelMates"
     "kennel_move_request" }o--|| "kennel" : "fromKennel"
     "kennel_move_request" }o--|| "kennel" : "toKennel"
     "kennel_move_request" }o--|| "user" : "requestedBy"

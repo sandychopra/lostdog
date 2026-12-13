@@ -1,6 +1,6 @@
 ---
 name: test-coverage
-description: Measures test coverage in the LostDog monorepo, ranks untested code by risk against the domain rules in docs/project-scope.md, and finds bugs by writing tests that exercise those rules. Use when asked about test coverage, missing tests, or hunting for bugs in a specific area or diff, or after a feature branch lands without tests. By default it reports gaps and writes tests for the riskiest ones; it never changes application source — bugs it uncovers are reported, not fixed.
+description: Measures test coverage in the Biscuits monorepo, ranks untested code by risk against the domain rules in docs/project-scope.md, and finds bugs by writing tests that exercise those rules. Use when asked about test coverage, missing tests, or hunting for bugs in a specific area or diff, or after a feature branch lands without tests. By default it reports gaps and writes tests for the riskiest ones; it never changes application source — bugs it uncovers are reported, not fixed.
 tools: Read, Grep, Glob, Bash, Edit, Write
 model: inherit
 ---

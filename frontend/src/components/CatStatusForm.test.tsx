@@ -23,7 +23,7 @@ function makeCat(overrides: Partial<Cat> = {}): Cat {
     collarColor: null,
     microchipNumber: null,
     kennelId: null,
-    groupId: 3,
+    kennelMatesId: 3,
     litterId: null,
     status: "Available",
     active: true,
@@ -32,7 +32,7 @@ function makeCat(overrides: Partial<Cat> = {}): Cat {
     needsProbiotic: false,
     pickupAt: null,
     kennel: null,
-    group: { id: 3, bonded: false, kennel: { id: 2, number: 2 }, cats: [] },
+    kennelMates: { id: 3, bonded: false, kennel: { id: 2, number: 2 }, cats: [] },
     litter: null,
     ...overrides,
   };

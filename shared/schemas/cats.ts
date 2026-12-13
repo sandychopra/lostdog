@@ -87,7 +87,7 @@ export const updateCatSchema = z
   .refine(requireDewormerDueDate, dewormerDueDateRequired);
 export type UpdateCatInput = z.infer<typeof updateCatSchema>;
 
-// For a cat that's part of a Group: its kennel comes from the Group, not the
+// For a cat that's part of KennelMates: its kennel comes from the KennelMates row, not the
 // Cat, so kennelId doesn't apply here.
 export const updateGroupedCatSchema = z
   .object(catFieldsBase)

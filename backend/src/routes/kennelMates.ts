@@ -1,17 +1,21 @@
 import { Router, type Response } from "express";
-import { addGroupCatSchema, createGroupSchema, updateGroupSchema } from "shared/schemas/groups.ts";
+import {
+  addKennelMatesCatSchema,
+  createKennelMatesSchema,
+  updateKennelMatesSchema,
+} from "shared/schemas/kennelMates.ts";
 import { requireAuth, type AuthedRequest } from "../middleware/requireAuth.ts";
 import { validate } from "../lib/validate.ts";
 import { prisma } from "../lib/prisma.ts";
 import { isKennelOccupied, markKennelNeedsReset, markKennelOccupied } from "../lib/kennelResets.ts";
 import { logActivity } from "../lib/activityLog.ts";
-import { addCatToGroup, removeCatFromGroup } from "../lib/groups.ts";
+import { addCatToKennelMates, removeCatFromKennelMates } from "../lib/kennelMates.ts";
 
 const router = Router();
 
 router.post("/", requireAuth, async (req, res: Response) => {
   const actorId = (req as AuthedRequest).session.user.id;
-  const data = validate(createGroupSchema, req.body, res);
+  const data = validate(createKennelMatesSchema, req.body, res);
   if (!data) return;
 
   const cats = await prisma.cat.findMany({ where: { id: { in: data.catIds }, active: true } });
@@ -19,8 +23,8 @@ router.post("/", requireAuth, async (req, res: Response) => {
     res.status(404).json({ error: "One or more cats not found" });
     return;
   }
-  if (cats.some((cat) => cat.groupId !== null)) {
-    res.status(409).json({ error: "One or more cats already belong to a group" });
+  if (cats.some((cat) => cat.kennelMatesId !== null)) {
+    res.status(409).json({ error: "One or more cats already have kennel mates" });
     return;
   }
 
@@ -44,14 +48,14 @@ router.post("/", requireAuth, async (req, res: Response) => {
 
   const kennelsToVacate = [...currentKennelIds].filter((id) => id !== data.kennelId);
 
-  const group = await prisma.$transaction(async (tx) => {
-    const created = await tx.group.create({
+  const kennelMates = await prisma.$transaction(async (tx) => {
+    const created = await tx.kennelMates.create({
       data: { kennelId: data.kennelId, bonded: data.bonded },
     });
 
     await tx.cat.updateMany({
       where: { id: { in: data.catIds } },
-      data: { groupId: created.id, kennelId: null },
+      data: { kennelMatesId: created.id, kennelId: null },
     });
 
     await markKennelOccupied(tx, data.kennelId, actorId);
@@ -66,51 +70,51 @@ router.post("/", requireAuth, async (req, res: Response) => {
         entityId: cat.id,
         action: "Update",
         actorId,
-        description: `Joined group ${created.id} in kennel ${kennel.number}`,
+        description: `Joined kennel mates ${created.id} in kennel ${kennel.number}`,
       });
     }
 
     return created;
   });
 
-  res.status(201).json({ group });
+  res.status(201).json({ kennelMates });
 });
 
 router.put("/:id", requireAuth, async (req, res: Response) => {
   const id = Number(req.params.id);
 
-  const data = validate(updateGroupSchema, req.body, res);
+  const data = validate(updateKennelMatesSchema, req.body, res);
   if (!data) return;
 
-  const group = await prisma.group.findUnique({ where: { id } });
-  if (!group) {
-    res.status(404).json({ error: "Group not found" });
+  const kennelMates = await prisma.kennelMates.findUnique({ where: { id } });
+  if (!kennelMates) {
+    res.status(404).json({ error: "Kennel mates not found" });
     return;
   }
 
   if (data.bonded) {
-    const catCount = await prisma.cat.count({ where: { groupId: id } });
+    const catCount = await prisma.cat.count({ where: { kennelMatesId: id } });
     if (catCount !== 2) {
-      res.status(400).json({ error: "Bonded can only be set on a group of exactly two cats" });
+      res.status(400).json({ error: "Bonded can only be set on kennel mates of exactly two cats" });
       return;
     }
   }
 
-  const updated = await prisma.group.update({ where: { id }, data: { bonded: data.bonded } });
+  const updated = await prisma.kennelMates.update({ where: { id }, data: { bonded: data.bonded } });
 
-  res.json({ group: updated });
+  res.json({ kennelMates: updated });
 });
 
 router.post("/:id/cats", requireAuth, async (req, res: Response) => {
   const id = Number(req.params.id);
   const actorId = (req as AuthedRequest).session.user.id;
 
-  const data = validate(addGroupCatSchema, req.body, res);
+  const data = validate(addKennelMatesCatSchema, req.body, res);
   if (!data) return;
 
-  const group = await prisma.group.findUnique({ where: { id } });
-  if (!group) {
-    res.status(404).json({ error: "Group not found" });
+  const kennelMates = await prisma.kennelMates.findUnique({ where: { id } });
+  if (!kennelMates) {
+    res.status(404).json({ error: "Kennel mates not found" });
     return;
   }
 
@@ -119,45 +123,47 @@ router.post("/:id/cats", requireAuth, async (req, res: Response) => {
     res.status(404).json({ error: "Cat not found" });
     return;
   }
-  if (cat.groupId !== null) {
-    res.status(409).json({ error: "This cat already belongs to a group" });
+  if (cat.kennelMatesId !== null) {
+    res.status(409).json({ error: "This cat already has kennel mates" });
     return;
   }
 
   const kennelToVacate =
-    cat.kennelId !== null && cat.kennelId !== group.kennelId ? cat.kennelId : null;
+    cat.kennelId !== null && cat.kennelId !== kennelMates.kennelId ? cat.kennelId : null;
 
   await prisma.$transaction(async (tx) => {
-    await addCatToGroup(tx, { catId: data.catId, groupId: id, actorId });
+    await addCatToKennelMates(tx, { catId: data.catId, kennelMatesId: id, actorId });
 
     if (kennelToVacate !== null) {
       await markKennelNeedsReset(tx, kennelToVacate, actorId);
     }
   });
 
-  res.json({ message: "Cat added to group" });
+  res.json({ message: "Cat added to kennel mates" });
 });
 
 router.delete("/:id/cats/:catId", requireAuth, async (req, res: Response) => {
-  const groupId = Number(req.params.id);
+  const kennelMatesId = Number(req.params.id);
   const catId = Number(req.params.catId);
   const actorId = (req as AuthedRequest).session.user.id;
 
-  const group = await prisma.group.findUnique({ where: { id: groupId } });
-  if (!group) {
-    res.status(404).json({ error: "Group not found" });
+  const kennelMates = await prisma.kennelMates.findUnique({ where: { id: kennelMatesId } });
+  if (!kennelMates) {
+    res.status(404).json({ error: "Kennel mates not found" });
     return;
   }
 
   const cat = await prisma.cat.findUnique({ where: { id: catId } });
-  if (!cat || cat.groupId !== groupId) {
-    res.status(404).json({ error: "Cat not found in this group" });
+  if (!cat || cat.kennelMatesId !== kennelMatesId) {
+    res.status(404).json({ error: "Cat not found in these kennel mates" });
     return;
   }
 
-  await prisma.$transaction((tx) => removeCatFromGroup(tx, { catId, groupId, actorId }));
+  await prisma.$transaction((tx) =>
+    removeCatFromKennelMates(tx, { catId, kennelMatesId, actorId }),
+  );
 
-  res.json({ message: "Cat removed from group" });
+  res.json({ message: "Cat removed from kennel mates" });
 });
 
 export default router;

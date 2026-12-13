@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { buffer } from "node:stream/consumers";
 import { LocalDiskStorage, S3Storage, createStorage, type StoredObject } from "./storage.ts";
 
-const rootDir = await mkdtemp(join(tmpdir(), "lostdog-storage-"));
+const rootDir = await mkdtemp(join(tmpdir(), "biscuits-storage-"));
 afterAll(() => rm(rootDir, { recursive: true, force: true }));
 
 async function collect(iterable: AsyncIterable<StoredObject>): Promise<string[]> {

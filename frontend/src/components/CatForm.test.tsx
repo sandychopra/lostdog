@@ -6,7 +6,7 @@ import type { Cat } from "./CatsTable";
 
 const get = mock(async () => ({
   data: {
-    kennels: [{ id: 1, number: 4, state: "Ready", deletedAt: null, cats: [], groups: [] }],
+    kennels: [{ id: 1, number: 4, state: "Ready", deletedAt: null, cats: [], kennelMates: [] }],
   },
 }));
 const post = mock(async () => ({ data: { cat: {} } }));
@@ -27,7 +27,7 @@ function makeCat(overrides: Partial<Cat> = {}): Cat {
     collarColor: null,
     microchipNumber: null,
     kennelId: null,
-    groupId: null,
+    kennelMatesId: null,
     litterId: null,
     status: "Available",
     active: true,
@@ -36,7 +36,7 @@ function makeCat(overrides: Partial<Cat> = {}): Cat {
     needsProbiotic: false,
     pickupAt: null,
     kennel: null,
-    group: null,
+    kennelMates: null,
     litter: null,
     ...overrides,
   };
@@ -192,14 +192,14 @@ describe("CatForm sex and collar choices", () => {
 
 describe("CatForm shared kennels", () => {
   const kennels = [
-    { id: 1, number: 4, state: "Ready", deletedAt: null, cats: [], groups: [] },
+    { id: 1, number: 4, state: "Ready", deletedAt: null, cats: [], kennelMates: [] },
     {
       id: 2,
       number: 5,
       state: "Occupied",
       deletedAt: null,
       cats: [{ id: 20, name: "Pepsi", collarColor: "Red" }],
-      groups: [],
+      kennelMates: [],
     },
     {
       id: 3,
@@ -207,7 +207,7 @@ describe("CatForm shared kennels", () => {
       state: "Occupied",
       deletedAt: null,
       cats: [],
-      groups: [
+      kennelMates: [
         {
           id: 9,
           bonded: true,
@@ -218,7 +218,7 @@ describe("CatForm shared kennels", () => {
         },
       ],
     },
-    { id: 4, number: 7, state: "NeedsReset", deletedAt: null, cats: [], groups: [] },
+    { id: 4, number: 7, state: "NeedsReset", deletedAt: null, cats: [], kennelMates: [] },
   ];
 
   beforeEach(() => {

@@ -24,7 +24,7 @@ export const notificationEmailInclude = {
       pickupAt: true,
       kennel: kennelSelect,
       // A cat with kennel mates has no kennel of its own; the group holds it.
-      group: { select: { kennel: kennelSelect } },
+      kennelMates: { select: { kennel: kennelSelect } },
     },
   },
   kennel: kennelSelect,
@@ -36,7 +36,7 @@ export const notificationEmailInclude = {
         include: {
           kennel: kennelSelect,
           cat: catSelect,
-          group: { select: { cats: catSelect } },
+          kennelMates: { select: { cats: catSelect } },
         },
       },
     },
@@ -44,7 +44,7 @@ export const notificationEmailInclude = {
   kennelMoveRequests: {
     include: {
       cat: catSelect,
-      group: { select: { cats: catSelect } },
+      kennelMates: { select: { cats: catSelect } },
       fromKennel: kennelSelect,
       toKennel: kennelSelect,
       requestedBy: { select: { name: true } },
@@ -58,8 +58,8 @@ export const shiftReportEmailInclude = {
     orderBy: { id: "asc" },
     include: {
       cat: catSelect,
-      group: { select: { cats: catSelect } },
-      groupDetails: { include: { cat: catSelect } },
+      kennelMates: { select: { cats: catSelect } },
+      kennelMatesDetails: { include: { cat: catSelect } },
     },
   },
   meetAndGreets: { orderBy: { id: "asc" }, include: { cats: { include: { cat: catSelect } } } },
@@ -133,7 +133,7 @@ function checklistLine(
     case ChecklistActionType.ResetKennel:
       return `${prefix}Reset kennel ${action.kennel?.number}`;
     case ChecklistActionType.MoveCat: {
-      const who = action.cat?.name ?? names(action.group?.cats ?? []);
+      const who = action.cat?.name ?? names(action.kennelMates?.cats ?? []);
       return `${prefix}Move ${who} to kennel ${action.kennel?.number}`;
     }
     default:
@@ -145,7 +145,7 @@ export function renderNotificationEmail(notification: NotificationForEmail): Ema
   const catName = notification.cat?.name ?? "A cat";
   const kennelNumber =
     notification.cat?.kennel?.number ??
-    notification.cat?.group?.kennel?.number ??
+    notification.cat?.kennelMates?.kennel?.number ??
     notification.kennel?.number;
   const lines: string[] = [];
   let subject: string;
@@ -191,7 +191,7 @@ export function renderNotificationEmail(notification: NotificationForEmail): Ema
       break;
     case NotificationType.KennelMoveRequested: {
       const move = notification.kennelMoveRequests[0];
-      const who = move?.cat?.name ?? names(move?.group?.cats ?? []);
+      const who = move?.cat?.name ?? names(move?.kennelMates?.cats ?? []);
       subject = `Kennel move requested: ${who || catName}`;
       lines.push(
         `Move ${who || catName} from kennel ${move?.fromKennel.number} to kennel ${move?.toKennel.number}.`,

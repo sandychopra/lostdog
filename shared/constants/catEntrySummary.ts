@@ -14,7 +14,7 @@ export function joinNames(names: readonly string[]): string {
 interface SummaryEntry {
   entryType: string;
   cat?: { name: string } | null;
-  group?: { cats: { name: string }[] } | null;
+  kennelMates?: { cats: { name: string }[] } | null;
   fecalScores?: readonly number[] | null;
   fecalEmpty?: boolean | null;
   pee?: boolean | null;
@@ -22,7 +22,7 @@ interface SummaryEntry {
   dryFoodAmount?: string | null;
   wetFoodAmount?: string | null;
   foodNotes?: string | null;
-  groupDetails?: {
+  kennelMatesDetails?: {
     cat: { name: string };
     wetFoodAmount?: string | null;
     foodNotes?: string | null;
@@ -42,8 +42,8 @@ export interface FoodSummary extends SummaryLine {
 export const SUMMARY_SEPARATOR = " · ";
 
 export function catEntryLabel(entry: SummaryEntry): string {
-  return entry.entryType === CatEntryType.Group
-    ? joinNames((entry.group?.cats ?? []).map((c) => c.name))
+  return entry.entryType === CatEntryType.KennelMates
+    ? joinNames((entry.kennelMates?.cats ?? []).map((c) => c.name))
     : (entry.cat?.name ?? "Unknown cat");
 }
 
@@ -66,14 +66,14 @@ export function litterBoxSummary(entry: SummaryEntry): SummaryLine {
 
 /** "Dry All · Wet Some · Notes: …", or null when nothing about food was recorded. */
 export function foodSummary(entry: SummaryEntry): FoodSummary | null {
-  const isGroup = entry.entryType === CatEntryType.Group;
+  const isKennelMates = entry.entryType === CatEntryType.KennelMates;
   const text = parts([
     entry.dryFoodAmount && `Dry ${entry.dryFoodAmount}`,
-    !isGroup && entry.wetFoodAmount && `Wet ${entry.wetFoodAmount}`,
+    !isKennelMates && entry.wetFoodAmount && `Wet ${entry.wetFoodAmount}`,
     entry.foodNotes && `Notes: ${entry.foodNotes}`,
   ]);
-  const sub = isGroup
-    ? (entry.groupDetails ?? [])
+  const sub = isKennelMates
+    ? (entry.kennelMatesDetails ?? [])
         .map((d) => ({
           label: d.cat.name,
           text: parts([

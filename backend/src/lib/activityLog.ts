@@ -43,15 +43,15 @@ export function describeChanges<T extends Record<string, unknown>>(
 }
 
 /**
- * Logs a Cat's move between kennels. For a Group occupant, logs one row per
- * member Cat, since a Group has no activity history of its own. Call before or
+ * Logs a Cat's move between kennels. For a KennelMates occupant, logs one row per
+ * member Cat, since KennelMates has no activity history of its own. Call before or
  * after the move — the destination is passed in, not read back.
  */
 export async function logOccupantMoved(
   tx: Tx,
   args: {
     catId: number | null;
-    groupId: number | null;
+    kennelMatesId: number | null;
     fromKennelId: number | null;
     toKennelId: number;
     actorId?: string | null;
@@ -60,9 +60,12 @@ export async function logOccupantMoved(
   const catIds =
     args.catId !== null
       ? [args.catId]
-      : (await tx.cat.findMany({ where: { groupId: args.groupId }, select: { id: true } })).map(
-          (c) => c.id,
-        );
+      : (
+          await tx.cat.findMany({
+            where: { kennelMatesId: args.kennelMatesId },
+            select: { id: true },
+          })
+        ).map((c) => c.id);
   const [from, to] = await Promise.all([
     args.fromKennelId === null
       ? null

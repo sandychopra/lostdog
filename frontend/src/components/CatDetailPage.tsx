@@ -30,7 +30,7 @@ interface NamedCat {
 
 interface HistoryEntry {
   id: number;
-  entryType: "Individual" | "Group";
+  entryType: "Individual" | "KennelMates";
   fecalScores: number[];
   fecalEmpty: boolean;
   pee: boolean | null;
@@ -38,8 +38,8 @@ interface HistoryEntry {
   dryFoodAmount: string | null;
   wetFoodAmount: string | null;
   foodNotes: string | null;
-  group: { id: number; cats: NamedCat[] } | null;
-  groupDetails: {
+  kennelMates: { id: number; cats: NamedCat[] } | null;
+  kennelMatesDetails: {
     wetFoodAmount: string | null;
     foodNotes: string | null;
   }[];
@@ -75,13 +75,13 @@ function Detail({ label, value }: { label: string; value?: string | null }) {
 
 function EntryDetails({ entry, catId }: { entry: HistoryEntry; catId: number }) {
   // A group entry carries shared fields plus this cat's own per-cat details.
-  const own = entry.entryType === "Group" ? entry.groupDetails[0] : entry;
+  const own = entry.entryType === "KennelMates" ? entry.kennelMatesDetails[0] : entry;
   return (
     <div className="space-y-0.5 text-sm">
-      {entry.group && (
+      {entry.kennelMates && (
         <p className="text-muted-foreground">
           Logged with kennel mates{" "}
-          {entry.group.cats
+          {entry.kennelMates.cats
             .filter((c) => c.id !== catId)
             .map((c) => c.name)
             .join(", ")}
@@ -204,8 +204,8 @@ export default function CatDetailPage() {
             <Detail
               label="Kennel"
               value={
-                (cat.kennel ?? cat.group?.kennel)
-                  ? `Kennel ${(cat.kennel ?? cat.group?.kennel)!.number}`
+                (cat.kennel ?? cat.kennelMates?.kennel)
+                  ? `Kennel ${(cat.kennel ?? cat.kennelMates?.kennel)!.number}`
                   : null
               }
             />
@@ -223,10 +223,10 @@ export default function CatDetailPage() {
               label="Pickup"
               value={cat.pickupAt ? new Date(cat.pickupAt).toLocaleString() : null}
             />
-            {cat.group && cat.group.cats.some((c) => c.id !== cat.id) && (
+            {cat.kennelMates && cat.kennelMates.cats.some((c) => c.id !== cat.id) && (
               <p>
                 <span className="text-muted-foreground">Kennel mates: </span>
-                {cat.group.cats
+                {cat.kennelMates.cats
                   .filter((c) => c.id !== cat.id)
                   .map((c, i) => (
                     <span key={c.id}>
@@ -236,7 +236,7 @@ export default function CatDetailPage() {
                       </Link>
                     </span>
                   ))}
-                {cat.group.bonded && " (bonded pair)"}
+                {cat.kennelMates.bonded && " (bonded pair)"}
               </p>
             )}
             <Detail

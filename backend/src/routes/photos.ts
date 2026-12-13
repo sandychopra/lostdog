@@ -144,7 +144,7 @@ router.post(
       return;
     }
 
-    // Auto-tag the entry's own cat for an Individual entry; a Group entry has no
+    // Auto-tag the entry's own cat for an Individual entry; a KennelMates entry has no
     // single "this entry's cat" to derive from, so the client must pass catIds.
     const tagCatIds = new Set(parseCatIds(req.body.catIds));
     if (catEntry?.entryType === CatEntryType.Individual && catEntry.catId !== null) {
