@@ -36,19 +36,19 @@ export function EmptyStateIllustration({
   );
 }
 
-/** A smaller side-by-side version for inside a card, such as Home's Needs action and Medical. */
+/** A smaller version for inside a card, such as Home's Needs action (picture beside the text) and Medical (text only). */
 export function InlineEmptyState({
   illustration,
   title,
   text,
 }: {
-  illustration: Illustration;
+  illustration?: Illustration;
   title: string;
   text: string;
 }) {
   return (
     <div className="flex items-center gap-4">
-      <EmptyStateIllustration name={illustration} className="h-20" />
+      {illustration && <EmptyStateIllustration name={illustration} className="h-20" />}
       <div>
         <p className="font-display font-semibold text-navy">{title}</p>
         <p className="text-sm text-muted-foreground">{text}</p>
