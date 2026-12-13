@@ -62,6 +62,7 @@ import Pagination from "./Pagination";
 import { useClientPagination } from "../lib/usePagination";
 import { Card } from "./ui/card";
 import CollarDot from "./CollarDot";
+import EmptyState from "./EmptyState";
 import KennelTile from "./KennelTile";
 import { NativeSelect, NativeSelectOption } from "./ui/native-select";
 import { Link, useSearchParams } from "react-router";
@@ -1264,14 +1265,34 @@ export default function NotificationsPage() {
           ))}
         </div>
       ) : sorted.length === 0 ? (
-        <Card className="items-center px-4 py-10 text-center">
-          <p className="font-display text-lg font-semibold text-navy">Nothing to do here</p>
+        <EmptyState
+          // Celebrate only an empty Needs action / Medical / unfiltered list;
+          // an empty result of the user's own filters stays plain.
+          title={
+            catFilter === null && kindFilter === "action"
+              ? "All caught up!"
+              : catFilter === null && kindFilter === "medical"
+                ? "All clear"
+                : "Nothing to do here"
+          }
+          illustration={
+            catFilter !== null
+              ? undefined
+              : kindFilter === "medical"
+                ? "sleeping"
+                : kindFilter === "action" || !filtersActive
+                  ? "heartCheck"
+                  : undefined
+          }
+        >
           <p className="text-sm text-muted-foreground">
             {kindFilter === "action" && catFilter === null
               ? "No open tasks right now."
-              : filtersActive
-                ? "No notifications match these filters."
-                : "No open tasks, and nothing else posted in these dates. Widen the dates to see older ones."}
+              : kindFilter === "medical" && catFilter === null
+                ? "No medical concerns or reminders right now."
+                : filtersActive
+                  ? "No notifications match these filters."
+                  : "No open tasks, and nothing else posted in these dates. Widen the dates to see older ones."}
           </p>
           {kindFilter === "action" && catFilter === null ? (
             <Button
@@ -1289,7 +1310,7 @@ export default function NotificationsPage() {
               </Button>
             )
           )}
-        </Card>
+        </EmptyState>
       ) : (
         <>
           <ul className="space-y-3">

@@ -20,6 +20,7 @@ import { useMyDraft } from "../lib/useMyDraft";
 import { useReminders, type Reminder } from "../lib/reminders";
 import { cn } from "../lib/utils";
 import AppLayout from "./AppLayout";
+import { InlineEmptyState } from "./EmptyState";
 import KennelTile from "./KennelTile";
 import { ReportMedicalConcernButton } from "./MedicalConcernDialog";
 import { formatReportDate, type ShiftReport } from "./ShiftReportsTable";
@@ -168,13 +169,25 @@ function ReportCard() {
   );
 }
 
-function NeedsActionCard({ notifications }: { notifications: Notification[] }) {
+function NeedsActionCard({ notifications }: { notifications: Notification[] | undefined }) {
   // Same rule as the Notifications page's "Needs action" chip, so the count
   // matches what "See all" shows.
-  const open = notifications.filter(
+  const open = (notifications ?? []).filter(
     (n) => !isNotYetDue(n) && !isAboutDepartedCat(n) && kindOf(n) === "action",
   );
-  if (open.length === 0) return null;
+  // Wait for the list, so "All caught up!" never flashes before the tasks load.
+  if (!notifications) return null;
+  if (open.length === 0) {
+    return (
+      <HomeCard title="Needs action">
+        <InlineEmptyState
+          illustration="heartCheck"
+          title="All caught up!"
+          text="No open tasks right now."
+        />
+      </HomeCard>
+    );
+  }
   return (
     <HomeCard
       title={
@@ -196,10 +209,10 @@ function NeedsActionCard({ notifications }: { notifications: Notification[] }) {
   );
 }
 
-function MedicalCard({ notifications }: { notifications: Notification[] }) {
+function MedicalCard({ notifications }: { notifications: Notification[] | undefined }) {
   // Same rule as the Notifications page's "Medical" chip: open medical
   // concerns, dewormer and probiotic reminders.
-  const open = notifications.filter(
+  const open = (notifications ?? []).filter(
     (n) => !isNotYetDue(n) && !isAboutDepartedCat(n) && kindOf(n) === "medical",
   );
   return (
@@ -207,8 +220,13 @@ function MedicalCard({ notifications }: { notifications: Notification[] }) {
       title={<>Medical {open.length > 0 && <Badge variant="warning">{open.length}</Badge>}</>}
       seeAll={open.length > 0 ? { to: "/notifications?kind=medical" } : undefined}
     >
-      {open.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nothing open.</p>
+      {/* Nothing until the list loads, so "All clear" can't flash first. */}
+      {!notifications ? null : open.length === 0 ? (
+        <InlineEmptyState
+          illustration="sleeping"
+          title="All clear"
+          text="No medical concerns right now."
+        />
       ) : (
         <ul className="divide-y">
           {open.slice(0, NEEDS_ACTION_SHOWN).map((n) => (
@@ -469,8 +487,8 @@ export default function HomePage() {
       <h1 className="mb-6 text-3xl font-bold">{firstName ? `Hi ${firstName}` : "Home"}</h1>
       <div className="space-y-4">
         <ReportCard />
-        <NeedsActionCard notifications={notifications ?? []} />
-        <MedicalCard notifications={notifications ?? []} />
+        <NeedsActionCard notifications={notifications} />
+        <MedicalCard notifications={notifications} />
         <RemindersCard isAdmin={session?.user.role === Role.Admin} />
         <KennelsCard />
         <LastShiftCard />

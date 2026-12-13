@@ -156,7 +156,8 @@ describe("HomePage", () => {
 
   test("the Medical card says when nothing is open", async () => {
     renderWithQuery(<HomePage />);
-    expect(card("Medical").getByText("Nothing open.")).toBeInTheDocument();
+    expect(await card("Medical").findByText("All clear")).toBeInTheDocument();
+    expect(card("Medical").getByText("No medical concerns right now.")).toBeInTheDocument();
   });
 
   test("shows kennels to check apart from occupied ones", async () => {
@@ -209,9 +210,15 @@ describe("HomePage", () => {
     renderWithQuery(<HomePage />);
     await screen.findByRole("link", { name: "Start a shift report" });
     await waitFor(() => expect(get).toHaveBeenCalledWith("/api/shift-reports/latest"));
-    expect(screen.queryByRole("heading", { name: /Needs action/ })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Kennels" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Last shift" })).toBeNull();
+  });
+
+  test("the Needs action card says when everyone is caught up", async () => {
+    renderWithQuery(<HomePage />);
+    await screen.findByRole("heading", { name: "Needs action" });
+    expect(card("Needs action").getByText("All caught up!")).toBeInTheDocument();
+    expect(card("Needs action").queryByRole("link", { name: /See all/ })).toBeNull();
   });
 
   test("the overview starts open and stays closed after Got it", async () => {
