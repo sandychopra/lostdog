@@ -22,6 +22,48 @@ const settings = (body: { groups: { settings: Setting[] }[] }) =>
 
 beforeEach(() => {
   db = createFakeDb();
+  db.insert("location", {
+    id: 1,
+    name: "7 Corners",
+    timeZone: "America/New_York",
+    notificationEmails: ["team@example.org"],
+  });
+});
+
+describe("delivery: recipients and time zone", () => {
+  test("come back with the switches", async () => {
+    const res = await server.call("GET", "/", admin);
+    expect(res.body.delivery).toMatchObject({
+      notificationEmails: ["team@example.org"],
+      timeZone: "America/New_York",
+    });
+  });
+
+  test("an Admin changes them for their own location", async () => {
+    const res = await server.call("PUT", "/delivery", admin, {
+      notificationEmails: ["Lead@Example.org", "vet@example.org"],
+      timeZone: "America/Chicago",
+    });
+
+    expect(res.status).toBe(200);
+    expect(db.get("location", 1)).toMatchObject({
+      notificationEmails: ["lead@example.org", "vet@example.org"],
+      timeZone: "America/Chicago",
+    });
+  });
+
+  test("a Volunteer can't", async () => {
+    const res = await server.call(
+      "PUT",
+      "/delivery",
+      { id: "v", role: "Volunteer" },
+      {
+        notificationEmails: [],
+        timeZone: "America/Chicago",
+      },
+    );
+    expect(res.status).toBe(403);
+  });
 });
 
 describe("GET /api/email-settings", () => {

@@ -5,6 +5,7 @@ import { LocationRole } from "shared/constants/locationRole.ts";
 import { currentUser } from "../middleware/requireAuth.ts";
 import { validate } from "../lib/validate.ts";
 import { prisma } from "../lib/prisma.ts";
+import { isUniqueViolation } from "../lib/prismaErrors.ts";
 import { storage } from "../lib/storage.ts";
 import { photoStorageKeys, queueStorageDeletes } from "../lib/storageDeletes.ts";
 import { ZipArchive } from "archiver";
@@ -22,16 +23,11 @@ import {
   uploadLimiter,
   viewKey,
 } from "../lib/imageUpload.ts";
-import { Prisma } from "../generated/prisma/client.ts";
 import {
   activeLocation,
   requireLocation,
   requireLocationAdmin,
 } from "../middleware/requireLocation.ts";
-
-function isUniqueViolation(error: unknown): boolean {
-  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
-}
 
 const router = Router();
 

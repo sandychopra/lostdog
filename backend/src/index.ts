@@ -16,6 +16,8 @@ import {
 import { currentUser, requireAuth } from "./middleware/requireAuth.ts";
 import { accessibleOrganizations } from "./lib/locationAccess.ts";
 import usersRouter from "./routes/users.ts";
+import adminRouter from "./routes/admin.ts";
+import organizationsRouter from "./routes/organizations.ts";
 import kennelsRouter from "./routes/kennels.ts";
 import catsRouter from "./routes/cats.ts";
 import kennelMatesRouter from "./routes/kennelMates.ts";
@@ -123,6 +125,8 @@ app.get("/api/me", requireAuth, async (req, res) => {
   });
 });
 
+app.use("/api/admin", adminRouter);
+app.use("/api/organizations", organizationsRouter);
 app.use("/api/users", usersRouter);
 app.use("/api/kennels", kennelsRouter);
 app.use("/api/cats", catsRouter);

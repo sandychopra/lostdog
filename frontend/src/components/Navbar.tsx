@@ -1,5 +1,14 @@
 import { Link, NavLink, useLocation } from "react-router";
-import { KeyRound, Lightbulb, LogOut, Mail, MessageSquareText, UserCog } from "lucide-react";
+import {
+  Building2,
+  KeyRound,
+  Lightbulb,
+  LogOut,
+  Mail,
+  MessageSquareText,
+  Settings2,
+  UserCog,
+} from "lucide-react";
 import { authClient } from "../lib/auth-client";
 import { useSignOut } from "../lib/useSignOut";
 import LocationSwitcher from "./LocationSwitcher";
@@ -14,7 +23,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
-import { useIsLocationAdmin } from "../lib/location";
+import { useActiveLocation, useIsLocationAdmin, useIsSuperAdmin } from "../lib/location";
 
 export const NAV_ITEMS = [
   { to: "/", label: "Home" },
@@ -26,12 +35,28 @@ export const NAV_ITEMS = [
 ];
 
 // Admin-only, now-and-then pages: in the account menu (and the phone More
-// sheet) under an "Admin" heading, to keep the top bar short.
+// sheet) under an "Admin" heading, to keep the top bar short. The location's
+// own pages for its Admins, then the organization overview for org admins and
+// platform setup for the super admin.
 export const ADMIN_PAGES = [
   { to: "/users", label: "Users", icon: UserCog },
   { to: "/reminders", label: "Reminders", icon: Lightbulb },
   { to: "/email-settings", label: "Email settings", icon: Mail },
 ];
+const ORGANIZATION_PAGE = { to: "/organization", label: "Organization", icon: Building2 };
+const PLATFORM_PAGE = { to: "/admin/organizations", label: "Platform setup", icon: Settings2 };
+
+/** The admin pages this user may open, for the account menu and More sheet. */
+export function useAdminPages() {
+  const isLocationAdmin = useIsLocationAdmin();
+  const isSuperAdmin = useIsSuperAdmin();
+  const isOrganizationAdmin = useActiveLocation()?.organization.isAdmin ?? false;
+  return [
+    ...(isLocationAdmin ? ADMIN_PAGES : []),
+    ...(isOrganizationAdmin ? [ORGANIZATION_PAGE] : []),
+    ...(isSuperAdmin ? [PLATFORM_PAGE] : []),
+  ];
+}
 
 export function initialsOf(name: string | undefined): string {
   if (!name) return "";
@@ -55,7 +80,7 @@ export default function Navbar() {
   const { pathname } = useLocation();
 
   const items = session ? NAV_ITEMS : [];
-  const isAdmin = useIsLocationAdmin();
+  const adminPages = useAdminPages();
 
   return (
     <header className="border-b-4 border-gold bg-navy pt-[env(safe-area-inset-top)] text-white">
@@ -127,12 +152,12 @@ export default function Navbar() {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <div className="px-2 py-1.5 text-sm font-bold text-navy">{session.user.name}</div>
-                  {isAdmin && (
+                  {adminPages.length > 0 && (
                     <>
                       <div className="px-2 pt-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                         Admin
                       </div>
-                      {ADMIN_PAGES.map(({ to, label, icon: Icon }) => (
+                      {adminPages.map(({ to, label, icon: Icon }) => (
                         <DropdownMenuItem key={to} asChild>
                           <Link to={to}>
                             <Icon className="size-4" />

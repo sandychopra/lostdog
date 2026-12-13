@@ -75,3 +75,16 @@ export async function createUserWithPassword(
 
   return userId;
 }
+
+/**
+ * The account for an email, creating it (with no password) when there's none.
+ * `created` says whether it's new, so the caller knows to send an invite
+ * rather than a "you've been added" note. A deactivated account is returned
+ * as is; callers refuse it.
+ */
+export async function findOrCreateUser({ name, email }: { name?: string; email: string }) {
+  const existing = await prisma.user.findUnique({ where: { email } });
+  if (existing) return { user: existing, created: false };
+  const id = await createUser({ name: name ?? email.split("@")[0]!, email });
+  return { user: await prisma.user.findUniqueOrThrow({ where: { id } }), created: true };
+}
