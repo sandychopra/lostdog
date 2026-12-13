@@ -204,6 +204,24 @@ Status: Done (Dec 1, 2026)
 - `/feedback` list with server-side paging and filters (type, status incl. "open", text search, date range; priority and submitter for Admins), `/feedback/new`, `/feedback/:id`, `/feedback/:id/edit`; reached from the account menu (desktop) and the More sheet (phones)
 - Image-upload plumbing shared with photos now lives in `backend/src/lib/imageUpload.ts`
 
+## Addition — Organizations & locations (multi-location)
+Goal: serve several rescue organizations, each running one or more PetSmart locations, from one deployment, with every location's data visible only to its members. Done before launch while only test data exists.
+Status: In progress (Dec 2026), as a stack of PRs:
+
+- [x] **PR 1 — Renames.** `Group` → `KennelMates` throughout the code, schema and API (`/api/kennel-mates`); root workspace package `biscuits`
+- [x] **PR 2 — Data model and scoping.**
+  - Schema: `Organization`, `Location`, `OrganizationMembership` (org admin), `LocationMembership` (per-location role, categories, removal), and `User.isSuperAdmin`, replacing `User.role`/`categories`. `locationId` on every root table; kennel numbers and email settings are unique per location.
+  - Access: every location-scoped router mounts `requireLocation` (`X-Location-Id` header, effective role in `lib/locationAccess.ts`), and every query filters by the active location (checked by `src/test/locationIsolation.test.ts`).
+  - Email: the outbox sends to each location's `notificationEmails` under its own switches and time zone. One open draft per user per location.
+  - People: the Users page manages this location's memberships, and adding an existing account adds a membership and emails them. Feedback: the super admin triages, location admins read their location's.
+  - Frontend: `LocationProvider`/`useIsLocationAdmin`, with the location picked automatically (link, last used, first).
+  - Scripts: `create-super-admin`, `seed-kennels --location`, `backfill-location-settings`.
+- [ ] **PR 3 — Location switcher** in the navbar and More sheet, a choose-location page, and per-location local storage
+- [ ] **PR 4 — Admin consoles:** super admin (organizations, locations, org admins, logo, recipients and time zone) and an organization overview for org admins
+- [ ] **PR 5 — Cat transfer** between locations of one organization (`CatTransfer`, TransferredOut/TransferredIn cards, history labelled by location)
+- [ ] **PR 6 — Partner rescue name** per organization (`ReturnedToRcc` → `ReturnedToPartner`) and org branding
+- [ ] **PR 7 — Docs** (project scope with sign-off) and the neutral production domain once one is bought
+
 ## Phase 10 — QA & launch
 Goal: confident handoff to real volunteers.
 Status: Not started

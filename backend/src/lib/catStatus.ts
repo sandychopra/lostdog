@@ -142,7 +142,7 @@ function resolveNotification(tx: Tx, notificationId: number, actorId: string | n
 // a task was created.
 async function maybeCreateRemoveSignTask(
   tx: Tx,
-  args: { catId: number; kennelId: number | null; notificationId: number },
+  args: { catId: number; kennelId: number | null; notificationId: number; locationId: number },
 ): Promise<boolean> {
   if (args.kennelId === null) return false;
   const posted = await currentlyPostedSign(tx, args.catId);
@@ -150,6 +150,7 @@ async function maybeCreateRemoveSignTask(
 
   await tx.signTask.create({
     data: {
+      locationId: args.locationId,
       catId: args.catId,
       kennelId: args.kennelId,
       action: removeActionFor(posted),
@@ -212,11 +213,12 @@ export async function changeCatStatus(
         : SignAction.PostAdopted;
 
     const notification = await tx.notification.create({
-      data: { type: notificationType, catId: args.catId },
+      data: { locationId: cat.locationId, type: notificationType, catId: args.catId },
     });
     if (kennelId !== null) {
       await tx.signTask.create({
         data: {
+          locationId: cat.locationId,
           catId: args.catId,
           kennelId,
           action: signAction,
@@ -244,12 +246,13 @@ export async function changeCatStatus(
 
   // targetStatus === Available: fallthrough from PendingAdoption or (per amendment) Adopted.
   const notification = await tx.notification.create({
-    data: { type: NotificationType.BackAvailable, catId: args.catId },
+    data: { locationId: cat.locationId, type: NotificationType.BackAvailable, catId: args.catId },
   });
   const hasSignTask = await maybeCreateRemoveSignTask(tx, {
     catId: args.catId,
     kennelId,
     notificationId: notification.id,
+    locationId: cat.locationId,
   });
   if (!hasSignTask) await resolveNotification(tx, notification.id, args.actorId);
 
@@ -310,7 +313,12 @@ export async function confirmPickup(
 
   // kennelId records the kennel the cat left, which undoPickup puts it back in.
   const pickedUp = await tx.notification.create({
-    data: { type: NotificationType.PickedUp, catId: args.catId, kennelId },
+    data: {
+      locationId: cat.locationId,
+      type: NotificationType.PickedUp,
+      catId: args.catId,
+      kennelId,
+    },
   });
 
   await logCatActivity(
@@ -343,6 +351,7 @@ export async function confirmPickup(
     } else if (postedSign) {
       await tx.signTask.create({
         data: {
+          locationId: cat.locationId,
           catId: args.catId,
           kennelId,
           action: removeActionFor(postedSign),
@@ -519,12 +528,13 @@ export async function returnCatToRcc(
   await closeOpenCatNotifications(tx, args.catId, args.actorId);
 
   const notification = await tx.notification.create({
-    data: { type: NotificationType.ReturnedToRcc, catId: args.catId },
+    data: { locationId: cat.locationId, type: NotificationType.ReturnedToRcc, catId: args.catId },
   });
   const hasSignTask = await maybeCreateRemoveSignTask(tx, {
     catId: args.catId,
     kennelId,
     notificationId: notification.id,
+    locationId: cat.locationId,
   });
   if (!hasSignTask) await resolveNotification(tx, notification.id, args.actorId);
 
@@ -618,6 +628,7 @@ export async function readmitCat(
   // Nothing to do on it, so it's created already closed (like New Arrival).
   await tx.notification.create({
     data: {
+      locationId: cat.locationId,
       type: NotificationType.Readmitted,
       catId: args.catId,
       resolved: true,
@@ -635,13 +646,14 @@ export async function readmitCat(
  * plus a DewormerDue/ProbioticNeeded notification if it arrives already needing either. */
 export async function createCatWithArrivalNotification(
   tx: Tx,
-  data: Omit<CreateCatInput, "kennelId" | "shareKennel" | "bonded">,
+  data: Omit<CreateCatInput, "kennelId" | "shareKennel" | "bonded"> & { locationId: number },
   args?: { actorId?: string },
 ) {
   const cat = await tx.cat.create({ data });
   // Nothing to do on a New Arrival, so it's created already closed.
   await tx.notification.create({
     data: {
+      locationId: cat.locationId,
       type: NotificationType.NewArrival,
       catId: cat.id,
       resolved: true,

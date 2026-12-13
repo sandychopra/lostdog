@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Role } from "../constants/role.ts";
+import { LocationRole } from "../constants/locationRole.ts";
 import { UserCategory } from "../constants/userCategory.ts";
 
 // Stored exactly as typed (the login form doesn't trim), but surrounding spaces
@@ -10,12 +10,18 @@ export const passwordSchema = z
   .refine((value) => value.trim().length >= 8, "Password must be at least 8 characters")
   .refine((value) => value.length <= 128, "Password must be at most 128 characters");
 
-// Admins never set passwords: new users get an emailed invite link to choose
-// their own, and existing users can be sent a reset link (passwordLinks.ts).
-export const createUserSchema = z.object({
+export const userIdentitySchema = z.object({
   name: z.string().trim().min(3, "Name must be at least 3 characters"),
   email: z.email("Invalid email address"),
-  role: z.enum(Role),
+});
+
+// A location Admin adds someone to their location. Admins never set
+// passwords: a new user gets an emailed invite link to choose their own, an
+// existing account (someone already at another location) is just added and
+// told so, and anyone can be sent a reset link (passwordLinks.ts).
+export const createUserSchema = userIdentitySchema.extend({
+  /** Their role at this location. */
+  role: z.enum(LocationRole),
   /** Any combination, or none; repeats are dropped. */
   categories: z
     .array(z.enum(UserCategory))

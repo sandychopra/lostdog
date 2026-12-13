@@ -48,6 +48,15 @@ export function matchesWhere(row: Row, where: Where | undefined): boolean {
     if (condition === undefined) return true;
     if (key === "OR") return (condition as Where[]).some((w) => matchesWhere(row, w));
     if (key === "AND") return (condition as Where[]).every((w) => matchesWhere(row, w));
+    // A compound unique key, e.g. locationId_number: { locationId, number }.
+    if (
+      condition !== null &&
+      typeof condition === "object" &&
+      !(condition instanceof Date) &&
+      key === Object.keys(condition).join("_")
+    ) {
+      return matchesWhere(row, condition as Where);
+    }
     return matchesCondition(row[key], condition);
   });
 }
@@ -80,6 +89,26 @@ export interface FakeDbOptions {
   /** One-to-many relations resolvable through `include`, per table. */
   relations?: Record<string, Record<string, Relation>>;
 }
+
+/** The location route tests act in by default (see routeHarness.ts). */
+export const TEST_LOCATION_ID = 1;
+
+const LOCATION_SCOPED_TABLES = new Set([
+  "cat",
+  "kennel",
+  "kennelMates",
+  "litter",
+  "shiftReport",
+  "photo",
+  "kennelPrepChecklist",
+  "notification",
+  "signTask",
+  "kennelMoveRequest",
+  "activityLog",
+  "reminder",
+  "emailSetting",
+  "feedback",
+]);
 
 const DEFAULTS: Record<string, Record<string, unknown>> = {
   notification: {
@@ -132,6 +161,11 @@ export function createFakeDb(options: FakeDbOptions = {}) {
 
   function insert(name: string, data: Record<string, unknown>): Row {
     const row: Row = { ...defaults[name], ...data, id: (data.id as number) ?? nextId++ };
+    // Rows of location-scoped tables land in the harness's default location
+    // (TEST_LOCATION_ID) unless the test says otherwise.
+    if (LOCATION_SCOPED_TABLES.has(name) && row.locationId === undefined) {
+      row.locationId = TEST_LOCATION_ID;
+    }
     table(name).push(row);
     return row;
   }

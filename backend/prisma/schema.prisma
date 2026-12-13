@@ -21,8 +21,14 @@ datasource db {
   provider = "postgresql"
 }
 
-enum Role {
+// A user's role at one location (LocationMembership). Org admins and super
+// admins act as Admin at every location they can enter.
+enum LocationRole {
   Volunteer
+  Admin
+}
+
+enum OrganizationRole {
   Admin
 }
 
@@ -162,20 +168,21 @@ enum ActivityAction {
 }
 
 model User {
-  id                 String         @id
+  id                 String    @id
   name               String
   email              String
-  emailVerified      Boolean        @default(false) @map("email_verified")
+  emailVerified      Boolean   @default(false) @map("email_verified")
   image              String?
-  role               Role           @default(Volunteer)
-  /// Deactivated users can't sign in; their reports and photos stay.
-  deactivatedAt      DateTime?      @map("deactivated_at")
-  categories         UserCategory[] @default([])
-  mustChangePassword Boolean        @default(false) @map("must_change_password")
-  lastLoginAt        DateTime?      @map("last_login_at")
-  lastActiveAt       DateTime?      @map("last_active_at")
-  createdAt          DateTime       @default(now()) @map("created_at")
-  updatedAt          DateTime       @updatedAt @map("updated_at")
+  /// Runs the platform: creates organizations and locations, can enter any location.
+  isSuperAdmin       Boolean   @default(false) @map("is_super_admin")
+  /// Deactivated users can't sign in anywhere; their reports and photos stay.
+  /// Location admins remove someone from one location via LocationMembership.deactivatedAt.
+  deactivatedAt      DateTime? @map("deactivated_at")
+  mustChangePassword Boolean   @default(false) @map("must_change_password")
+  lastLoginAt        DateTime? @map("last_login_at")
+  lastActiveAt       DateTime? @map("last_active_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
   sessions           Session[]
   accounts           Account[]
 
@@ -184,18 +191,20 @@ model User {
   createdChecklists         KennelPrepChecklist[]
   completedChecklistActions ChecklistAction[]
   completedSignTasks        SignTask[]
-  requestedKennelMoves      KennelMoveRequest[]   @relation("KennelMoveRequestRequestedBy")
-  completedKennelMoves      KennelMoveRequest[]   @relation("KennelMoveRequestCompletedBy")
-  pickedUpCats              Cat[]                 @relation("CatPickedUpBy")
-  resolvedNotifications     Notification[]        @relation("NotificationResolvedBy")
-  createdNotifications      Notification[]        @relation("NotificationCreatedBy")
-  commentedNotifications    Notification[]        @relation("NotificationCommentedBy")
+  requestedKennelMoves      KennelMoveRequest[]      @relation("KennelMoveRequestRequestedBy")
+  completedKennelMoves      KennelMoveRequest[]      @relation("KennelMoveRequestCompletedBy")
+  pickedUpCats              Cat[]                    @relation("CatPickedUpBy")
+  resolvedNotifications     Notification[]           @relation("NotificationResolvedBy")
+  createdNotifications      Notification[]           @relation("NotificationCreatedBy")
+  commentedNotifications    Notification[]           @relation("NotificationCommentedBy")
   loggedProbioticDoses      ProbioticDose[]
   activityLogs              ActivityLog[]
   feedback                  Feedback[]
   feedbackComments          FeedbackComment[]
   feedbackAttachments       FeedbackAttachment[]
   updatedEmailSettings      EmailSetting[]
+  locationMemberships       LocationMembership[]
+  organizationMemberships   OrganizationMembership[]
 
   @@unique([email])
   @@map("user")
@@ -249,10 +258,102 @@ model Verification {
   @@map("verification")
 }
 
+// --- Organizations & locations ---
+
+// A rescue organization (e.g. Lost Dog and Cat Rescue Foundation). Only a
+// super admin creates one. Its admins (OrganizationMembership) act as Admin at
+// every one of its locations.
+model Organization {
+  id         Int       @id @default(autoincrement())
+  name       String
+  slug       String    @unique
+  archivedAt DateTime? @map("archived_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  locations   Location[]
+  memberships OrganizationMembership[]
+
+  @@map("organization")
+}
+
+// One store (e.g. PetSmart 7 Corners) run by an organization. Every cat,
+// kennel, shift report, notification, reminder and email setting belongs to
+// exactly one location, and members see only their location's data.
+model Location {
+  id                 Int          @id @default(autoincrement())
+  organizationId     Int          @map("organization_id")
+  organization       Organization @relation(fields: [organizationId], references: [id])
+  name               String
+  slug               String
+  /// IANA zone used for dates in this location's emails.
+  timeZone           String       @default("America/New_York") @map("time_zone")
+  /// Who gets this location's notification and shift-report emails.
+  notificationEmails String[]     @default([]) @map("notification_emails")
+  archivedAt         DateTime?    @map("archived_at")
+  createdAt          DateTime     @default(now()) @map("created_at")
+  updatedAt          DateTime     @updatedAt @map("updated_at")
+
+  memberships        LocationMembership[]
+  cats               Cat[]
+  kennelMates        KennelMates[]
+  litters            Litter[]
+  kennels            Kennel[]
+  shiftReports       ShiftReport[]
+  photos             Photo[]
+  checklists         KennelPrepChecklist[]
+  notifications      Notification[]
+  signTasks          SignTask[]
+  kennelMoveRequests KennelMoveRequest[]
+  activityLogs       ActivityLog[]
+  reminders          Reminder[]
+  emailSettings      EmailSetting[]
+  feedback           Feedback[]
+
+  @@unique([organizationId, slug])
+  @@index([organizationId])
+  @@map("location")
+}
+
+model OrganizationMembership {
+  id             Int              @id @default(autoincrement())
+  userId         String           @map("user_id")
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationId Int              @map("organization_id")
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  role           OrganizationRole @default(Admin)
+  createdAt      DateTime         @default(now()) @map("created_at")
+
+  @@unique([userId, organizationId])
+  @@index([organizationId])
+  @@map("organization_membership")
+}
+
+// A user's membership in one location: their role and volunteer categories
+// there. Deactivating it removes them from that location only.
+model LocationMembership {
+  id            Int            @id @default(autoincrement())
+  userId        String         @map("user_id")
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  locationId    Int            @map("location_id")
+  location      Location       @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  role          LocationRole   @default(Volunteer)
+  categories    UserCategory[] @default([])
+  deactivatedAt DateTime?      @map("deactivated_at")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  @@unique([userId, locationId])
+  @@index([locationId])
+  @@map("location_membership")
+}
+
 // --- Roster ---
 
 model Cat {
   id                 Int            @id @default(autoincrement())
+  locationId         Int            @map("location_id")
+  location           Location       @relation(fields: [locationId], references: [id])
   name               String
   ageYears           Int?           @map("age_years")
   ageMonths          Int?           @map("age_months")
@@ -297,16 +398,19 @@ model Cat {
   @@index([kennelId])
   @@index([kennelMatesId])
   @@index([litterId])
+  @@index([locationId])
   @@map("cat")
 }
 
 model KennelMates {
-  id        Int      @id @default(autoincrement())
-  bonded    Boolean  @default(false)
-  kennelId  Int?     @map("kennel_id")
-  kennel    Kennel?  @relation(fields: [kennelId], references: [id])
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  id         Int      @id @default(autoincrement())
+  locationId Int      @map("location_id")
+  location   Location @relation(fields: [locationId], references: [id])
+  bonded     Boolean  @default(false)
+  kennelId   Int?     @map("kennel_id")
+  kennel     Kennel?  @relation(fields: [kennelId], references: [id])
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
 
   cats               Cat[]
   catEntries         CatEntry[]
@@ -314,41 +418,51 @@ model KennelMates {
   kennelMoveRequests KennelMoveRequest[]
 
   @@index([kennelId])
+  @@index([locationId])
   @@map("kennel_mates")
 }
 
 // Membership is entirely via Cat.litterId — no scalar fields of its own.
 model Litter {
-  id        Int      @id @default(autoincrement())
-  createdAt DateTime @default(now()) @map("created_at")
+  id         Int      @id @default(autoincrement())
+  locationId Int      @map("location_id")
+  location   Location @relation(fields: [locationId], references: [id])
+  createdAt  DateTime @default(now()) @map("created_at")
 
   cats Cat[]
 
+  @@index([locationId])
   @@map("litter")
 }
 
 // Friendly shift reminders shown one at a time on Home ("take toys down from
 // the kennel tops", …). Admins manage the list; hidden ones stay for reuse.
-// Admin on/off switch per automatic email (keys in
+// A location's Admin on/off switch per automatic email (keys in
 // shared/constants/emailSetting.ts). A key with no row is on.
 model EmailSetting {
-  key         String   @id
+  locationId  Int      @map("location_id")
+  location    Location @relation(fields: [locationId], references: [id])
+  key         String
   enabled     Boolean
   updatedAt   DateTime @updatedAt @map("updated_at")
   updatedById String?  @map("updated_by_id")
   updatedBy   User?    @relation(fields: [updatedById], references: [id], onDelete: SetNull)
 
+  @@id([locationId, key])
   @@map("email_setting")
 }
 
 model Reminder {
-  id        Int      @id @default(autoincrement())
-  text      String
-  active    Boolean  @default(true)
-  sortOrder Int      @map("sort_order")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  id         Int      @id @default(autoincrement())
+  locationId Int      @map("location_id")
+  location   Location @relation(fields: [locationId], references: [id])
+  text       String
+  active     Boolean  @default(true)
+  sortOrder  Int      @map("sort_order")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
 
+  @@index([locationId])
   @@map("reminder")
 }
 
@@ -358,10 +472,12 @@ model Reminder {
 // sign tasks, and move requests keep pointing at them as history. An archived
 // kennel keeps its number, so re-adding that number restores it.
 model Kennel {
-  id        Int         @id @default(autoincrement())
-  number    Int         @unique
-  state     KennelState @default(Ready)
-  deletedAt DateTime?   @map("deleted_at")
+  id         Int         @id @default(autoincrement())
+  locationId Int         @map("location_id")
+  location   Location    @relation(fields: [locationId], references: [id])
+  number     Int
+  state      KennelState @default(Ready)
+  deletedAt  DateTime?   @map("deleted_at")
 
   cats                   Cat[]
   kennelMates            KennelMates[]
@@ -372,6 +488,7 @@ model Kennel {
   kennelsStatus          ShiftReportKennelStatus[]
   notifications          Notification[]
 
+  @@unique([locationId, number])
   @@map("kennel")
 }
 
@@ -379,6 +496,8 @@ model Kennel {
 
 model ShiftReport {
   id                 Int                 @id @default(autoincrement())
+  locationId         Int                 @map("location_id")
+  location           Location            @relation(fields: [locationId], references: [id])
   authorId           String              @map("author_id")
   author             User                @relation(fields: [authorId], references: [id])
   shiftType          ShiftType?          @map("shift_type")
@@ -411,6 +530,7 @@ model ShiftReport {
 
   @@index([authorId])
   @@index([date])
+  @@index([locationId])
   @@map("shift_report")
 }
 
@@ -508,6 +628,8 @@ model ProbioticDose {
 
 model Photo {
   id             Int          @id @default(autoincrement())
+  locationId     Int          @map("location_id")
+  location       Location     @relation(fields: [locationId], references: [id])
   // Null for a standalone photo uploaded from the Photos page.
   shiftReportId  Int?         @map("shift_report_id")
   shiftReport    ShiftReport? @relation(fields: [shiftReportId], references: [id], onDelete: Cascade)
@@ -528,6 +650,7 @@ model Photo {
 
   @@index([shiftReportId])
   @@index([catEntryId])
+  @@index([locationId])
   @@map("photo")
 }
 
@@ -608,6 +731,8 @@ model PlayGroupCat {
 
 model KennelPrepChecklist {
   id          Int      @id @default(autoincrement())
+  locationId  Int      @map("location_id")
+  location    Location @relation(fields: [locationId], references: [id])
   createdById String   @map("created_by_id")
   createdBy   User     @relation(fields: [createdById], references: [id])
   createdAt   DateTime @default(now()) @map("created_at")
@@ -615,6 +740,7 @@ model KennelPrepChecklist {
   actions       ChecklistAction[]
   notifications Notification[]
 
+  @@index([locationId])
   @@map("kennel_prep_checklist")
 }
 
@@ -654,6 +780,8 @@ model ChecklistAction {
 // Admin can add to any notification — not a threaded log, just overwritten.
 model Notification {
   id             Int                  @id @default(autoincrement())
+  locationId     Int                  @map("location_id")
+  location       Location             @relation(fields: [locationId], references: [id])
   type           NotificationType
   catId          Int?                 @map("cat_id")
   cat            Cat?                 @relation(fields: [catId], references: [id])
@@ -691,11 +819,14 @@ model Notification {
   @@index([catId])
   @@index([checklistId])
   @@index([kennelId])
+  @@index([locationId])
   @@map("notification")
 }
 
 model SignTask {
   id             Int          @id @default(autoincrement())
+  locationId     Int          @map("location_id")
+  location       Location     @relation(fields: [locationId], references: [id])
   catId          Int          @map("cat_id")
   cat            Cat          @relation(fields: [catId], references: [id])
   kennelId       Int          @map("kennel_id")
@@ -710,6 +841,7 @@ model SignTask {
 
   @@index([catId])
   @@index([notificationId])
+  @@index([locationId])
   @@map("sign_task")
 }
 
@@ -717,6 +849,8 @@ model SignTask {
 // exactly one of catId/kennelMatesId is set — the occupant being moved.
 model KennelMoveRequest {
   id             Int           @id @default(autoincrement())
+  locationId     Int           @map("location_id")
+  location       Location      @relation(fields: [locationId], references: [id])
   catId          Int?          @map("cat_id")
   cat            Cat?          @relation(fields: [catId], references: [id])
   kennelMatesId  Int?          @map("kennel_mates_id")
@@ -738,6 +872,7 @@ model KennelMoveRequest {
 
   @@index([catId])
   @@index([kennelMatesId])
+  @@index([locationId])
   @@map("kennel_move_request")
 }
 
@@ -748,6 +883,8 @@ model KennelMoveRequest {
 // changes with no acting user.
 model ActivityLog {
   id          Int                @id @default(autoincrement())
+  locationId  Int                @map("location_id")
+  location    Location           @relation(fields: [locationId], references: [id])
   entityType  ActivityEntityType @map("entity_type")
   entityId    Int                @map("entity_id")
   action      ActivityAction
@@ -757,6 +894,7 @@ model ActivityLog {
   createdAt   DateTime           @default(now()) @map("created_at")
 
   @@index([entityType, entityId, createdAt])
+  @@index([locationId])
   @@map("activity_log")
 }
 
@@ -787,6 +925,8 @@ model MedicalNote {
 // Admins (the dev team) see all, triage status/priority and keep internal notes.
 model Feedback {
   id              Int               @id @default(autoincrement())
+  locationId      Int?              @map("location_id")
+  location        Location?         @relation(fields: [locationId], references: [id])
   type            FeedbackType
   title           String
   description     String
@@ -808,6 +948,7 @@ model Feedback {
 
   @@index([submittedById, createdAt])
   @@index([status, createdAt])
+  @@index([locationId])
   @@map("feedback")
 }
 

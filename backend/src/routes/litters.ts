@@ -1,18 +1,25 @@
 import { Router, type Response } from "express";
 import { createLitterSchema, addLitterCatSchema } from "shared/schemas/litters.ts";
-import { requireAuth, type AuthedRequest } from "../middleware/requireAuth.ts";
+import { currentUser } from "../middleware/requireAuth.ts";
 import { validate } from "../lib/validate.ts";
 import { prisma } from "../lib/prisma.ts";
 import { logActivity } from "../lib/activityLog.ts";
+import { activeLocation, requireLocation } from "../middleware/requireLocation.ts";
 
 const router = Router();
 
-router.post("/", requireAuth, async (req, res: Response) => {
-  const actorId = (req as AuthedRequest).session.user.id;
+// Every route acts in the request's location (X-Location-Id); see requireLocation.
+router.use(requireLocation);
+
+router.post("/", async (req, res: Response) => {
+  const actorId = currentUser(req).id;
   const data = validate(createLitterSchema, req.body, res);
   if (!data) return;
 
-  const cats = await prisma.cat.findMany({ where: { id: { in: data.catIds }, active: true } });
+  const locationId = activeLocation(req).id;
+  const cats = await prisma.cat.findMany({
+    where: { id: { in: data.catIds }, locationId, active: true },
+  });
   if (cats.length !== data.catIds.length) {
     res.status(404).json({ error: "One or more cats not found" });
     return;
@@ -23,7 +30,7 @@ router.post("/", requireAuth, async (req, res: Response) => {
   }
 
   const litter = await prisma.$transaction(async (tx) => {
-    const created = await tx.litter.create({ data: {} });
+    const created = await tx.litter.create({ data: { locationId } });
     await tx.cat.updateMany({
       where: { id: { in: data.catIds } },
       data: { litterId: created.id },
@@ -43,20 +50,21 @@ router.post("/", requireAuth, async (req, res: Response) => {
   res.status(201).json({ litter });
 });
 
-router.post("/:id/cats", requireAuth, async (req, res: Response) => {
+router.post("/:id/cats", async (req, res: Response) => {
   const id = Number(req.params.id);
-  const actorId = (req as AuthedRequest).session.user.id;
+  const actorId = currentUser(req).id;
 
   const data = validate(addLitterCatSchema, req.body, res);
   if (!data) return;
 
-  const litter = await prisma.litter.findUnique({ where: { id } });
+  const locationId = activeLocation(req).id;
+  const litter = await prisma.litter.findUnique({ where: { id, locationId } });
   if (!litter) {
     res.status(404).json({ error: "Litter not found" });
     return;
   }
 
-  const cat = await prisma.cat.findUnique({ where: { id: data.catId } });
+  const cat = await prisma.cat.findUnique({ where: { id: data.catId, locationId } });
   if (!cat) {
     res.status(404).json({ error: "Cat not found" });
     return;
@@ -80,18 +88,19 @@ router.post("/:id/cats", requireAuth, async (req, res: Response) => {
   res.json({ message: "Cat added to litter" });
 });
 
-router.delete("/:id/cats/:catId", requireAuth, async (req, res: Response) => {
+router.delete("/:id/cats/:catId", async (req, res: Response) => {
   const litterId = Number(req.params.id);
   const catId = Number(req.params.catId);
-  const actorId = (req as AuthedRequest).session.user.id;
+  const actorId = currentUser(req).id;
 
-  const litter = await prisma.litter.findUnique({ where: { id: litterId } });
+  const locationId = activeLocation(req).id;
+  const litter = await prisma.litter.findUnique({ where: { id: litterId, locationId } });
   if (!litter) {
     res.status(404).json({ error: "Litter not found" });
     return;
   }
 
-  const cat = await prisma.cat.findUnique({ where: { id: catId } });
+  const cat = await prisma.cat.findUnique({ where: { id: catId, locationId } });
   if (!cat || cat.litterId !== litterId) {
     res.status(404).json({ error: "Cat not found in this litter" });
     return;

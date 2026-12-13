@@ -944,7 +944,8 @@ describe("createCatWithArrivalNotification", () => {
     dewormerStatus: DewormerStatus.Due,
     dewormerDueDate: new Date("2026-12-01T00:00:00Z"),
     needsProbiotic: true,
-  } as CreateCatInput;
+    locationId: 1,
+  } as CreateCatInput & { locationId: number };
 
   test("posts New Arrival plus Dewormer Due and Probiotic Needed when the cat arrives needing them", async () => {
     const cat = await createCatWithArrivalNotification(db.tx, input, { actorId: ADMIN });

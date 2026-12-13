@@ -7,8 +7,9 @@
     "start": "bun --preload ./src/instrument.ts src/index.ts",
     "seed": "bun prisma/seed.ts",
     "migrate:deploy": "prisma migrate deploy",
-    "create-admin": "bun src/scripts/createAdmin.ts",
+    "create-super-admin": "bun src/scripts/createSuperAdmin.ts",
     "seed-kennels": "bun src/scripts/seedKennels.ts",
+    "backfill-location-settings": "bun src/scripts/backfillLocationSettings.ts",
     "typecheck": "tsc --noEmit -p .",
     "backfill-thumbnails": "bun src/scripts/backfillThumbnails.ts",
     "storage:reconcile": "bun src/scripts/reconcileStorage.ts"

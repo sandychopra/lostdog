@@ -13,7 +13,8 @@ import {
   contentSecurityPolicyDirectives,
   serveFrontend,
 } from "./lib/frontendHosting.ts";
-import { requireAuth, type AuthedRequest } from "./middleware/requireAuth.ts";
+import { currentUser, requireAuth } from "./middleware/requireAuth.ts";
+import { accessibleOrganizations } from "./lib/locationAccess.ts";
 import usersRouter from "./routes/users.ts";
 import kennelsRouter from "./routes/kennels.ts";
 import catsRouter from "./routes/cats.ts";
@@ -111,8 +112,15 @@ app.use((req, res, next) => {
   next();
 });
 
-app.get("/api/me", requireAuth, (req, res) => {
-  res.json((req as AuthedRequest).session);
+// The signed-in user and every location they can work in (grouped by
+// organization, with their effective role at each), for the location switcher.
+// Not location-scoped: it's how the frontend picks a location to begin with.
+app.get("/api/me", requireAuth, async (req, res) => {
+  const user = currentUser(req);
+  res.json({
+    user: { id: user.id, name: user.name, email: user.email, isSuperAdmin: !!user.isSuperAdmin },
+    organizations: await accessibleOrganizations(user),
+  });
 });
 
 app.use("/api/users", usersRouter);

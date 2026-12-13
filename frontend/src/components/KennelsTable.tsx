@@ -1,10 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { Pencil, Trash2 } from "lucide-react";
-import { Role } from "shared/constants/role.ts";
 import { KennelState, KENNEL_STATE_LABELS } from "shared/constants/kennelState.ts";
 import { api } from "../lib/api";
-import { authClient } from "../lib/auth-client";
 import ErrorAlert from "./ErrorAlert";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -13,6 +11,7 @@ import { Card } from "./ui/card";
 import CollarDot from "./CollarDot";
 import EmptyState from "./EmptyState";
 import KennelTile from "./KennelTile";
+import { useIsLocationAdmin } from "../lib/location";
 
 interface KennelCat {
   id: number;
@@ -100,8 +99,7 @@ function OccupantRow({ cat }: { cat: KennelCat }) {
 }
 
 export default function KennelsTable({ onEdit, onDelete }: KennelsTableProps) {
-  const { data: session } = authClient.useSession();
-  const isAdmin = session?.user.role === Role.Admin;
+  const isAdmin = useIsLocationAdmin();
 
   const {
     data: kennels,

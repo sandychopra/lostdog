@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithQuery } from "../test/render";
+import type { LocationRole } from "shared/constants/locationRole.ts";
 
 function cat(id: number, name: string, overrides: Record<string, unknown> = {}) {
   return {
@@ -37,7 +38,7 @@ const get = mock(async (url: string, config?: { params?: Record<string, string> 
 });
 
 mock.module("../lib/api", () => ({ api: { get } }));
-let role = "Volunteer";
+let role: LocationRole = "Volunteer";
 mock.module("../lib/auth-client", () => ({
   authClient: {
     useSession: () => ({
@@ -59,7 +60,7 @@ function catNames(): string[] {
 }
 
 async function renderPage() {
-  renderWithQuery(<CatsPage />);
+  renderWithQuery(<CatsPage />, { role });
   await screen.findByRole("heading", { name: "Cats" });
   await waitFor(() => expect(catNames().length).toBeGreaterThan(0));
 }

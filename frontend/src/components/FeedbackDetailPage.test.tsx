@@ -1,9 +1,12 @@
 import { describe, expect, mock, test } from "bun:test";
 import { screen } from "@testing-library/react";
 import { renderWithQuery } from "../test/render";
+import type { LocationRole } from "shared/constants/locationRole.ts";
 
 let status = "New";
-let role = "Volunteer";
+let role: LocationRole = "Volunteer";
+/** An "Admin" here is the dev team (the super admin), who triages feedback. */
+const asViewer = () => ({ role, isSuperAdmin: role === "Admin" });
 
 const feedback = () => ({
   id: 5,
@@ -16,7 +19,7 @@ const feedback = () => ({
   pageUrl: "/shift-reports/new",
   userAgent: "TestBrowser/1.0",
   submittedById: "u-me",
-  submittedBy: { id: "u-me", name: "Me", role: "Volunteer" },
+  submittedBy: { id: "u-me", name: "Me", isSuperAdmin: false },
   statusChangedAt: null,
   createdAt: "2026-11-30T12:00:00.000Z",
   updatedAt: "2026-11-30T12:00:00.000Z",
@@ -24,7 +27,7 @@ const feedback = () => ({
     {
       id: 1,
       authorId: "u-admin",
-      author: { id: "u-admin", name: "Dev Person", role: "Admin" },
+      author: { id: "u-admin", name: "Dev Person", isSuperAdmin: true },
       body: "Which browser?",
       createdAt: "2026-11-30T13:00:00.000Z",
     },
@@ -54,7 +57,7 @@ describe("FeedbackDetailPage", () => {
   test("the submitter can edit while New, sees the thread, but no admin panel", async () => {
     role = "Volunteer";
     status = "New";
-    renderWithQuery(<FeedbackDetailPage />);
+    renderWithQuery(<FeedbackDetailPage />, asViewer());
 
     expect(await screen.findByText("Save spins forever")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Edit/ })).toBeInTheDocument();
@@ -67,7 +70,7 @@ describe("FeedbackDetailPage", () => {
   test("the submitter can't edit once it's under review, but can still reply", async () => {
     role = "Volunteer";
     status = "UnderReview";
-    renderWithQuery(<FeedbackDetailPage />);
+    renderWithQuery(<FeedbackDetailPage />, asViewer());
 
     expect(await screen.findByText("Save spins forever")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Edit/ })).not.toBeInTheDocument();
@@ -78,7 +81,7 @@ describe("FeedbackDetailPage", () => {
   test("an Admin gets the triage panel with internal notes and device info", async () => {
     role = "Admin";
     status = "UnderReview";
-    renderWithQuery(<FeedbackDetailPage />);
+    renderWithQuery(<FeedbackDetailPage />, asViewer());
 
     expect(await screen.findByLabelText("Internal notes")).toHaveValue("Check the queue");
     expect(screen.getByLabelText("Status")).toHaveValue("UnderReview");

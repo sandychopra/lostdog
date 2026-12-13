@@ -14,14 +14,13 @@ import CollarDot from "./CollarDot";
 import PhotoViewer from "./PhotoViewer";
 import { statusBadge, type Cat } from "./CatsTable";
 import ReadmitCatForm from "./ReadmitCatForm";
-import { Role } from "shared/constants/role.ts";
-import { authClient } from "../lib/auth-client";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./ui/dialog";
 import { formatReportDate } from "./ShiftReportsTable";
 import { Badge } from "./ui/badge";
 import { Skeleton } from "./ui/skeleton";
 import { Card } from "./ui/card";
+import { useIsLocationAdmin } from "../lib/location";
 
 interface NamedCat {
   id: number;
@@ -162,8 +161,7 @@ export default function CatDetailPage() {
   });
 
   const cat = catQuery.data;
-  const { data: session } = authClient.useSession();
-  const isAdmin = session?.user.role === Role.Admin;
+  const isAdmin = useIsLocationAdmin();
   const [readmitting, setReadmitting] = useState(false);
 
   return (

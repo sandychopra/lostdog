@@ -150,6 +150,16 @@ export async function placeCatInKennel(
 ): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`kennel:${args.kennelId}`}))`;
 
+  // Callers look both up in the request's location; this is the backstop that
+  // a cat never lands in another location's kennel.
+  const [kennel, cat] = await Promise.all([
+    tx.kennel.findUniqueOrThrow({ where: { id: args.kennelId }, select: { locationId: true } }),
+    tx.cat.findUniqueOrThrow({ where: { id: args.catId }, select: { locationId: true } }),
+  ]);
+  if (kennel.locationId !== cat.locationId) {
+    throw new Error(`Cat ${args.catId} and kennel ${args.kennelId} are in different locations`);
+  }
+
   const [kennelMates, occupants] = await Promise.all([
     tx.kennelMates.findFirst({ where: { kennelId: args.kennelId } }),
     tx.cat.findMany({
@@ -174,7 +184,11 @@ export async function placeCatInKennel(
 
   const catIds = [...occupants.map((c) => c.id), args.catId];
   const created = await tx.kennelMates.create({
-    data: { kennelId: args.kennelId, bonded: args.bonded === true && catIds.length === 2 },
+    data: {
+      locationId: kennel.locationId,
+      kennelId: args.kennelId,
+      bonded: args.bonded === true && catIds.length === 2,
+    },
   });
   await tx.cat.updateMany({
     where: { id: { in: catIds } },

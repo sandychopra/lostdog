@@ -36,9 +36,13 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /**
  * The browse/zip filter from query params: `scope`, `catId`, `from`/`to`
  * (YYYY-MM-DD, inclusive: the report date, or the UTC upload day for a
- * standalone photo) and `uploadedById`. Visible photos only (`visiblePhoto`). Returns null if any param is present but invalid.
+ * standalone photo) and `uploadedById`. Visible photos only (`visiblePhoto`),
+ * in the given location. Returns null if any param is present but invalid.
  */
-export function photoBrowseWhere(query: Record<string, unknown>): Prisma.PhotoWhereInput | null {
+export function photoBrowseWhere(
+  query: Record<string, unknown>,
+  locationId: number,
+): Prisma.PhotoWhereInput | null {
   const rawScope = query.scope === undefined || query.scope === "" ? "current" : query.scope;
   if (!PHOTO_SCOPES.includes(rawScope as PhotoScope)) return null;
   const scope = rawScope as PhotoScope;
@@ -51,7 +55,7 @@ export function photoBrowseWhere(query: Record<string, unknown>): Prisma.PhotoWh
   const uploadedById = query.uploadedById;
   if (uploadedById !== undefined && typeof uploadedById !== "string") return null;
 
-  const and: Prisma.PhotoWhereInput[] = [visiblePhoto, scopeFilter(scope)];
+  const and: Prisma.PhotoWhereInput[] = [{ locationId }, visiblePhoto, scopeFilter(scope)];
   if (catId !== undefined) and.push({ tags: { some: { catId } } });
   if (from !== undefined || to !== undefined) {
     and.push({

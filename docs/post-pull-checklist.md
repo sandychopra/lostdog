@@ -59,7 +59,7 @@ Photo storage (`S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS
 
 Photos uploaded before thumbnails existed show their full-size original until you run, from `backend/`, `bun run backfill-thumbnails` (safe to re-run).
 
-Email notifications (`RESEND_API_KEY`, `EMAIL_FROM`, `NOTIFICATION_TO`) can stay blank locally — emails are then logged to the backend console instead of sent. To try real delivery, set all three and point `NOTIFICATION_TO` at a personal address, **not** the Google Group; only production config uses the group address. Nothing is ever sent under `bun test`. Account setup: [`external-services.md`](external-services.md#resend-email-notifications).
+Email notifications (`RESEND_API_KEY`, `EMAIL_FROM`) can stay blank locally — emails are then logged to the backend console instead of sent. To try real delivery, set both; demo locations created by `bun run seed` email `NOTIFICATION_TO`, so point that at a personal address, **not** the Google Group. Nothing is ever sent under `bun test`. Account setup: [`external-services.md`](external-services.md#resend-email-notifications).
 
 `backend/.env` is untracked/local, so each developer's credentials stay separate. After a pull, diff your `.env` against `backend/.env.example` — a new variable can land there without an announcement, and a missing value fails silently or falls back to a default you didn't expect:
 
@@ -146,7 +146,7 @@ Bun doesn't automatically run package postinstall scripts, so this step doesn't 
 bun run seed
 ```
 
-Creates (or updates) an admin user and a volunteer user (`SEED_ADMIN_EMAIL`/`SEED_ADMIN_PASSWORD` and `SEED_VOLUNTEER_EMAIL`/`SEED_VOLUNTEER_PASSWORD` from your own `.env`), plus representative roster dev data (a few cats, a kennel, a bonded group). Re-running it is safe (it won't duplicate existing data), but a routine pull doesn't need it — only first-time setup or after a `migrate reset` wipes your database.
+Creates two demo organizations and three locations (Lost Dog: 7 Corners and Fairfax; Demo Paws: Springfield), an admin of the Lost Dog organization and a volunteer at both its locations (`SEED_ADMIN_EMAIL`/`SEED_ADMIN_PASSWORD` and `SEED_VOLUNTEER_EMAIL`/`SEED_VOLUNTEER_PASSWORD` from your own `.env`), an optional super admin (`SEED_SUPER_ADMIN_*`), plus representative roster data at 7 Corners (a few cats, kennels, bonded kennel mates) and one cat at each of the others. Re-running it is safe (it won't duplicate existing data), but a routine pull doesn't need it — only first-time setup or after a `migrate reset` wipes your database.
 
 </details>
 

@@ -11,12 +11,24 @@ import {
   type FoodSummary,
 } from "shared/constants/catEntrySummary.ts";
 import type { Prisma } from "../generated/prisma/client.ts";
-import type { EmailMessage } from "./mailer.ts";
+import type { EmailContent, EmailMessage } from "./mailer.ts";
 
 const catSelect = { select: { id: true, name: true } } as const;
 const kennelSelect = { select: { id: true, number: true } } as const;
 
+/** The location a notification or report belongs to: who gets it, and how to label it. */
+const locationEmailSelect = {
+  select: {
+    id: true,
+    name: true,
+    timeZone: true,
+    notificationEmails: true,
+    organization: { select: { name: true } },
+  },
+} as const;
+
 export const notificationEmailInclude = {
+  location: locationEmailSelect,
   cat: {
     select: {
       id: true,
@@ -53,6 +65,7 @@ export const notificationEmailInclude = {
 } satisfies Prisma.NotificationInclude;
 
 export const shiftReportEmailInclude = {
+  location: locationEmailSelect,
   author: { select: { name: true } },
   catEntries: {
     orderBy: { id: "asc" },
@@ -96,21 +109,27 @@ const SHIFT_LABELS: Record<string, string> = {
   Evening: "Evening",
 };
 
-function appLink(path: string): string {
-  return `${process.env.FRONTEND_URL ?? ""}${path}`;
+/** A link into the app that also switches the reader to the email's location. */
+function appLink(path: string, locationId: number): string {
+  const separator = path.includes("?") ? "&" : "?";
+  return `${process.env.FRONTEND_URL ?? ""}${path}${separator}location=${locationId}`;
+}
+
+/** "[7 Corners] …": readers on several locations' lists can tell them apart. */
+function withLocation(subject: string, location: { name: string }): string {
+  return `[${location.name}] ${subject}`;
 }
 
 function formatDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-// The server runs in UTC (Railway), so times are shown in the shelter's own
-// zone, with the zone name spelled out (e.g. "Nov 28, 2026 at 3:00 PM EST").
-const APP_TIME_ZONE = process.env.APP_TIMEZONE || "America/New_York";
-
-function formatDateTime(date: Date): string {
+// The server runs in UTC (Railway), so times are shown in the location's own
+// zone (Location.timeZone), with the zone name spelled out (e.g. "Nov 28, 2026
+// at 3:00 PM EST").
+function formatDateTime(date: Date, timeZone: string): string {
   return date.toLocaleString("en-US", {
-    timeZone: APP_TIME_ZONE,
+    timeZone,
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -141,7 +160,7 @@ function checklistLine(
   }
 }
 
-export function renderNotificationEmail(notification: NotificationForEmail): EmailMessage {
+export function renderNotificationEmail(notification: NotificationForEmail): EmailContent {
   const catName = notification.cat?.name ?? "A cat";
   const kennelNumber =
     notification.cat?.kennel?.number ??
@@ -168,7 +187,9 @@ export function renderNotificationEmail(notification: NotificationForEmail): Ema
       lines.push(`${catName} is now ${label}.`);
       if (kennelNumber !== undefined) lines.push(`Kennel: ${kennelNumber}`);
       if (notification.cat?.pickupAt) {
-        lines.push(`Scheduled pickup: ${formatDateTime(notification.cat.pickupAt)}`);
+        lines.push(
+          `Scheduled pickup: ${formatDateTime(notification.cat.pickupAt, notification.location.timeZone)}`,
+        );
       }
       break;
     }
@@ -218,8 +239,8 @@ export function renderNotificationEmail(notification: NotificationForEmail): Ema
       throw new Error(`No email template for notification type ${notification.type}`);
   }
 
-  lines.push("", `View in the app: ${appLink("/notifications")}`);
-  return { subject, text: lines.join("\n") };
+  lines.push("", `View in the app: ${appLink("/notifications", notification.location.id)}`);
+  return { subject: withLocation(subject, notification.location), text: lines.join("\n") };
 }
 
 interface EmailItem {
@@ -290,7 +311,7 @@ function catListItem(cats: { name: string }[], note: string | null): EmailItem {
   return { label: names(cats), text: note ?? "" };
 }
 
-export function renderShiftReportEmail(report: ShiftReportForEmail): EmailMessage {
+export function renderShiftReportEmail(report: ShiftReportForEmail): EmailContent {
   const shift = report.shiftType ? (SHIFT_LABELS[report.shiftType] ?? report.shiftType) : "Shift";
   const split = report.isSplitShift ? ` (split shift, ${report.splitShiftPosition})` : "";
   const updated = report.resubmitted ? "(Updated) " : "";
@@ -356,7 +377,7 @@ export function renderShiftReportEmail(report: ShiftReportForEmail): EmailMessag
     if (notes) add(heading, [{ text: notes }]);
   }
 
-  const link = appLink(`/shift-reports/${report.id}`);
+  const link = appLink(`/shift-reports/${report.id}`, report.location.id);
   const text = [
     title,
     volunteer,
@@ -372,10 +393,10 @@ export function renderShiftReportEmail(report: ShiftReportForEmail): EmailMessag
     `<p style="margin:16px 0 0">Photos are not included; <a href="${escapeHtml(link)}">view the full report in the app</a>.</p>`,
     `</div>`,
   ].join("");
-  return { subject, text, html };
+  return { subject: withLocation(subject, report.location), text, html };
 }
 
-/** Sent to one user (not the Google Group) from Better Auth's sendResetPassword. */
+/** Sent to one user (not a location's notification list) from Better Auth's sendResetPassword. */
 export function renderPasswordResetEmail(
   user: { name: string; email: string },
   url: string,
@@ -413,6 +434,28 @@ export function renderInviteEmail(
       `Then sign in with this email address (${user.email}) and your new password.`,
       "",
       'The link works once and expires in 7 days. If it has expired, use "Forgot password" on the sign-in page or ask an admin to resend it.',
+    ].join("\n"),
+  };
+}
+
+/**
+ * Sent when a location Admin adds someone who already has an account (they
+ * help at another location too): same sign-in, one more location to pick.
+ */
+export function renderAddedToLocationEmail(
+  user: { name: string; email: string },
+  location: { name: string; organizationName: string },
+  url: string,
+): EmailMessage {
+  return {
+    to: user.email,
+    subject: `You've been added to ${location.name}`,
+    text: [
+      `Hi ${user.name},`,
+      "",
+      `An admin added you to ${location.name} (${location.organizationName}) in Biscuits. Sign in with your usual email and password, then pick ${location.name} from the location menu:`,
+      "",
+      url,
     ].join("\n"),
   };
 }

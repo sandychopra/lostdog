@@ -13,7 +13,7 @@ export class InvalidKennelMoveError extends Error {}
 
 type Tx = Prisma.TransactionClient;
 
-/** Creates a KennelMoveRequest and its triggering Notification together. */
+/** Creates a KennelMoveRequest and its triggering Notification together, in the kennels' location. */
 export async function createKennelMoveRequest(
   tx: Tx,
   args: {
@@ -25,12 +25,22 @@ export async function createKennelMoveRequest(
     requestedById: string;
   },
 ) {
+  const [from, to] = await Promise.all([
+    tx.kennel.findUniqueOrThrow({ where: { id: args.fromKennelId }, select: { locationId: true } }),
+    tx.kennel.findUniqueOrThrow({ where: { id: args.toKennelId }, select: { locationId: true } }),
+  ]);
+  if (from.locationId !== to.locationId) {
+    throw new InvalidKennelMoveError("Both kennels must be in the same location");
+  }
+  const locationId = from.locationId;
+
   const notification = await tx.notification.create({
-    data: { type: NotificationType.KennelMoveRequested, catId: args.catId ?? null },
+    data: { locationId, type: NotificationType.KennelMoveRequested, catId: args.catId ?? null },
   });
 
   return tx.kennelMoveRequest.create({
     data: {
+      locationId,
       catId: args.catId ?? null,
       kennelMatesId: args.kennelMatesId ?? null,
       fromKennelId: args.fromKennelId,

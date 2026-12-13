@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { NotificationType } from "shared/constants/notificationType.ts";
-import { Role } from "shared/constants/role.ts";
 import { api } from "../lib/api";
 import {
   KIND_FILTERS,
@@ -83,6 +82,7 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
+import { useIsLocationAdmin } from "../lib/location";
 
 function ActionRow({
   action,
@@ -267,7 +267,7 @@ type DialogState =
 
 export default function NotificationsPage() {
   const { data: session } = authClient.useSession();
-  const isAdmin = session?.user.role === Role.Admin;
+  const isAdmin = useIsLocationAdmin();
   const queryClient = useQueryClient();
 
   // Home's "See all" links open the page pre-filtered (?kind=action) and

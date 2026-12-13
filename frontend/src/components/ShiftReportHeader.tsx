@@ -3,7 +3,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { Link, useNavigate } from "react-router";
 import { ChevronLeft, Eye, MoreVertical, Pencil, Trash2, Undo2 } from "lucide-react";
-import { Role } from "shared/constants/role.ts";
 import { ShiftReportStatus } from "shared/constants/shiftReportStatus.ts";
 import { shiftTypeLabel } from "shared/constants/shiftType.ts";
 import { api } from "../lib/api";
@@ -34,6 +33,7 @@ import {
   shiftReportStatusBadgeVariant,
   type ShiftReport,
 } from "./ShiftReportsTable";
+import { useIsLocationAdmin } from "../lib/location";
 
 interface ShiftReportHeaderProps {
   report: ShiftReport;
@@ -56,7 +56,7 @@ export default function ShiftReportHeader({ report, mode }: ShiftReportHeaderPro
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [confirmingUnsubmit, setConfirmingUnsubmit] = useState(false);
 
-  const isAdmin = session?.user.role === Role.Admin;
+  const isAdmin = useIsLocationAdmin();
   const isAuthor = report.authorId === session?.user.id;
   const isDraft = report.status === ShiftReportStatus.Draft;
   const canEdit = isAuthor || isAdmin;

@@ -61,7 +61,7 @@ export async function syncDewormerNotification(
   if (alreadyOpen) return;
 
   await tx.notification.create({
-    data: { type: NotificationType.DewormerDue, catId: args.catId },
+    data: { locationId: cat.locationId, type: NotificationType.DewormerDue, catId: args.catId },
   });
 }
 
@@ -93,7 +93,11 @@ export async function syncProbioticNotification(
   if (alreadyOpen) return;
 
   await tx.notification.create({
-    data: { type: NotificationType.ProbioticNeeded, catId: args.catId },
+    data: {
+      locationId: cat.locationId,
+      type: NotificationType.ProbioticNeeded,
+      catId: args.catId,
+    },
   });
 }
 

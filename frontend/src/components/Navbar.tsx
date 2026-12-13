@@ -1,7 +1,7 @@
-import { Link, NavLink, useLocation, useNavigate } from "react-router";
+import { Link, NavLink, useLocation } from "react-router";
 import { KeyRound, Lightbulb, LogOut, Mail, MessageSquareText, UserCog } from "lucide-react";
-import { Role } from "shared/constants/role.ts";
 import { authClient } from "../lib/auth-client";
+import { useSignOut } from "../lib/useSignOut";
 import { useReportShortcut } from "../lib/useMyDraft";
 import { cn } from "../lib/utils";
 import EnvironmentBanner from "./EnvironmentBanner";
@@ -13,6 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
+import { useIsLocationAdmin } from "../lib/location";
 
 export const NAV_ITEMS = [
   { to: "/", label: "Home" },
@@ -39,14 +40,6 @@ export function initialsOf(name: string | undefined): string {
   return (first + last).toUpperCase();
 }
 
-export function useSignOut() {
-  const navigate = useNavigate();
-  return async () => {
-    await authClient.signOut();
-    navigate("/login", { replace: true });
-  };
-}
-
 const todayLabel = () =>
   new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
 
@@ -64,7 +57,7 @@ export default function Navbar() {
   const { pathname } = useLocation();
 
   const items = session ? NAV_ITEMS : [];
-  const isAdmin = session?.user.role === Role.Admin;
+  const isAdmin = useIsLocationAdmin();
 
   return (
     <header className="border-b-4 border-gold bg-navy pt-[env(safe-area-inset-top)] text-white">
