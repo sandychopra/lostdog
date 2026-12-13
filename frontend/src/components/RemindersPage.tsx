@@ -8,6 +8,7 @@ import { api } from "../lib/api";
 import type { Reminder } from "../lib/reminders";
 import { cn } from "../lib/utils";
 import AppLayout from "./AppLayout";
+import EmptyState from "./EmptyState";
 import ErrorAlert from "./ErrorAlert";
 import {
   AlertDialog,
@@ -243,7 +244,11 @@ export default function RemindersPage() {
             </ul>
           </Card>
         ) : (
-          <p className="text-muted-foreground">No reminders yet.</p>
+          <EmptyState title="No reminders yet" illustration="box">
+            <p className="text-sm text-muted-foreground">
+              Add a tip above and it will show on everyone&rsquo;s Home page.
+            </p>
+          </EmptyState>
         )}
       </div>
       <AlertDialog

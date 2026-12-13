@@ -43,10 +43,16 @@ export default defineConfig(({ mode }) => {
         // (see ReloadPrompt.tsx, which also registers the service worker).
         registerType: "prompt",
         injectRegister: false,
-        includeAssets: ["favicon.ico", "apple-touch-icon-180x180.png", "logo.png"],
+        includeAssets: [
+          "favicon.ico",
+          "apple-touch-icon-180x180.png",
+          "logo.png",
+          "logo-mark.png",
+          "illustrations/*.png",
+        ],
         manifest: {
-          name: "Lost Dog and Cat Rescue Foundation",
-          short_name: "Lost Dog Rescue",
+          name: "Biscuits",
+          short_name: "Biscuits",
           theme_color: "#001F70",
           background_color: "#EEF1F6",
           display: "standalone",

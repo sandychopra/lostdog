@@ -51,7 +51,7 @@ const todayLabel = () =>
   new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
 
 /**
- * The navy banner with a gold rule, framed like the foundation's logo. On
+ * The navy banner with a gold rule, framed like the Biscuits logo. On
  * phones it only identifies the app and the day (navigation is the bottom
  * bar); from md up it also carries the nav links and "New Report" (or "Edit Draft" when the user has
  * an open draft).
@@ -69,15 +69,15 @@ export default function Navbar() {
   return (
     <header className="border-b-4 border-gold bg-navy pt-[env(safe-area-inset-top)] text-white">
       <EnvironmentBanner />
-      <nav className="mx-auto flex h-16 max-w-6xl items-center gap-4 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] sm:px-6">
+      <nav className="mx-auto flex h-20 max-w-6xl items-center gap-4 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] sm:px-6">
         <Link
           to="/"
           className="flex shrink-0 items-center gap-3 rounded-md focus-visible:ring-2 focus-visible:ring-gold focus-visible:outline-none"
         >
-          <img src="/logo.png" alt="" className="h-11 w-11" />
+          <img src="/logo-mark.png" alt="" className="size-16" />
           <span className="flex flex-col leading-tight md:hidden lg:flex">
             <span className="font-display text-[1.05rem] font-semibold tracking-tight">
-              Lost Dog &amp; Cat Rescue
+              Biscuits
             </span>
             <span className="text-xs text-white/70">{todayLabel()}</span>
           </span>
