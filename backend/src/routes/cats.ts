@@ -6,7 +6,7 @@ import {
   updateCatSchema,
   updateGroupedCatSchema,
 } from "shared/schemas/cats.ts";
-import { changeCatStatusSchema, returnToRccSchema } from "shared/schemas/catStatus.ts";
+import { changeCatStatusSchema, returnToPartnerSchema } from "shared/schemas/catStatus.ts";
 import { DewormerStatus } from "shared/constants/dewormerStatus.ts";
 import { CatStatus } from "shared/constants/catStatus.ts";
 import { LocationRole } from "shared/constants/locationRole.ts";
@@ -26,7 +26,7 @@ import {
   InvalidTransferError,
   PickupUndoConflictError,
   readmitCat,
-  returnCatToRcc,
+  returnCatToPartner,
   transferCat,
   undoPickup,
 } from "../lib/catStatus.ts";
@@ -531,10 +531,10 @@ router.patch("/:id/status", async (req, res: Response) => {
   }
 });
 
-router.patch("/:id/returned-to-rcc", async (req, res: Response) => {
+router.patch("/:id/returned-to-partner", async (req, res: Response) => {
   const id = Number(req.params.id);
 
-  const data = validate(returnToRccSchema, req.body, res);
+  const data = validate(returnToPartnerSchema, req.body, res);
   if (!data) return;
 
   const existing = await prisma.cat.findFirst({
@@ -551,7 +551,7 @@ router.patch("/:id/returned-to-rcc", async (req, res: Response) => {
   const actorId = currentUser(req).id;
 
   const cat = await prisma.$transaction(async (tx) => {
-    await returnCatToRcc(tx, { catId: id, reason: data.reason, actorId });
+    await returnCatToPartner(tx, { catId: id, reason: data.reason, actorId });
     return tx.cat.findUniqueOrThrow({ where: { id }, include: catInclude });
   });
 

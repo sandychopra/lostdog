@@ -60,6 +60,8 @@ erDiagram
     Int id "🗝️"
     String name 
     String slug 
+    String partner_rescue_name "❓"
+    String logo_key "❓"
     DateTime archived_at "❓"
     DateTime created_at 
     DateTime updated_at 

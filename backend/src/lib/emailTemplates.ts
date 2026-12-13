@@ -12,6 +12,7 @@ import {
 } from "shared/constants/catEntrySummary.ts";
 import type { Prisma } from "../generated/prisma/client.ts";
 import type { EmailContent, EmailMessage } from "./mailer.ts";
+import { partnerRescueLabel } from "shared/constants/partnerRescue.ts";
 
 const catSelect = { select: { id: true, name: true } } as const;
 const kennelSelect = { select: { id: true, number: true } } as const;
@@ -23,7 +24,7 @@ const locationEmailSelect = {
     name: true,
     timeZone: true,
     notificationEmails: true,
-    organization: { select: { name: true } },
+    organization: { select: { name: true, partnerRescueName: true } },
   },
 } as const;
 
@@ -94,7 +95,7 @@ export const EMAILED_NOTIFICATION_TYPES = [
   NotificationType.PendingAdoption,
   NotificationType.Adopted,
   NotificationType.BackAvailable,
-  NotificationType.ReturnedToRcc,
+  NotificationType.ReturnedToPartner,
   NotificationType.PickedUp,
   NotificationType.KennelMoveRequested,
   NotificationType.KennelNeedsReset,
@@ -170,6 +171,7 @@ export function renderNotificationEmail(notification: NotificationForEmail): Ema
     notification.kennel?.number;
   const lines: string[] = [];
   let subject: string;
+  const partner = partnerRescueLabel(notification.location.organization.partnerRescueName);
 
   switch (notification.type) {
     case NotificationType.NewArrival:
@@ -210,9 +212,9 @@ export function renderNotificationEmail(notification: NotificationForEmail): Ema
       lines.push(`${notification.message ?? `${catName} moved here`}.`);
       if (kennelNumber !== undefined) lines.push(`Kennel: ${kennelNumber}`);
       break;
-    case NotificationType.ReturnedToRcc:
-      subject = `${catName} returned to RCC`;
-      lines.push(`${catName} is returning to the RCC and is no longer at this location.`);
+    case NotificationType.ReturnedToPartner:
+      subject = `${catName} returned to ${partner}`;
+      lines.push(`${catName} is returning to ${partner} and is no longer at this location.`);
       break;
     case NotificationType.PickedUp:
       subject = `${catName} has been picked up`;

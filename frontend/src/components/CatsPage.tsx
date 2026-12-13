@@ -24,7 +24,7 @@ import CatForm from "./CatForm";
 import EditKennelMatesForm from "./EditKennelMatesForm";
 import SiblingsForm from "./SiblingsForm";
 import CatStatusForm from "./CatStatusForm";
-import ReturnToRccForm from "./ReturnToRccForm";
+import ReturnToPartnerForm from "./ReturnToPartnerForm";
 import ReadmitCatForm from "./ReadmitCatForm";
 import TransferCatForm from "./TransferCatForm";
 import CatsTable, {
@@ -45,7 +45,7 @@ type DialogState =
   | { mode: "edit-kennel-mates"; cat: Cat }
   | { mode: "siblings"; cat: Cat }
   | { mode: "status"; cat: Cat }
-  | { mode: "returned-to-rcc"; cat: Cat }
+  | { mode: "returned-to-partner"; cat: Cat }
   | { mode: "readmit"; cat: Cat }
   | { mode: "transfer"; cat: Cat }
   | null;
@@ -184,7 +184,7 @@ export default function CatsPage() {
         onEditKennelMates={(cat) => setDialog({ mode: "edit-kennel-mates", cat })}
         onManageSiblings={(cat) => setDialog({ mode: "siblings", cat })}
         onChangeStatus={(cat) => setDialog({ mode: "status", cat })}
-        onReturnToRcc={(cat) => setDialog({ mode: "returned-to-rcc", cat })}
+        onReturnToPartner={(cat) => setDialog({ mode: "returned-to-partner", cat })}
         onReadmit={(cat) => setDialog({ mode: "readmit", cat })}
         onTransfer={(cat) => setDialog({ mode: "transfer", cat })}
       />
@@ -206,7 +206,7 @@ export default function CatsPage() {
                       ? `Siblings — ${dialog.cat.name}`
                       : dialog?.mode === "status"
                         ? `Change Status — ${dialog.cat.name}`
-                        : dialog?.mode === "returned-to-rcc"
+                        : dialog?.mode === "returned-to-partner"
                           ? `Return to RCC — ${dialog.cat.name}`
                           : dialog?.mode === "readmit"
                             ? `Bring Back — ${dialog.cat.name}`
@@ -221,8 +221,8 @@ export default function CatsPage() {
               <SiblingsForm catId={dialog.cat.id} />
             ) : dialog?.mode === "status" ? (
               <CatStatusForm cat={dialog.cat} onSuccess={close} />
-            ) : dialog?.mode === "returned-to-rcc" ? (
-              <ReturnToRccForm cat={dialog.cat} onSuccess={close} />
+            ) : dialog?.mode === "returned-to-partner" ? (
+              <ReturnToPartnerForm cat={dialog.cat} onSuccess={close} />
             ) : dialog?.mode === "readmit" ? (
               <ReadmitCatForm cat={dialog.cat} onSuccess={close} />
             ) : dialog?.mode === "transfer" ? (

@@ -15,7 +15,7 @@ export const changeCatStatusSchema = z.object({
 });
 export type ChangeCatStatusInput = z.infer<typeof changeCatStatusSchema>;
 
-export const returnToRccSchema = z.object({
+export const returnToPartnerSchema = z.object({
   reason: z.string().trim().optional().transform(emptyToUndefined),
 });
-export type ReturnToRccInput = z.infer<typeof returnToRccSchema>;
+export type ReturnToPartnerInput = z.infer<typeof returnToPartnerSchema>;

@@ -75,7 +75,7 @@ interface CatActionHandlers {
   onEditKennelMates: (cat: Cat) => void;
   onManageSiblings: (cat: Cat) => void;
   onChangeStatus: (cat: Cat) => void;
-  onReturnToRcc: (cat: Cat) => void;
+  onReturnToPartner: (cat: Cat) => void;
   /** Admin-only, for a cat that has left PetSmart. */
   onReadmit: (cat: Cat) => void;
   /** Organization admins: move an Available cat to another location. */
@@ -465,7 +465,7 @@ function CatActions({
   onEditKennelMates,
   onManageSiblings,
   onChangeStatus,
-  onReturnToRcc,
+  onReturnToPartner,
   onTransfer,
   canDelete,
   canTransfer,
@@ -505,7 +505,7 @@ function CatActions({
               Move to another location
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem onClick={() => onReturnToRcc(cat)}>
+          <DropdownMenuItem onClick={() => onReturnToPartner(cat)}>
             <LogOut className="h-4 w-4" />
             Return to RCC
           </DropdownMenuItem>

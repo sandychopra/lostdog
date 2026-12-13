@@ -99,7 +99,7 @@ export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
   [NotificationType.PendingAdoption]: "Pending Adoption",
   [NotificationType.Adopted]: "Adopted",
   [NotificationType.BackAvailable]: "Back Available",
-  [NotificationType.ReturnedToRcc]: "Returned to RCC",
+  [NotificationType.ReturnedToPartner]: "Returned to RCC",
   [NotificationType.KennelMoveRequested]: "Kennel Move Requested",
   [NotificationType.KennelNeedsReset]: "Kennel Needs Reset",
   [NotificationType.DewormerDue]: "Dewormer",
@@ -285,7 +285,7 @@ export function getSubActions(notification: Notification): SubAction[] {
       return actions;
     }
     case NotificationType.BackAvailable:
-    case NotificationType.ReturnedToRcc:
+    case NotificationType.ReturnedToPartner:
     case NotificationType.PickedUp:
     case NotificationType.TransferredOut: {
       const task = notification.signTasks[0];
@@ -495,7 +495,7 @@ export function isAboutDepartedCat(notification: Notification): boolean {
     notification.cat !== null &&
     !notification.cat.active &&
     notification.type !== NotificationType.PickedUp &&
-    notification.type !== NotificationType.ReturnedToRcc
+    notification.type !== NotificationType.ReturnedToPartner
   );
 }
 

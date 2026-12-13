@@ -219,7 +219,7 @@ Status: In progress (Dec 2026), as a stack of PRs:
 - [x] **PR 3 — Location switcher** under "Biscuits" in the banner (a menu grouped by organization when there is more than one; switching goes Home), a choose-location page for someone with several and no choice on this device, and per-location reminder rotation
 - [x] **PR 4 — Admin consoles:** Platform setup for the super admin (`/admin/organizations`: organizations, their locations with time zone, recipients and starting kennels, organization admins; archive/restore), an organization overview for org admins (`/organization`), and "Where emails go" (recipients and time zone) on a location's Email settings. Location-only Admins are still made on each location's Users page
 - [x] **PR 5 — Cat transfer** between locations of one organization: "Move to another location" on an Available cat for Admins of both locations (`PATCH /api/cats/:id/transfer`, `transferCat` in `catStatus.ts`, `CatTransfer` rows), emailed TransferredOut (with a remove-sign task if a sign is up) and informational TransferredIn cards, history labelled "at <location>" and the moved cat's old photos still viewable
-- [ ] **PR 6 — Partner rescue name** per organization (`ReturnedToRcc` → `ReturnedToPartner`) and org branding
+- [ ] **PR 6 — Partner rescue name** per organization (`ReturnedToPartner` → `ReturnedToPartner`) and org branding
 - [ ] **PR 7 — Docs** (project scope with sign-off) and the neutral production domain once one is bought
 
 ## Phase 10 — QA & launch
