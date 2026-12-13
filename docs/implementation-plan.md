@@ -186,7 +186,7 @@ Tick these off here as they're done, and record details in the Railway setup log
   - Sentry Allowed Domains is `*` on both projects, so no change was needed.
   - No Sentry issues in the 24h after the switch.
   - Superseded by the move to `biscuitslove.com` below.
-- [x] **Move to `biscuitslove.com`** (done Dec 13, 2026): `biscuitslove.com` (registered at Cloudflare) and `staging.biscuitslove.com` added in Railway, `BETTER_AUTH_URL`/`FRONTEND_URL` switched, and email sent as `noreply@biscuitslove.com` (verified in Resend via autoconfigure). Checked: health OK and a made-up sign-in returns `401` on both. The old `7cornerscats.com` addresses were deliberately left without forwarding. Remaining: add the `_dmarc` record on `biscuitslove.com`.
+- [x] **Move to `biscuitslove.com`** (done Dec 13, 2026): `biscuitslove.com` (registered at Cloudflare) and `staging.biscuitslove.com` added in Railway, `BETTER_AUTH_URL`/`FRONTEND_URL` switched, and email sent as `noreply@biscuitslove.com` (verified in Resend via autoconfigure). Checked: health OK and a made-up sign-in returns `401` on both. The old `7cornerscats.com` addresses were deliberately left without forwarding. Both app records switched to DNS only and a `_dmarc` record added the same day.
 - [ ] **At launch** (alongside Phase 10's pilot/cutover): set 7 Corners' email recipients (Email settings) to the Google Group, then have volunteers install the app from `biscuitslove.com` (instructions: `docs/install-app.md`)
 
 Nice to have, not blocking launch:
