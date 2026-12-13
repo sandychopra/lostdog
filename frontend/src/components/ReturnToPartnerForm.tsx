@@ -3,6 +3,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { returnToPartnerSchema, type ReturnToPartnerInput } from "shared/schemas/catStatus.ts";
 import { api } from "../lib/api";
+import { usePartnerName } from "../lib/location";
 import { Button } from "./ui/button";
 import { Label } from "./ui/label";
 import { Textarea } from "./ui/textarea";
@@ -15,6 +16,7 @@ interface ReturnToPartnerFormProps {
 }
 
 export default function ReturnToPartnerForm({ cat, onSuccess }: ReturnToPartnerFormProps) {
+  const partnerName = usePartnerName();
   const queryClient = useQueryClient();
   const mates = cat.kennelMatesId !== null ? kennelMatesLabel(cat) : "";
   const kennel = cat.kennelMates?.kennel ? `kennel ${cat.kennelMates.kennel.number}` : "the kennel";
@@ -58,11 +60,11 @@ export default function ReturnToPartnerForm({ cat, onSuccess }: ReturnToPartnerF
       </div>
       <div className="shrink-0 space-y-4 pt-4">
         {mutation.error && (
-          <ErrorAlert error={mutation.error} fallback="Failed to return cat to RCC" />
+          <ErrorAlert error={mutation.error} fallback={`Failed to return cat to ${partnerName}`} />
         )}
         <div className="flex justify-end">
           <Button type="submit" variant="destructive" disabled={mutation.isPending}>
-            {mutation.isPending ? "Saving..." : "Return to RCC"}
+            {mutation.isPending ? "Saving..." : `Return to ${partnerName}`}
           </Button>
         </div>
       </div>

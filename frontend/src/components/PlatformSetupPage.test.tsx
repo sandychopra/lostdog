@@ -8,6 +8,8 @@ const organizations = [
     id: 1,
     name: "Lost Dog",
     slug: "lost-dog",
+    partnerRescueName: "RCC",
+    logoKey: null,
     archivedAt: null,
     locations: [
       {
@@ -100,5 +102,29 @@ describe("PlatformSetupPage", () => {
     await user.click(await screen.findByRole("button", { name: "Remove" }));
 
     await waitFor(() => expect(del).toHaveBeenCalledWith("/api/admin/organizations/1/admins/boss"));
+  });
+
+  test("an organization's partner rescue is set with its name", async () => {
+    const user = userEvent.setup();
+    renderWithQuery(<PlatformSetupPage />, { role: "Admin", isSuperAdmin: true });
+
+    const org = within(await screen.findByRole("region", { name: "Lost Dog" }));
+    expect(org.getByText("Partner: RCC")).toBeInTheDocument();
+    await user.click(org.getByRole("button", { name: "Edit" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const partner = dialog.getByLabelText("Partner rescue");
+    expect(partner).toHaveValue("RCC");
+    expect(dialog.getByLabelText("Logo")).toBeInTheDocument();
+    await user.clear(partner);
+    await user.type(partner, "City Shelter");
+    await user.click(dialog.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith("/api/admin/organizations/1", {
+        name: "Lost Dog",
+        partnerRescueName: "City Shelter",
+        archived: false,
+      }),
+    );
   });
 });

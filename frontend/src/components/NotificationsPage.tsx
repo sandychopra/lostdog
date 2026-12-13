@@ -82,7 +82,7 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import { useIsLocationAdmin } from "../lib/location";
+import { useIsLocationAdmin, usePartnerName } from "../lib/location";
 
 function ActionRow({
   action,
@@ -266,6 +266,7 @@ type DialogState =
   | null;
 
 export default function NotificationsPage() {
+  const partnerName = usePartnerName();
   const { data: session } = authClient.useSession();
   const isAdmin = useIsLocationAdmin();
   const queryClient = useQueryClient();
@@ -811,7 +812,7 @@ export default function NotificationsPage() {
 
   function renderCard(notification: Notification) {
     const status = statusBadge(notification);
-    const typeLabel = notificationTypeLabel(notification);
+    const typeLabel = notificationTypeLabel(notification, partnerName);
     const headline = notificationHeadline(notification);
     return (
       <Card

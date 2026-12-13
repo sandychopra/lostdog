@@ -27,7 +27,7 @@ export const EMAIL_SETTING_LABELS: Record<EmailSettingKey, string> = {
   PendingAdoption: "Pending Adoption",
   Adopted: "Adopted",
   BackAvailable: "Back Available",
-  ReturnedToPartner: "Returned to RCC",
+  ReturnedToPartner: "Returned to the partner rescue",
   PickedUp: "Picked Up",
   Readmitted: "Back at PetSmart",
   TransferredOut: "Moved to another location",

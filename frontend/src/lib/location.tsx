@@ -10,6 +10,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 import { LocationRole } from "shared/constants/locationRole.ts";
+import { partnerRescueLabel } from "shared/constants/partnerRescue.ts";
 import { api } from "./api";
 import { getActiveLocationId, setActiveLocationIdForApi } from "./activeLocationId";
 import { authClient } from "./auth-client";
@@ -32,6 +33,10 @@ export interface AccessibleOrganization {
   id: number;
   name: string;
   slug: string;
+  /** "RCC": where cats go back to when they leave without being adopted. */
+  partnerRescueName: string | null;
+  /** Set when it has a logo; changes when the logo does. */
+  logoVersion: string | null;
   isAdmin: boolean;
   locations: AccessibleLocation[];
 }
@@ -43,7 +48,13 @@ export interface Me {
 
 /** The active location, with the organization it belongs to. */
 export interface ActiveLocation extends AccessibleLocation {
-  organization: { id: number; name: string; isAdmin: boolean };
+  organization: {
+    id: number;
+    name: string;
+    isAdmin: boolean;
+    partnerRescueName: string | null;
+    logoVersion: string | null;
+  };
 }
 
 export interface LocationContextValue {
@@ -90,7 +101,13 @@ export function allLocations(me: Me | null): ActiveLocation[] {
   return (me?.organizations ?? []).flatMap((org) =>
     org.locations.map((location) => ({
       ...location,
-      organization: { id: org.id, name: org.name, isAdmin: org.isAdmin },
+      organization: {
+        id: org.id,
+        name: org.name,
+        isAdmin: org.isAdmin,
+        partnerRescueName: org.partnerRescueName,
+        logoVersion: org.logoVersion,
+      },
     })),
   );
 }
@@ -182,6 +199,11 @@ export function useActiveLocation(): ActiveLocation | null {
 /** Admin at the active location: its own admins, the organization's, and super admins. */
 export function useIsLocationAdmin(): boolean {
   return useActiveLocation()?.role === LocationRole.Admin;
+}
+
+/** Where the active organization's cats go back to ("RCC"), for "Return to …". */
+export function usePartnerName(): string {
+  return partnerRescueLabel(useActiveLocation()?.organization.partnerRescueName);
 }
 
 /** Runs the platform: organizations, locations, and all feedback. */

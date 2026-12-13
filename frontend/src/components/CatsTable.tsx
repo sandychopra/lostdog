@@ -34,7 +34,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
-import { useIsLocationAdmin } from "../lib/location";
+import { useIsLocationAdmin, usePartnerName } from "../lib/location";
 import { useTransferTargets } from "./TransferCatForm";
 
 export interface Cat {
@@ -223,14 +223,14 @@ function matchesStatus(cat: Cat, filter: CatStatusFilter): boolean {
   return cat.active && (filter === "current" || cat.status === filter);
 }
 
-// Lifecycle order for the Status sort; a cat returned to RCC comes last.
-const STATUS_RANK: Record<string, number> = {
-  [CAT_STATUS_LABELS[CatStatus.Available]]: 0,
-  [CAT_STATUS_LABELS[CatStatus.PendingAdoption]]: 1,
-  [CAT_STATUS_LABELS[CatStatus.Adopted]]: 2,
-  [CAT_STATUS_LABELS[CatStatus.PickedUp]]: 3,
-  "Returned to RCC": 4,
+// Lifecycle order for the Status sort; a cat returned to the partner rescue comes last.
+const STATUS_RANK: Partial<Record<CatStatus, number>> = {
+  [CatStatus.Available]: 0,
+  [CatStatus.PendingAdoption]: 1,
+  [CatStatus.Adopted]: 2,
+  [CatStatus.PickedUp]: 3,
 };
+const returnedToPartner = (cat: Cat) => !cat.active && cat.status !== CatStatus.PickedUp;
 
 // null means "not set" (no kennel, age or pickup); those always sort last.
 function sortValue(cat: Cat, column: CatSortColumn): string | number | null {
@@ -244,7 +244,7 @@ function sortValue(cat: Cat, column: CatSortColumn): string | number | null {
         ? null
         : (cat.ageYears ?? 0) * 12 + (cat.ageMonths ?? 0);
     case "status":
-      return STATUS_RANK[statusBadge(cat).label] ?? 0;
+      return returnedToPartner(cat) ? 4 : (STATUS_RANK[cat.status] ?? 0);
     case "pickup":
       return cat.pickupAt ? new Date(cat.pickupAt).getTime() : null;
   }
@@ -265,12 +265,15 @@ function compareCats(a: Cat, b: Cat, sort: CatSort): number {
 }
 
 // A cat that has left shows why instead of its (now frozen) adoption status.
-export function statusBadge(cat: Cat): {
+export function statusBadge(
+  cat: Cat,
+  partnerName: string,
+): {
   label: string;
   variant: ReturnType<typeof catStatusBadgeVariant>;
 } {
-  if (!cat.active && cat.status !== CatStatus.PickedUp) {
-    return { label: "Returned to RCC", variant: "secondary" };
+  if (returnedToPartner(cat)) {
+    return { label: `Returned to ${partnerName}`, variant: "secondary" };
   }
   return { label: CAT_STATUS_LABELS[cat.status], variant: catStatusBadgeVariant(cat.status) };
 }
@@ -283,6 +286,7 @@ export default function CatsTable({
   ...handlers
 }: CatsTableProps) {
   const isAdmin = useIsLocationAdmin();
+  const partnerName = usePartnerName();
   // Shown only to Admins with another location to move cats to.
   const { data: transferTargets } = useTransferTargets(isAdmin);
   const canTransfer = (transferTargets?.length ?? 0) > 0;
@@ -381,7 +385,9 @@ export default function CatsTable({
                     <span className="min-w-0 break-words">{cat.name}</span>
                   </Link>
                   <div className="-mt-1 -mr-2 flex shrink-0 items-center gap-1">
-                    <Badge variant={statusBadge(cat).variant}>{statusBadge(cat).label}</Badge>
+                    <Badge variant={statusBadge(cat, partnerName).variant}>
+                      {statusBadge(cat, partnerName).label}
+                    </Badge>
                     {cat.active ? (
                       <CatActions
                         cat={cat}
@@ -470,6 +476,7 @@ function CatActions({
   canDelete,
   canTransfer,
 }: CatActionHandlers & { cat: Cat; canDelete: boolean; canTransfer: boolean }) {
+  const partnerName = usePartnerName();
   return (
     <div className="flex items-center gap-1">
       <DropdownMenu>
@@ -507,7 +514,7 @@ function CatActions({
           )}
           <DropdownMenuItem onClick={() => onReturnToPartner(cat)}>
             <LogOut className="h-4 w-4" />
-            Return to RCC
+            Return to {partnerName}
           </DropdownMenuItem>
           {(canDelete || cat.kennelMatesId !== null) && <DropdownMenuSeparator />}
           {cat.kennelMatesId !== null && (

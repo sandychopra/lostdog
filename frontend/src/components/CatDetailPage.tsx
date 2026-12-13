@@ -20,7 +20,7 @@ import { formatReportDate } from "./ShiftReportsTable";
 import { Badge } from "./ui/badge";
 import { Skeleton } from "./ui/skeleton";
 import { Card } from "./ui/card";
-import { useActiveLocation, useIsLocationAdmin } from "../lib/location";
+import { useActiveLocation, useIsLocationAdmin, usePartnerName } from "../lib/location";
 
 interface NamedCat {
   id: number;
@@ -165,6 +165,7 @@ export default function CatDetailPage() {
   const cat = catQuery.data;
   const isAdmin = useIsLocationAdmin();
   const activeLocationId = useActiveLocation()?.id;
+  const partnerName = usePartnerName();
   const [readmitting, setReadmitting] = useState(false);
 
   return (
@@ -180,7 +181,9 @@ export default function CatDetailPage() {
               <CollarDot color={cat.collarColor} className="size-5 border-4" />
               {cat.name}
             </h1>
-            <Badge variant={statusBadge(cat).variant}>{statusBadge(cat).label}</Badge>
+            <Badge variant={statusBadge(cat, partnerName).variant}>
+              {statusBadge(cat, partnerName).label}
+            </Badge>
             {!cat.active && <Badge variant="outline">Left PetSmart</Badge>}
             {!cat.active && isAdmin && (
               <Button size="sm" variant="outline" onClick={() => setReadmitting(true)}>

@@ -26,6 +26,7 @@ import SiblingsForm from "./SiblingsForm";
 import CatStatusForm from "./CatStatusForm";
 import ReturnToPartnerForm from "./ReturnToPartnerForm";
 import ReadmitCatForm from "./ReadmitCatForm";
+import { usePartnerName } from "../lib/location";
 import TransferCatForm from "./TransferCatForm";
 import CatsTable, {
   CAT_SORT_COLUMNS,
@@ -60,6 +61,7 @@ const STATUS_FILTERS: [CatStatusFilter, string][] = [
 ];
 
 export default function CatsPage() {
+  const partnerName = usePartnerName();
   const [dialog, setDialog] = useState<DialogState>(null);
   const [status, setStatus] = useState<CatStatusFilter>("current");
   const [search, setSearch] = useState("");
@@ -207,7 +209,7 @@ export default function CatsPage() {
                       : dialog?.mode === "status"
                         ? `Change Status — ${dialog.cat.name}`
                         : dialog?.mode === "returned-to-partner"
-                          ? `Return to RCC — ${dialog.cat.name}`
+                          ? `Return to ${partnerName} — ${dialog.cat.name}`
                           : dialog?.mode === "readmit"
                             ? `Bring Back — ${dialog.cat.name}`
                             : dialog?.mode === "transfer"
@@ -251,7 +253,7 @@ export default function CatsPage() {
               <AlertDialogDescription>
                 Delete {deletingCat?.name} permanently? This is for a cat added by mistake and
                 can&apos;t be undone. A cat with shift reports, photos or other history can&apos;t
-                be deleted; use Returned to RCC to take it off the roster instead.
+                be deleted; use Return to {partnerName} to take it off the roster instead.
               </AlertDialogDescription>
             </AlertDialogHeader>
             {deleteMutation.isError && (

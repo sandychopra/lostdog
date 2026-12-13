@@ -1,7 +1,9 @@
-import { Router, type Response } from "express";
+import { Router, type Request, type Response } from "express";
 import { ShiftReportStatus } from "shared/constants/shiftReportStatus.ts";
 import { requireAuth, currentUser } from "../middleware/requireAuth.ts";
 import { prisma } from "../lib/prisma.ts";
+import { storage } from "../lib/storage.ts";
+import { SIGNED_URL_TTL_SECONDS, sendImageFile } from "../lib/imageUpload.ts";
 
 // An organization's overview, for its admins (and the super admin): every
 // location at a glance. Read-only — the super admin sets organizations up,
@@ -9,6 +11,55 @@ import { prisma } from "../lib/prisma.ts";
 
 const router = Router();
 router.use(requireAuth);
+
+/**
+ * Whether the user works anywhere in the organization (to see its logo): an
+ * admin of it, a member of one of its locations, or the super admin.
+ */
+async function canSeeOrganization(
+  user: { id: string; isSuperAdmin?: boolean | null },
+  organizationId: number,
+) {
+  if (user.isSuperAdmin) return true;
+  const [admin, member] = await Promise.all([
+    prisma.organizationMembership.count({ where: { userId: user.id, organizationId } }),
+    prisma.locationMembership.count({
+      where: { userId: user.id, deactivatedAt: null, location: { organizationId } },
+    }),
+  ]);
+  return admin > 0 || member > 0;
+}
+
+async function findLogo(req: Request, res: Response) {
+  const id = Number(req.params.id);
+  const organization = Number.isInteger(id)
+    ? await prisma.organization.findUnique({ where: { id } })
+    : null;
+  if (!organization?.logoKey || !(await canSeeOrganization(currentUser(req), organization.id))) {
+    res.status(404).json({ error: "Logo not found" });
+    return null;
+  }
+  return organization.logoKey;
+}
+
+// Same /url + /file pair as photos (see AuthenticatedImage): a signed bucket
+// URL when storage can sign, else the file streamed through the API.
+router.get("/:id/logo/url", async (req, res: Response) => {
+  const key = await findLogo(req, res);
+  if (!key) return;
+  res.json({ url: await storage.signedUrl(key, SIGNED_URL_TTL_SECONDS) });
+});
+
+router.get("/:id/logo/file", async (req, res: Response) => {
+  const key = await findLogo(req, res);
+  if (!key) return;
+  const file = await storage.get(key);
+  if (!file) {
+    res.status(404).json({ error: "Logo file not found in storage" });
+    return;
+  }
+  sendImageFile(res, file, "inline");
+});
 
 router.get("/:id", async (req, res: Response) => {
   const id = Number(req.params.id);
