@@ -222,11 +222,7 @@ function MedicalCard({ notifications }: { notifications: Notification[] | undefi
     >
       {/* Nothing until the list loads, so "All clear" can't flash first. */}
       {!notifications ? null : open.length === 0 ? (
-        <InlineEmptyState
-          illustration="sleeping"
-          title="All clear"
-          text="No medical concerns right now."
-        />
+        <InlineEmptyState title="All clear" text="No medical concerns right now." />
       ) : (
         <ul className="divide-y">
           {open.slice(0, NEEDS_ACTION_SHOWN).map((n) => (
