@@ -1,19 +1,19 @@
 import { hashPassword } from "better-auth/crypto";
-import type { CreateUserInput } from "shared/schemas/users.ts";
 import { prisma } from "./prisma.ts";
 
 /**
- * Creates a User with no password: the app's Users page does this and then
- * emails an invite link (passwordLinks.ts), which creates the credential
- * Account when they choose one. Callers validate input and check for a
- * duplicate email first. Returns the id.
+ * Creates a User with no password and no memberships: the Users page does
+ * this (adding the membership itself) and then emails an invite link
+ * (passwordLinks.ts), which creates the credential Account when they choose
+ * one. Callers validate input and check for a duplicate email first. Returns the id.
  */
 export async function createUser({
   name,
   email,
-  role,
-  categories,
-}: CreateUserInput): Promise<string> {
+}: {
+  name: string;
+  email: string;
+}): Promise<string> {
   const userId = crypto.randomUUID();
   const now = new Date();
   await prisma.user.create({
@@ -22,8 +22,6 @@ export async function createUser({
       name,
       email,
       emailVerified: false,
-      role,
-      categories,
       createdAt: now,
       updatedAt: now,
     },
@@ -36,11 +34,14 @@ export async function createUser({
  * password hash — what sign-up would do, which is disabled (admins add users).
  * Callers validate input and check for a duplicate email first. Returns the id.
  * `mustChangePassword` makes the user pick their own password at next sign-in,
- * for a generated one (see requireAuth). Only the create-admin script uses this.
+ * for a generated one (see requireAuth). Only the create-super-admin script uses this.
  */
 export async function createUserWithPassword(
-  { name, email, password, role }: Omit<CreateUserInput, "categories"> & { password: string },
-  { mustChangePassword = false }: { mustChangePassword?: boolean } = {},
+  { name, email, password }: { name: string; email: string; password: string },
+  {
+    mustChangePassword = false,
+    isSuperAdmin = false,
+  }: { mustChangePassword?: boolean; isSuperAdmin?: boolean } = {},
 ): Promise<string> {
   const hashedPassword = await hashPassword(password);
   const userId = crypto.randomUUID();
@@ -53,7 +54,7 @@ export async function createUserWithPassword(
         name,
         email,
         emailVerified: false,
-        role,
+        isSuperAdmin,
         mustChangePassword,
         createdAt: now,
         updatedAt: now,
@@ -73,4 +74,17 @@ export async function createUserWithPassword(
   ]);
 
   return userId;
+}
+
+/**
+ * The account for an email, creating it (with no password) when there's none.
+ * `created` says whether it's new, so the caller knows to send an invite
+ * rather than a "you've been added" note. A deactivated account is returned
+ * as is; callers refuse it.
+ */
+export async function findOrCreateUser({ name, email }: { name?: string; email: string }) {
+  const existing = await prisma.user.findUnique({ where: { email } });
+  if (existing) return { user: existing, created: false };
+  const id = await createUser({ name: name ?? email.split("@")[0]!, email });
+  return { user: await prisma.user.findUniqueOrThrow({ where: { id } }), created: true };
 }

@@ -48,6 +48,15 @@ export function matchesWhere(row: Row, where: Where | undefined): boolean {
     if (condition === undefined) return true;
     if (key === "OR") return (condition as Where[]).some((w) => matchesWhere(row, w));
     if (key === "AND") return (condition as Where[]).every((w) => matchesWhere(row, w));
+    // A compound unique key, e.g. locationId_number: { locationId, number }.
+    if (
+      condition !== null &&
+      typeof condition === "object" &&
+      !(condition instanceof Date) &&
+      key === Object.keys(condition).join("_")
+    ) {
+      return matchesWhere(row, condition as Where);
+    }
     return matchesCondition(row[key], condition);
   });
 }
@@ -81,6 +90,26 @@ export interface FakeDbOptions {
   relations?: Record<string, Record<string, Relation>>;
 }
 
+/** The location route tests act in by default (see routeHarness.ts). */
+export const TEST_LOCATION_ID = 1;
+
+const LOCATION_SCOPED_TABLES = new Set([
+  "cat",
+  "kennel",
+  "kennelMates",
+  "litter",
+  "shiftReport",
+  "photo",
+  "kennelPrepChecklist",
+  "notification",
+  "signTask",
+  "kennelMoveRequest",
+  "activityLog",
+  "reminder",
+  "emailSetting",
+  "feedback",
+]);
+
 const DEFAULTS: Record<string, Record<string, unknown>> = {
   notification: {
     catId: null,
@@ -94,8 +123,8 @@ const DEFAULTS: Record<string, Record<string, unknown>> = {
   signTask: { completedById: null, completedAt: null },
   kennelMoveRequest: { completedById: null, completedAt: null },
   checklistAction: { completed: false, completedById: null, completedAt: null },
-  cat: { kennelId: null, groupId: null, active: true, pickupAt: null },
-  group: { kennelId: null, bonded: false },
+  cat: { kennelId: null, kennelMatesId: null, active: true, pickupAt: null },
+  kennelMates: { kennelId: null, bonded: false },
   kennel: { deletedAt: null },
 };
 
@@ -132,6 +161,11 @@ export function createFakeDb(options: FakeDbOptions = {}) {
 
   function insert(name: string, data: Record<string, unknown>): Row {
     const row: Row = { ...defaults[name], ...data, id: (data.id as number) ?? nextId++ };
+    // Rows of location-scoped tables land in the harness's default location
+    // (TEST_LOCATION_ID) unless the test says otherwise.
+    if (LOCATION_SCOPED_TABLES.has(name) && row.locationId === undefined) {
+      row.locationId = TEST_LOCATION_ID;
+    }
     table(name).push(row);
     return row;
   }
@@ -155,6 +189,36 @@ export function createFakeDb(options: FakeDbOptions = {}) {
       findMany: async (args: { where?: Where; orderBy?: OrderBy } = {}) =>
         sortRows(find(args.where), args.orderBy).map((r) => ({ ...r })),
       count: async (args: { where?: Where } = {}) => find(args.where).length,
+      groupBy: async (args: {
+        by: string[];
+        where?: Where;
+        _count?: { _all: true };
+        _max?: Record<string, true>;
+      }) => {
+        const groups = new Map<string, Row[]>();
+        for (const row of find(args.where)) {
+          const key = JSON.stringify(args.by.map((field) => row[field]));
+          groups.set(key, [...(groups.get(key) ?? []), row]);
+        }
+        return [...groups.values()].map((rows) => ({
+          ...Object.fromEntries(args.by.map((field) => [field, rows[0]![field]])),
+          ...(args._count && { _count: { _all: rows.length } }),
+          ...(args._max && {
+            _max: Object.fromEntries(
+              Object.keys(args._max).map((field) => [
+                field,
+                rows.reduce<unknown>((max, r) => {
+                  const v = r[field];
+                  if (v === null || v === undefined) return max;
+                  return max === null || (comparable(v) as number) > (comparable(max) as number)
+                    ? v
+                    : max;
+                }, null),
+              ]),
+            ),
+          }),
+        }));
+      },
       create: async (args: { data: Record<string, unknown> }) => ({ ...insert(name, args.data) }),
       createMany: async (args: { data: Record<string, unknown>[] }) => {
         for (const data of args.data) insert(name, data);

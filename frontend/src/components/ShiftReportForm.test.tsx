@@ -20,7 +20,7 @@ const get = mock(async (url: string) => {
           {
             id: 1,
             name: "Pepsi",
-            groupId: null,
+            kennelMatesId: null,
             status: status(),
             kennel: catsInCare ? { id: 4, number: 4 } : null,
             dewormerStatus: "Given",
@@ -29,7 +29,7 @@ const get = mock(async (url: string) => {
           {
             id: 2,
             name: "Sprite",
-            groupId: 10,
+            kennelMatesId: 10,
             status: status(),
             dewormerStatus: "Given",
             needsProbiotic: false,
@@ -37,7 +37,7 @@ const get = mock(async (url: string) => {
           {
             id: 3,
             name: "Nehi",
-            groupId: 10,
+            kennelMatesId: 10,
             status: status(),
             dewormerStatus: "Given",
             needsProbiotic: false,
@@ -46,7 +46,7 @@ const get = mock(async (url: string) => {
           {
             id: 4,
             name: "Fanta",
-            groupId: null,
+            kennelMatesId: null,
             status: status(),
             kennel: null,
             dewormerStatus: "Given",
@@ -57,7 +57,7 @@ const get = mock(async (url: string) => {
                 {
                   id: 5,
                   name: "Biscuit",
-                  groupId: null,
+                  kennelMatesId: null,
                   status: "Adopted",
                   kennel: { id: 6, number: 6 },
                   dewormerStatus: "Given",
@@ -66,7 +66,7 @@ const get = mock(async (url: string) => {
                 {
                   id: 6,
                   name: "Clementine",
-                  groupId: null,
+                  kennelMatesId: null,
                   status: "PickedUp",
                   kennel: { id: 9, number: 9 },
                   dewormerStatus: "Given",
@@ -89,14 +89,14 @@ const get = mock(async (url: string) => {
                   number: 6,
                   state: "Occupied",
                   cats: [{ id: 5, name: "Biscuit" }],
-                  groups: [],
+                  kennelMates: [],
                 },
                 {
                   id: 9,
                   number: 9,
                   state: "Occupied",
                   cats: [{ id: 6, name: "Clementine" }],
-                  groups: [],
+                  kennelMates: [],
                 },
               ]
             : []),
@@ -107,7 +107,7 @@ const get = mock(async (url: string) => {
                   number: 4,
                   state: "Occupied",
                   cats: [{ id: 1, name: "Pepsi" }],
-                  groups: [],
+                  kennelMates: [],
                 },
               ]
             : []),
@@ -116,7 +116,7 @@ const get = mock(async (url: string) => {
             number: 5,
             state: "Ready",
             cats: [],
-            groups: [
+            kennelMates: [
               {
                 id: 10,
                 cats: [
@@ -330,7 +330,7 @@ describe("ShiftReportForm", () => {
     await user.selectOptions(screen.getByLabelText("Shift Type"), "Morning");
     const addPicker = await screen.findByRole("combobox", { name: /add a cat/i });
     await user.selectOptions(addPicker, "cat:1");
-    await user.selectOptions(addPicker, "group:10");
+    await user.selectOptions(addPicker, "kennelMates:10");
     let dialog = await openEditor(user, "Pepsi");
     expect(within(dialog).getByRole("radiogroup", { name: "Wet food amount" })).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Done" }));
@@ -399,7 +399,7 @@ describe("ShiftReportForm", () => {
     await pickShift(user);
 
     await user.selectOptions(await screen.findByRole("combobox", { name: /add a cat/i }), [
-      "group:10",
+      "kennelMates:10",
     ]);
     await openEditor(user, "Sprite / Nehi");
 
@@ -837,12 +837,12 @@ describe("ShiftReportForm", () => {
 
     await waitForInitialDraft();
     const payload = post.mock.calls[0]?.[1] as {
-      catEntries: { catId?: number; groupId?: number }[];
+      catEntries: { catId?: number; kennelMatesId?: number }[];
       kennelsStatus: { kennelId: number }[];
     };
     expect(payload.catEntries).toEqual([
       expect.objectContaining({ catId: 1 }),
-      expect.objectContaining({ groupId: 10 }),
+      expect.objectContaining({ kennelMatesId: 10 }),
     ]);
     expect(payload.kennelsStatus.map((k) => k.kennelId).sort()).toEqual([4, 5]);
   });

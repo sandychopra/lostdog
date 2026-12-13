@@ -4,6 +4,7 @@ import * as Sentry from "@sentry/react";
 import { BrowserRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import App from "./App";
+import { LocationProvider } from "./lib/location";
 
 const queryClient = new QueryClient();
 
@@ -16,7 +17,9 @@ const root = createRoot(container, {
 root.render(
   <QueryClientProvider client={queryClient}>
     <BrowserRouter>
-      <App />
+      <LocationProvider>
+        <App />
+      </LocationProvider>
     </BrowserRouter>
   </QueryClientProvider>,
 );

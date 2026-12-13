@@ -39,7 +39,7 @@ function LitterBoxSection({ entries }: { entries: CatEntry[] }) {
             {entries.map((entry) => (
               <li key={entry.id}>
                 <SummaryText {...litterBoxSummary(entry)} />
-                {entry.group?.bonded && (
+                {entry.kennelMates?.bonded && (
                   <Badge variant="secondary" className="ml-2">
                     Bonded pair
                   </Badge>

@@ -3,6 +3,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useLocation } from "react-router";
 import { renderWithQuery } from "../test/render";
+import type { LocationRole } from "shared/constants/locationRole.ts";
 import type { ShiftReport } from "./ShiftReportsTable";
 
 let user = { id: "author", name: "Vera", role: "Volunteer" };
@@ -40,7 +41,9 @@ describe("ShiftReportHeader", () => {
   });
 
   test("both pages link back to the Shift Reports list", () => {
-    renderWithQuery(<ShiftReportHeader report={report} mode="edit" />);
+    renderWithQuery(<ShiftReportHeader report={report} mode="edit" />, {
+      role: user.role as LocationRole,
+    });
     expect(screen.getByRole("link", { name: "Shift Reports" })).toHaveAttribute(
       "href",
       "/shift-reports",
@@ -48,7 +51,9 @@ describe("ShiftReportHeader", () => {
   });
 
   test("view page: the author sees a visible Edit button, and can discard their own draft", async () => {
-    renderWithQuery(<ShiftReportHeader report={report} mode="view" />);
+    renderWithQuery(<ShiftReportHeader report={report} mode="view" />, {
+      role: user.role as LocationRole,
+    });
     expect(screen.getByRole("heading")).toHaveTextContent("Morning");
     expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
     await openMenu();
@@ -56,7 +61,9 @@ describe("ShiftReportHeader", () => {
   });
 
   test("the author's submitted report: Unsubmit instead of Edit, and no Delete", () => {
-    renderWithQuery(<ShiftReportHeader report={submitted} mode="view" />);
+    renderWithQuery(<ShiftReportHeader report={submitted} mode="view" />, {
+      role: user.role as LocationRole,
+    });
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
     expect(screen.getByRole("button", { name: "Unsubmit" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "More report actions" })).toBeNull();
@@ -93,7 +100,9 @@ describe("ShiftReportHeader", () => {
       });
     });
     const ue = userEvent.setup();
-    renderWithQuery(<ShiftReportHeader report={submitted} mode="view" />);
+    renderWithQuery(<ShiftReportHeader report={submitted} mode="view" />, {
+      role: user.role as LocationRole,
+    });
 
     await ue.click(screen.getByRole("button", { name: "Unsubmit" }));
     await ue.click(await screen.findByRole("button", { name: "Unsubmit" }));
@@ -107,7 +116,9 @@ describe("ShiftReportHeader", () => {
 
   test("an Admin viewing someone's submitted report can only delete it", async () => {
     user = { id: "admin", name: "Ada", role: "Admin" };
-    renderWithQuery(<ShiftReportHeader report={submitted} mode="view" />);
+    renderWithQuery(<ShiftReportHeader report={submitted} mode="view" />, {
+      role: user.role as LocationRole,
+    });
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Unsubmit" })).toBeNull();
     await openMenu();
@@ -116,7 +127,9 @@ describe("ShiftReportHeader", () => {
 
   test("edit page: a visible View report button, and Discard in the ⋮ menu for an Admin", async () => {
     user = { id: "admin", name: "Ada", role: "Admin" };
-    renderWithQuery(<ShiftReportHeader report={report} mode="edit" />);
+    renderWithQuery(<ShiftReportHeader report={report} mode="edit" />, {
+      role: user.role as LocationRole,
+    });
     expect(screen.getByText(/Editing · By Vera/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "View report" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
@@ -126,7 +139,9 @@ describe("ShiftReportHeader", () => {
 
   test("someone else's draft: no buttons for a non-admin on the view page", () => {
     user = { id: "other", name: "Otto", role: "Volunteer" };
-    renderWithQuery(<ShiftReportHeader report={report} mode="view" />);
+    renderWithQuery(<ShiftReportHeader report={report} mode="view" />, {
+      role: user.role as LocationRole,
+    });
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
     expect(screen.queryByRole("button", { name: "More report actions" })).toBeNull();
   });

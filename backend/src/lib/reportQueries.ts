@@ -6,8 +6,8 @@ export function reportsInvolvingCat(catId: number): Prisma.ShiftReportWhereInput
   return {
     OR: [
       { catEntries: { some: { catId } } },
-      { catEntries: { some: { groupDetails: { some: { catId } } } } },
-      { catEntries: { some: { group: { cats: { some: { id: catId } } } } } },
+      { catEntries: { some: { kennelMatesDetails: { some: { catId } } } } },
+      { catEntries: { some: { kennelMates: { cats: { some: { id: catId } } } } } },
       { meetAndGreets: { some: { cats: { some: { catId } } } } },
       { playGroups: { some: { cats: { some: { catId } } } } },
       { medicalNotes: { some: { catId } } },

@@ -2,8 +2,7 @@ import { Router, type Response } from "express";
 import { createKennelSchema, updateKennelSchema } from "shared/schemas/kennels.ts";
 import { KennelState, KENNEL_STATE_LABELS } from "shared/constants/kennelState.ts";
 import { TaskState } from "shared/constants/taskState.ts";
-import { requireAuth, type AuthedRequest } from "../middleware/requireAuth.ts";
-import { requireAdmin } from "../middleware/requireAdmin.ts";
+import { currentUser } from "../middleware/requireAuth.ts";
 import { validate } from "../lib/validate.ts";
 import { prisma } from "../lib/prisma.ts";
 import { describeChanges, logActivity } from "../lib/activityLog.ts";
@@ -13,12 +12,20 @@ import {
   KennelResetNotFoundError,
   KennelResetConflictError,
 } from "../lib/kennelResets.ts";
+import {
+  activeLocation,
+  requireLocation,
+  requireLocationAdmin,
+} from "../middleware/requireLocation.ts";
 
 const router = Router();
 
+// Every route acts in the request's location (X-Location-Id); see requireLocation.
+router.use(requireLocation);
+
 const kennelInclude = {
   cats: { select: { id: true, name: true, collarColor: true } },
-  groups: {
+  kennelMates: {
     select: {
       id: true,
       bonded: true,
@@ -29,10 +36,10 @@ const kennelInclude = {
 
 // Archived kennels are left out unless ?includeArchived=true (kennel history
 // pages and the shift-report kennel filter still need to find them).
-router.get("/", requireAuth, async (req, res: Response) => {
+router.get("/", async (req, res: Response) => {
   const includeArchived = req.query.includeArchived === "true";
   const kennels = await prisma.kennel.findMany({
-    where: includeArchived ? {} : { deletedAt: null },
+    where: { locationId: activeLocation(req).id, ...(!includeArchived && { deletedAt: null }) },
     include: kennelInclude,
     orderBy: { number: "asc" },
   });
@@ -40,17 +47,20 @@ router.get("/", requireAuth, async (req, res: Response) => {
   res.json({ kennels });
 });
 
-router.post("/", requireAuth, requireAdmin, async (req, res: Response) => {
+router.post("/", requireLocationAdmin, async (req, res: Response) => {
   const data = validate(createKennelSchema, req.body, res);
   if (!data) return;
 
-  const existing = await prisma.kennel.findUnique({ where: { number: data.number } });
+  const locationId = activeLocation(req).id;
+  const existing = await prisma.kennel.findUnique({
+    where: { locationId_number: { locationId, number: data.number } },
+  });
   if (existing && !existing.deletedAt) {
     res.status(409).json({ error: "A kennel with that number already exists" });
     return;
   }
 
-  const actorId = (req as AuthedRequest).session.user.id;
+  const actorId = currentUser(req).id;
 
   // Re-adding an archived kennel's number brings that kennel back, history and all.
   if (existing) {
@@ -75,7 +85,7 @@ router.post("/", requireAuth, requireAdmin, async (req, res: Response) => {
 
   const kennel = await prisma.$transaction(async (tx) => {
     const created = await tx.kennel.create({
-      data: { number: data.number, state: KennelState.Ready },
+      data: { locationId, number: data.number, state: KennelState.Ready },
       include: kennelInclude,
     });
     await logActivity(tx, {
@@ -91,13 +101,16 @@ router.post("/", requireAuth, requireAdmin, async (req, res: Response) => {
   res.status(201).json({ kennel });
 });
 
-router.put("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
+router.put("/:id", requireLocationAdmin, async (req, res: Response) => {
   const id = Number(req.params.id);
 
   const data = validate(updateKennelSchema, req.body, res);
   if (!data) return;
 
-  const existing = await prisma.kennel.findUnique({ where: { number: data.number } });
+  const locationId = activeLocation(req).id;
+  const existing = await prisma.kennel.findUnique({
+    where: { locationId_number: { locationId, number: data.number } },
+  });
   if (existing && existing.id !== id) {
     res.status(409).json({
       error: existing.deletedAt
@@ -107,13 +120,13 @@ router.put("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
     return;
   }
 
-  const before = await prisma.kennel.findUnique({ where: { id, deletedAt: null } });
+  const before = await prisma.kennel.findUnique({ where: { id, locationId, deletedAt: null } });
   if (!before) {
     res.status(404).json({ error: "Kennel not found" });
     return;
   }
 
-  const actorId = (req as AuthedRequest).session.user.id;
+  const actorId = currentUser(req).id;
   const kennel = await prisma.$transaction(async (tx) => {
     const updated = await tx.kennel.update({
       where: { id },
@@ -144,20 +157,22 @@ router.put("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
 // Archives rather than deletes: past shift reports, sign tasks, and move requests
 // reference the kennel (with RESTRICT foreign keys), so a hard delete would fail
 // for any kennel that has ever been used.
-router.delete("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
+router.delete("/:id", requireLocationAdmin, async (req, res: Response) => {
   const id = Number(req.params.id);
 
-  const kennel = await prisma.kennel.findUnique({ where: { id, deletedAt: null } });
+  const kennel = await prisma.kennel.findUnique({
+    where: { id, locationId: activeLocation(req).id, deletedAt: null },
+  });
   if (!kennel) {
     res.status(404).json({ error: "Kennel not found" });
     return;
   }
 
-  const [catCount, groupCount] = await Promise.all([
+  const [catCount, kennelMatesCount] = await Promise.all([
     prisma.cat.count({ where: { kennelId: id } }),
-    prisma.group.count({ where: { kennelId: id } }),
+    prisma.kennelMates.count({ where: { kennelId: id } }),
   ]);
-  if (catCount > 0 || groupCount > 0) {
+  if (catCount > 0 || kennelMatesCount > 0) {
     res.status(409).json({ error: "Cannot delete an occupied kennel" });
     return;
   }
@@ -186,7 +201,7 @@ router.delete("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
     return;
   }
 
-  const actorId = (req as AuthedRequest).session.user.id;
+  const actorId = currentUser(req).id;
   await prisma.$transaction(async (tx) => {
     await tx.kennel.update({ where: { id }, data: { deletedAt: new Date() } });
     await logActivity(tx, {
@@ -202,11 +217,13 @@ router.delete("/:id", requireAuth, requireAdmin, async (req, res: Response) => {
 });
 
 // Completed directly from the Notifications page — any authenticated user.
-router.patch("/:id/complete-reset", requireAuth, async (req, res: Response) => {
+router.patch("/:id/complete-reset", async (req, res: Response) => {
   const id = Number(req.params.id);
-  const actorId = (req as AuthedRequest).session.user.id;
+  const actorId = currentUser(req).id;
 
-  const existing = await prisma.kennel.findUnique({ where: { id } });
+  const existing = await prisma.kennel.findUnique({
+    where: { id, locationId: activeLocation(req).id },
+  });
   if (!existing) {
     res.status(404).json({ error: "Kennel not found" });
     return;
@@ -227,11 +244,13 @@ router.patch("/:id/complete-reset", requireAuth, async (req, res: Response) => {
 });
 
 // Undoes a mistaken complete-reset — any authenticated user.
-router.patch("/:id/uncomplete-reset", requireAuth, async (req, res: Response) => {
+router.patch("/:id/uncomplete-reset", async (req, res: Response) => {
   const id = Number(req.params.id);
-  const actorId = (req as AuthedRequest).session.user.id;
+  const actorId = currentUser(req).id;
 
-  const existing = await prisma.kennel.findUnique({ where: { id } });
+  const existing = await prisma.kennel.findUnique({
+    where: { id, locationId: activeLocation(req).id },
+  });
   if (!existing) {
     res.status(404).json({ error: "Kennel not found" });
     return;

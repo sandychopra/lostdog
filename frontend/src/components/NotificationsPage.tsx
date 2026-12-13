@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { NotificationType } from "shared/constants/notificationType.ts";
-import { Role } from "shared/constants/role.ts";
 import { api } from "../lib/api";
 import {
   KIND_FILTERS,
@@ -83,6 +82,7 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
+import { useIsLocationAdmin, usePartnerName } from "../lib/location";
 
 function ActionRow({
   action,
@@ -266,8 +266,9 @@ type DialogState =
   | null;
 
 export default function NotificationsPage() {
+  const partnerName = usePartnerName();
   const { data: session } = authClient.useSession();
-  const isAdmin = session?.user.role === Role.Admin;
+  const isAdmin = useIsLocationAdmin();
   const queryClient = useQueryClient();
 
   // Home's "See all" links open the page pre-filtered (?kind=action) and
@@ -636,7 +637,9 @@ export default function NotificationsPage() {
     return (
       <>
         {(notification.type === NotificationType.Manual ||
-          notification.type === NotificationType.MedicalConcern) &&
+          notification.type === NotificationType.MedicalConcern ||
+          notification.type === NotificationType.TransferredOut ||
+          notification.type === NotificationType.TransferredIn) &&
           notification.message && <p className="text-muted-foreground">{notification.message}</p>}
         {notification.dismissed ? null : notification.type === NotificationType.ProbioticNeeded ? (
           <ProbioticStatus
@@ -809,7 +812,7 @@ export default function NotificationsPage() {
 
   function renderCard(notification: Notification) {
     const status = statusBadge(notification);
-    const typeLabel = notificationTypeLabel(notification);
+    const typeLabel = notificationTypeLabel(notification, partnerName);
     const headline = notificationHeadline(notification);
     return (
       <Card
@@ -884,12 +887,14 @@ export default function NotificationsPage() {
                 )}
               </h2>
             )}
-            {notification.cat?.group && notification.type !== NotificationType.Manual && (
+            {notification.cat?.kennelMates && notification.type !== NotificationType.Manual && (
               <p className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                {notification.cat.group.bonded && <Badge variant="secondary">Bonded pair</Badge>}
+                {notification.cat.kennelMates.bonded && (
+                  <Badge variant="secondary">Bonded pair</Badge>
+                )}
                 <span>
                   Kennel mates:{" "}
-                  {notification.cat.group.cats
+                  {notification.cat.kennelMates.cats
                     .filter((c) => c.id !== notification.cat!.id)
                     .map((c) => c.name)
                     .join(", ") || "—"}

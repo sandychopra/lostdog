@@ -51,18 +51,19 @@ const joinNames = (cats: readonly { name: string }[]) => listFormat.format(cats.
 
 /** Who is in a kennel now, leaving out the cat being edited. */
 export function kennelOccupants(kennel: Kennel, excludeCatId?: number) {
-  const group = kennel.groups[0] ?? null;
+  const kennelMates = kennel.kennelMates[0] ?? null;
   const cats = [
     ...kennel.cats.filter((c) => c.id !== excludeCatId),
-    ...kennel.groups.flatMap((g) => g.cats),
+    ...kennel.kennelMates.flatMap((g) => g.cats),
   ];
-  return { cats, group };
+  return { cats, kennelMates };
 }
 
 /** A kennel dropdown option: number, who's there, and any state worth flagging. */
 export function kennelOptionLabel(kennel: Kennel, currentKennelId?: number | null): string {
-  const { cats, group } = kennelOccupants(kennel);
-  const who = cats.length === 0 ? "empty" : `${joinNames(cats)}${group ? " (kennel mates)" : ""}`;
+  const { cats, kennelMates } = kennelOccupants(kennel);
+  const who =
+    cats.length === 0 ? "empty" : `${joinNames(cats)}${kennelMates ? " (kennel mates)" : ""}`;
   const state =
     kennel.state === KennelState.NeedsReset
       ? " · needs reset"
@@ -80,7 +81,7 @@ interface CatFormProps {
 
 export default function CatForm({ cat, onSuccess }: CatFormProps) {
   const isEdit = !!cat;
-  const isGrouped = !!cat && cat.groupId !== null;
+  const hasKennelMates = !!cat && cat.kennelMatesId !== null;
   const queryClient = useQueryClient();
 
   // "No collar" and "not picked yet" are both stored as null; this only tracks
@@ -99,7 +100,7 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
   // schemas' (kennelId is optional there), so one form type covers all three.
   const form = useForm({
     resolver: zodResolver(
-      (isGrouped
+      (hasKennelMates
         ? updateGroupedCatSchema
         : isEdit
           ? updateCatSchema
@@ -140,7 +141,7 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
   const [pendingShare, setPendingShare] = useState<SubmitData | null>(null);
   const [bonded, setBonded] = useState(false);
   // Bonded is pairwise: only offered when this cat joins one individual cat.
-  const canBond = !!sharedWith && !sharedWith.group && sharedWith.cats.length === 1;
+  const canBond = !!sharedWith && !sharedWith.kennelMates && sharedWith.cats.length === 1;
 
   const mutation = useMutation({
     mutationFn: async (payload: CreateCatInput | UpdateCatInput) => {
@@ -181,7 +182,7 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
           />
           <ErrorMessage message={form.formState.errors.name?.message} />
         </div>
-        {!isGrouped && (
+        {!hasKennelMates && (
           <div className="space-y-2">
             <Label htmlFor="kennelId">Kennel</Label>
             <NativeSelect
@@ -392,7 +393,7 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
                   {sharedWith ? joinNames(sharedWith.cats) : ""}&rsquo;s kennel mate. Kennel mates
                   are logged together on shift reports.
                 </p>
-                {sharedWith?.group?.bonded && (
+                {sharedWith?.kennelMates?.bonded && (
                   <p className="font-medium text-foreground">
                     {joinNames(sharedWith.cats)} are a bonded pair. Adding a third cat removes the
                     bonded label.

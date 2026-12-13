@@ -11,7 +11,7 @@ import { Label } from "./ui/label";
 import ErrorMessage from "./ErrorMessage";
 import AppLayout from "./AppLayout";
 import AuthPageShell from "./AuthPageShell";
-import { useSignOut } from "./Navbar";
+import { useSignOut } from "../lib/useSignOut";
 
 function ChangePasswordForm({ onChanged }: { onChanged: () => Promise<void> }) {
   const {

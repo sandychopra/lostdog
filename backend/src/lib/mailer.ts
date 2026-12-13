@@ -1,17 +1,21 @@
 import { Resend } from "resend";
 
-export interface EmailMessage {
+/** An email's content, before it's addressed. */
+export interface EmailContent {
   subject: string;
   text: string;
   /** Optional HTML copy; mail apps that can't show HTML fall back to `text`. */
   html?: string;
-  /** Overrides the default recipient, e.g. a password-reset email to one user. */
-  to?: string;
 }
 
-// Notifications go to the one configured address (the Google Group in
-// production), so the default recipient lives in the Mailer; a message only
-// names its own `to` when it's meant for one person.
+/**
+ * Every message names its recipients: one user (password links, invites) or a
+ * location's notification list (Location.notificationEmails, via the outbox).
+ */
+export interface EmailMessage extends EmailContent {
+  to: string | string[];
+}
+
 export interface Mailer {
   send(message: EmailMessage): Promise<void>;
 }
@@ -31,7 +35,7 @@ export function withNoReplyFooterHtml(html: string): string {
 class ConsoleMailer implements Mailer {
   async send(message: EmailMessage): Promise<void> {
     console.log(
-      `[mailer] (not sent — console mailer)\nTo: ${message.to ?? "(default recipient)"}\nSubject: ${message.subject}\n\n${withNoReplyFooter(message.text)}`,
+      `[mailer] (not sent — console mailer)\nTo: ${[message.to].flat().join(", ")}\nSubject: ${message.subject}\n\n${withNoReplyFooter(message.text)}`,
     );
   }
 }
@@ -45,7 +49,6 @@ export class ResendMailer implements Mailer {
   constructor(
     private readonly client: ResendClient,
     private readonly from: string,
-    private readonly to: string,
   ) {}
 
   async send(message: EmailMessage): Promise<void> {
@@ -53,7 +56,7 @@ export class ResendMailer implements Mailer {
     // instead of throwing; the outbox relies on a throw to record the failure
     // and retry, so turn it into one.
     const { error } = await this.client.emails.send({
-      to: message.to ?? this.to,
+      to: message.to,
       from: this.from,
       subject: message.subject,
       text: withNoReplyFooter(message.text),
@@ -67,13 +70,13 @@ export class ResendMailer implements Mailer {
 
 /**
  * Resend only when fully configured and never under `bun test` (which sets
- * NODE_ENV=test), so a developer's real key can't make tests email the Google
- * Group. Anything else falls back to logging.
+ * NODE_ENV=test), so a developer's real key can't make tests email real
+ * people. Anything else falls back to logging.
  */
 export function createMailer(env: NodeJS.ProcessEnv = process.env): Mailer {
-  const { RESEND_API_KEY, EMAIL_FROM, NOTIFICATION_TO, NODE_ENV } = env;
-  if (NODE_ENV !== "test" && RESEND_API_KEY && EMAIL_FROM && NOTIFICATION_TO) {
-    return new ResendMailer(new Resend(RESEND_API_KEY), EMAIL_FROM, NOTIFICATION_TO);
+  const { RESEND_API_KEY, EMAIL_FROM, NODE_ENV } = env;
+  if (NODE_ENV !== "test" && RESEND_API_KEY && EMAIL_FROM) {
+    return new ResendMailer(new Resend(RESEND_API_KEY), EMAIL_FROM);
   }
   return new ConsoleMailer();
 }

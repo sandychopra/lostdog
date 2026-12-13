@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithQuery } from "../test/render";
+import type { LocationRole } from "shared/constants/locationRole.ts";
 
 const reportPhotos = [
   {
@@ -43,7 +44,7 @@ const get = mock(async (url: string, _config?: unknown) => {
   return { data: new Blob(["x"]), headers: {} };
 });
 
-let role = "Admin";
+let role: LocationRole = "Admin";
 
 const post = mock(async (_url: string, _body?: unknown) => ({ data: { photo: { id: 99 } } }));
 const catNames: Record<number, string> = { 1: "Whiskers", 2: "Ghost" };
@@ -82,7 +83,7 @@ describe("PhotosPage", () => {
 
   test("lets an Admin download, edit tags, and delete", async () => {
     role = "Admin";
-    renderWithQuery(<PhotosPage />);
+    renderWithQuery(<PhotosPage />, { role });
 
     expect(await screen.findByLabelText("Download original")).toBeInTheDocument();
     expect(screen.getByLabelText("Edit tags")).toBeInTheDocument();
@@ -92,7 +93,7 @@ describe("PhotosPage", () => {
 
   test("hides downloads and editing/deleting others' photos from a Volunteer", async () => {
     role = "Volunteer";
-    renderWithQuery(<PhotosPage />);
+    renderWithQuery(<PhotosPage />, { role });
 
     expect(await screen.findByText("by Other Volunteer")).toBeInTheDocument();
     expect(screen.queryByLabelText("Download original")).not.toBeInTheDocument();
@@ -103,7 +104,7 @@ describe("PhotosPage", () => {
 
   test("defaults to photos of cats at PetSmart, first page", async () => {
     role = "Admin";
-    renderWithQuery(<PhotosPage />);
+    renderWithQuery(<PhotosPage />, { role });
 
     await waitFor(() =>
       expect(get).toHaveBeenCalledWith("/api/photos", {
@@ -116,7 +117,7 @@ describe("PhotosPage", () => {
   test("a chip changes the scope and the cat picker only offers matching cats", async () => {
     role = "Admin";
     const user = userEvent.setup();
-    renderWithQuery(<PhotosPage />);
+    renderWithQuery(<PhotosPage />, { role });
 
     await user.click(await screen.findByRole("radio", { name: "Left PetSmart" }));
     await waitFor(() => expect(lastPhotosParams()).toMatchObject({ scope: "left", offset: 0 }));
@@ -138,7 +139,7 @@ describe("PhotosPage", () => {
   test("the unassigned chip disables the cat picker", async () => {
     role = "Admin";
     const user = userEvent.setup();
-    renderWithQuery(<PhotosPage />);
+    renderWithQuery(<PhotosPage />, { role });
 
     await user.click(await screen.findByRole("radio", { name: "Unassigned" }));
 
@@ -150,7 +151,7 @@ describe("PhotosPage", () => {
     role = "Volunteer";
     total = 100;
     const user = userEvent.setup();
-    renderWithQuery(<PhotosPage />);
+    renderWithQuery(<PhotosPage />, { role });
 
     expect(await screen.findByText("Page 1 of 3")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Next/ }));
@@ -161,7 +162,7 @@ describe("PhotosPage", () => {
   test("'Me' filters by the signed-in user's uploads", async () => {
     role = "Volunteer";
     const user = userEvent.setup();
-    renderWithQuery(<PhotosPage />);
+    renderWithQuery(<PhotosPage />, { role });
 
     await screen.findByRole("option", { name: "Other Volunteer" });
     // The signed-in user is listed once, as "Me", not again by name.
@@ -174,7 +175,7 @@ describe("PhotosPage", () => {
   test("a standalone photo shows its upload date instead of a report link", async () => {
     role = "Volunteer";
     photos = [{ ...reportPhotos[0], id: 8, shiftReport: null }];
-    renderWithQuery(<PhotosPage />);
+    renderWithQuery(<PhotosPage />, { role });
 
     expect(await screen.findByText(/^Uploaded /)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Morning/ })).not.toBeInTheDocument();
@@ -183,7 +184,7 @@ describe("PhotosPage", () => {
   test("any volunteer can upload photos with no shift report", async () => {
     role = "Volunteer";
     const user = userEvent.setup();
-    renderWithQuery(<PhotosPage />);
+    renderWithQuery(<PhotosPage />, { role });
 
     await user.click(await screen.findByRole("button", { name: "Upload photos" }));
     const dialog = await screen.findByRole("dialog");
@@ -208,7 +209,7 @@ describe("PhotosPage", () => {
   test("the tag picker lists only current cats until the left-PetSmart box is checked", async () => {
     role = "Admin";
     const user = userEvent.setup();
-    renderWithQuery(<PhotosPage />);
+    renderWithQuery(<PhotosPage />, { role });
 
     await user.click(await screen.findByLabelText("Edit tags"));
     await user.click(screen.getByRole("button", { name: "Add cat" }));
@@ -226,7 +227,7 @@ describe("PhotosPage", () => {
   test("a photo tagged under Unassigned stays on the page with its new tag", async () => {
     role = "Admin";
     const user = userEvent.setup();
-    renderWithQuery(<PhotosPage />);
+    renderWithQuery(<PhotosPage />, { role });
 
     await user.click(await screen.findByRole("radio", { name: "Unassigned" }));
     await waitFor(() => expect(lastPhotosParams()).toMatchObject({ scope: "unassigned" }));
@@ -249,7 +250,7 @@ describe("PhotosPage", () => {
   test("clicking a photo opens it larger with its tags", async () => {
     role = "Admin";
     const user = userEvent.setup();
-    renderWithQuery(<PhotosPage />);
+    renderWithQuery(<PhotosPage />, { role });
 
     await user.click(await screen.findByRole("button", { name: "View photo" }));
     const dialog = await screen.findByRole("dialog");

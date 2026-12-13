@@ -11,6 +11,8 @@ interface AuthenticatedImageProps {
   alt: string;
   className?: string;
   onClick?: () => void;
+  /** Changes when the image at apiPath is replaced (e.g. a new logo), so the old one isn't reused. */
+  version?: string;
 }
 
 // The backend signs URLs for 15 minutes; refresh well before that.
@@ -29,12 +31,13 @@ export default function AuthenticatedImage({
   alt,
   className,
   onClick,
+  version,
 }: AuthenticatedImageProps) {
   const queryClient = useQueryClient();
   const resigned = useRef(false);
 
   const { data: signedUrl } = useQuery({
-    queryKey: ["photoUrl", apiPath, size],
+    queryKey: ["photoUrl", apiPath, size, version],
     queryFn: async () => {
       const { data } = await api.get<{ url: string | null }>(`${apiPath}/url`, {
         params: size === "thumb" ? { size: "thumb" } : undefined,
@@ -45,7 +48,7 @@ export default function AuthenticatedImage({
   });
 
   const { data: blob } = useQuery({
-    queryKey: ["photoFile", apiPath, size],
+    queryKey: ["photoFile", apiPath, size, version],
     queryFn: async () => {
       const { data } = await api.get<Blob>(`${apiPath}/file`, {
         params: size === "thumb" ? { size: "thumb" } : undefined,
@@ -74,7 +77,7 @@ export default function AuthenticatedImage({
   const handleError = () => {
     if (!signedUrl || resigned.current) return;
     resigned.current = true;
-    void queryClient.invalidateQueries({ queryKey: ["photoUrl", apiPath, size] });
+    void queryClient.invalidateQueries({ queryKey: ["photoUrl", apiPath, size, version] });
   };
 
   return (

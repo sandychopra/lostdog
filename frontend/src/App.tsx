@@ -21,7 +21,10 @@ import FeedbackPage from "./components/FeedbackPage";
 import FeedbackFormPage from "./components/FeedbackFormPage";
 import FeedbackDetailPage from "./components/FeedbackDetailPage";
 import RequireAuth from "./components/RequireAuth";
-import RequireAdmin from "./components/RequireAdmin";
+import RequireLocationAdmin from "./components/RequireLocationAdmin";
+import { RequireOrganizationAdmin, RequireSuperAdmin } from "./components/RequirePlatformRole";
+import PlatformSetupPage from "./components/PlatformSetupPage";
+import OrganizationPage from "./components/OrganizationPage";
 import ReloadPrompt from "./components/ReloadPrompt";
 
 // Names Sentry navigation traces after the matched route (e.g. /cats/:id).
@@ -167,9 +170,9 @@ export default function App() {
           path="/users"
           element={
             <RequireAuth>
-              <RequireAdmin>
+              <RequireLocationAdmin>
                 <UsersPage />
-              </RequireAdmin>
+              </RequireLocationAdmin>
             </RequireAuth>
           }
         />
@@ -177,9 +180,29 @@ export default function App() {
           path="/reminders"
           element={
             <RequireAuth>
-              <RequireAdmin>
+              <RequireLocationAdmin>
                 <RemindersPage />
-              </RequireAdmin>
+              </RequireLocationAdmin>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/organization"
+          element={
+            <RequireAuth>
+              <RequireOrganizationAdmin>
+                <OrganizationPage />
+              </RequireOrganizationAdmin>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/admin/organizations"
+          element={
+            <RequireAuth>
+              <RequireSuperAdmin>
+                <PlatformSetupPage />
+              </RequireSuperAdmin>
             </RequireAuth>
           }
         />
@@ -187,9 +210,9 @@ export default function App() {
           path="/email-settings"
           element={
             <RequireAuth>
-              <RequireAdmin>
+              <RequireLocationAdmin>
                 <EmailSettingsPage />
-              </RequireAdmin>
+              </RequireLocationAdmin>
             </RequireAuth>
           }
         />

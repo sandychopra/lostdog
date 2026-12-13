@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithQuery } from "../test/render";
+import type { LocationRole } from "shared/constants/locationRole.ts";
 
 const item = {
   id: 5,
@@ -28,7 +29,7 @@ const get = mock(async (url: string, _config?: unknown) => {
   return { data: {} };
 });
 
-let role = "Admin";
+let role: LocationRole = "Admin";
 
 mock.module("../lib/api", () => ({ api: { get } }));
 mock.module("../lib/auth-client", () => ({
@@ -50,7 +51,7 @@ describe("FeedbackPage", () => {
 
   test("an Admin sees submitter and priority columns and filters", async () => {
     role = "Admin";
-    renderWithQuery(<FeedbackPage />);
+    renderWithQuery(<FeedbackPage />, { role });
 
     const table = within(await screen.findByRole("table"));
     expect(table.getByText("Save spins forever")).toBeInTheDocument();
@@ -62,7 +63,7 @@ describe("FeedbackPage", () => {
 
   test("a Volunteer gets no submitter or priority filter", async () => {
     role = "Volunteer";
-    renderWithQuery(<FeedbackPage />);
+    renderWithQuery(<FeedbackPage />, { role });
 
     const table = within(await screen.findByRole("table"));
     expect(table.getByText("Save spins forever")).toBeInTheDocument();
@@ -74,7 +75,7 @@ describe("FeedbackPage", () => {
 
   test("starts on the first page with no filters", async () => {
     role = "Admin";
-    renderWithQuery(<FeedbackPage />);
+    renderWithQuery(<FeedbackPage />, { role });
 
     await screen.findByRole("table");
     expect(lastListParams()).toEqual({ limit: 10, offset: 0 });
@@ -82,7 +83,7 @@ describe("FeedbackPage", () => {
 
   test("sends type and status filters", async () => {
     role = "Admin";
-    renderWithQuery(<FeedbackPage />);
+    renderWithQuery(<FeedbackPage />, { role });
     await screen.findByRole("table");
 
     await userEvent.click(screen.getByRole("radio", { name: "Enhancements" }));
@@ -95,7 +96,7 @@ describe("FeedbackPage", () => {
 
   test("sends the date range as local-day timestamps, with To exclusive of the next day", async () => {
     role = "Volunteer";
-    renderWithQuery(<FeedbackPage />);
+    renderWithQuery(<FeedbackPage />, { role });
     await screen.findByRole("table");
 
     await userEvent.type(screen.getByLabelText("From"), "2026-11-01");

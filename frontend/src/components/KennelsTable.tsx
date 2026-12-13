@@ -1,10 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { Pencil, Trash2 } from "lucide-react";
-import { Role } from "shared/constants/role.ts";
 import { KennelState, KENNEL_STATE_LABELS } from "shared/constants/kennelState.ts";
 import { api } from "../lib/api";
-import { authClient } from "../lib/auth-client";
 import ErrorAlert from "./ErrorAlert";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -13,6 +11,7 @@ import { Card } from "./ui/card";
 import CollarDot from "./CollarDot";
 import EmptyState from "./EmptyState";
 import KennelTile from "./KennelTile";
+import { useIsLocationAdmin } from "../lib/location";
 
 interface KennelCat {
   id: number;
@@ -33,13 +32,13 @@ export interface Kennel {
   /** Set when an Admin archived ("deleted") the kennel; only returned with ?includeArchived=true. */
   deletedAt: string | null;
   cats: KennelCat[];
-  groups: KennelGroup[];
+  kennelMates: KennelGroup[];
 }
 
 export interface KennelMoveRequest {
   id: number;
   cat: { id: number; name: string } | null;
-  group: { id: number; cats: { id: number; name: string }[] } | null;
+  kennelMates: { id: number; cats: { id: number; name: string }[] } | null;
   fromKennel: { id: number; number: number };
   toKennel: { id: number; number: number };
 }
@@ -82,7 +81,7 @@ const LEGEND_SWATCH: Record<KennelState, string> = {
 export function occupantLabel(kennel: Kennel): string {
   const names = [
     ...kennel.cats.map((c) => c.name),
-    ...kennel.groups.flatMap((g) => g.cats.map((c) => c.name)),
+    ...kennel.kennelMates.flatMap((g) => g.cats.map((c) => c.name)),
   ];
   return names.length > 0 ? names.join(", ") : "—";
 }
@@ -100,8 +99,7 @@ function OccupantRow({ cat }: { cat: KennelCat }) {
 }
 
 export default function KennelsTable({ onEdit, onDelete }: KennelsTableProps) {
-  const { data: session } = authClient.useSession();
-  const isAdmin = session?.user.role === Role.Admin;
+  const isAdmin = useIsLocationAdmin();
 
   const {
     data: kennels,
@@ -165,7 +163,7 @@ export default function KennelsTable({ onEdit, onDelete }: KennelsTableProps) {
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {kennels.map((kennel) => {
-            const occupants = [...kennel.cats, ...kennel.groups.flatMap((g) => g.cats)];
+            const occupants = [...kennel.cats, ...kennel.kennelMates.flatMap((g) => g.cats)];
             return (
               <li key={kennel.id}>
                 <Card className="h-full flex-row items-start gap-3 px-3">
@@ -187,14 +185,14 @@ export default function KennelsTable({ onEdit, onDelete }: KennelsTableProps) {
                         {kennel.cats.map((cat) => (
                           <OccupantRow key={cat.id} cat={cat} />
                         ))}
-                        {kennel.groups.map((group) => (
-                          <li key={`group-${group.id}`} className="space-y-1">
+                        {kennel.kennelMates.map((kennelMates) => (
+                          <li key={`group-${kennelMates.id}`} className="space-y-1">
                             <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                               Kennel mates
-                              {group.bonded && <Badge variant="secondary">Bonded pair</Badge>}
+                              {kennelMates.bonded && <Badge variant="secondary">Bonded pair</Badge>}
                             </p>
                             <ul className="space-y-1">
-                              {group.cats.map((cat) => (
+                              {kennelMates.cats.map((cat) => (
                                 <OccupantRow key={cat.id} cat={cat} />
                               ))}
                             </ul>

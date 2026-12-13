@@ -1,14 +1,14 @@
 import { Router, type Response } from "express";
 import { updatePhotoTagsSchema } from "shared/schemas/photos.ts";
 import { CatEntryType } from "shared/constants/catEntryType.ts";
-import { Role } from "shared/constants/role.ts";
-import { requireAuth, type AuthedRequest } from "../middleware/requireAuth.ts";
+import { LocationRole } from "shared/constants/locationRole.ts";
+import { currentUser } from "../middleware/requireAuth.ts";
 import { validate } from "../lib/validate.ts";
 import { prisma } from "../lib/prisma.ts";
+import { isUniqueViolation } from "../lib/prismaErrors.ts";
 import { storage } from "../lib/storage.ts";
 import { photoStorageKeys, queueStorageDeletes } from "../lib/storageDeletes.ts";
 import { ZipArchive } from "archiver";
-import { requireAdmin } from "../middleware/requireAdmin.ts";
 import { buildPhotoFilename, uniqueFilename } from "../lib/photoFilename.ts";
 import { parsePaging } from "../lib/reportQueries.ts";
 import { photoBrowseWhere, visiblePhoto } from "../lib/photoBrowse.ts";
@@ -23,13 +23,16 @@ import {
   uploadLimiter,
   viewKey,
 } from "../lib/imageUpload.ts";
-import { Prisma } from "../generated/prisma/client.ts";
-
-function isUniqueViolation(error: unknown): boolean {
-  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
-}
+import {
+  activeLocation,
+  requireLocation,
+  requireLocationAdmin,
+} from "../middleware/requireLocation.ts";
 
 const router = Router();
+
+// Every route acts in the request's location (X-Location-Id); see requireLocation.
+router.use(requireLocation);
 
 const photoInclude = {
   tags: { include: { cat: { select: { id: true, name: true } } } },
@@ -58,146 +61,145 @@ function parseClientUploadId(raw: unknown): string | null | undefined {
 // Multipart fields arrive as plain strings, so this route validates by hand
 // (shape-checking req.body/req.file) rather than through the shared `validate`
 // helper, which is built around zod-parsing a JSON body.
-router.post(
-  "/",
-  requireAuth,
-  uploadLimiter,
-  imageUpload.single("photo"),
-  async (req, res: Response) => {
-    if (!req.file) {
-      res.status(400).json({ error: "No photo file uploaded" });
+router.post("/", uploadLimiter, imageUpload.single("photo"), async (req, res: Response) => {
+  if (!req.file) {
+    res.status(400).json({ error: "No photo file uploaded" });
+    return;
+  }
+
+  const contentType = detectImageType(req.file.buffer);
+  if (!contentType) {
+    res.status(415).json({ error: "Photo must be a JPEG, PNG, GIF, WebP, or HEIC image" });
+    return;
+  }
+
+  const user = currentUser(req);
+  const location = activeLocation(req);
+  const isAdmin = location.role === LocationRole.Admin;
+
+  // No shiftReportId = a standalone photo from the Photos page, which anyone
+  // signed in may upload. With one, only the report's author or an Admin.
+  let shiftReportId: number | null = null;
+  if (req.body.shiftReportId !== undefined && req.body.shiftReportId !== "") {
+    shiftReportId = Number(req.body.shiftReportId);
+    if (!Number.isInteger(shiftReportId) || shiftReportId <= 0) {
+      res.status(400).json({ error: "Invalid shiftReportId" });
       return;
     }
-
-    const contentType = detectImageType(req.file.buffer);
-    if (!contentType) {
-      res.status(415).json({ error: "Photo must be a JPEG, PNG, GIF, WebP, or HEIC image" });
+    const shiftReport = await prisma.shiftReport.findUnique({
+      where: { id: shiftReportId, locationId: location.id },
+    });
+    if (!shiftReport) {
+      res.status(404).json({ error: "Shift report not found" });
       return;
     }
-
-    const session = (req as AuthedRequest).session;
-
-    // No shiftReportId = a standalone photo from the Photos page, which anyone
-    // signed in may upload. With one, only the report's author or an Admin.
-    let shiftReportId: number | null = null;
-    if (req.body.shiftReportId !== undefined && req.body.shiftReportId !== "") {
-      shiftReportId = Number(req.body.shiftReportId);
-      if (!Number.isInteger(shiftReportId) || shiftReportId <= 0) {
-        res.status(400).json({ error: "Invalid shiftReportId" });
-        return;
-      }
-      const shiftReport = await prisma.shiftReport.findUnique({ where: { id: shiftReportId } });
-      if (!shiftReport) {
-        res.status(404).json({ error: "Shift report not found" });
-        return;
-      }
-      if (shiftReport.authorId !== session.user.id && session.user.role !== Role.Admin) {
-        res
-          .status(403)
-          .json({ error: "Only the report's author or an Admin can add photos to it" });
-        return;
-      }
-    }
-
-    const clientUploadId = parseClientUploadId(req.body.clientUploadId);
-    if (clientUploadId === null) {
-      res.status(400).json({ error: "Invalid clientUploadId" });
+    if (shiftReport.authorId !== user.id && !isAdmin) {
+      res.status(403).json({ error: "Only the report's author or an Admin can add photos to it" });
       return;
     }
+  }
 
-    // The same queued photo sent twice (a retry after a lost response, or two
-    // saves racing) returns the photo already stored instead of a duplicate.
-    if (clientUploadId !== undefined) {
-      const existing = await prisma.photo.findUnique({
+  const clientUploadId = parseClientUploadId(req.body.clientUploadId);
+  if (clientUploadId === null) {
+    res.status(400).json({ error: "Invalid clientUploadId" });
+    return;
+  }
+
+  // The same queued photo sent twice (a retry after a lost response, or two
+  // saves racing) returns the photo already stored instead of a duplicate.
+  if (clientUploadId !== undefined) {
+    const existing = await prisma.photo.findUnique({
+      where: { clientUploadId },
+      include: photoInclude,
+    });
+    if (existing) {
+      if (existing.shiftReportId !== shiftReportId || existing.locationId !== location.id) {
+        res.status(409).json({ error: "clientUploadId already used for another report" });
+        return;
+      }
+      res.status(200).json({ photo: existing });
+      return;
+    }
+  }
+
+  let catEntryId: number | undefined;
+  if (req.body.catEntryId !== undefined && req.body.catEntryId !== "") {
+    if (shiftReportId === null) {
+      res.status(400).json({ error: "catEntryId requires a shiftReportId" });
+      return;
+    }
+    catEntryId = Number(req.body.catEntryId);
+    if (!Number.isInteger(catEntryId) || catEntryId <= 0) {
+      res.status(400).json({ error: "Invalid catEntryId" });
+      return;
+    }
+  }
+
+  const catEntry =
+    catEntryId !== undefined
+      ? await prisma.catEntry.findUnique({ where: { id: catEntryId } })
+      : null;
+  if (catEntryId !== undefined && (!catEntry || catEntry.shiftReportId !== shiftReportId)) {
+    res.status(404).json({ error: "Cat entry not found on this report" });
+    return;
+  }
+
+  // Auto-tag the entry's own cat for an Individual entry; a KennelMates entry has no
+  // single "this entry's cat" to derive from, so the client must pass catIds.
+  const tagCatIds = new Set(parseCatIds(req.body.catIds));
+  if (catEntry?.entryType === CatEntryType.Individual && catEntry.catId !== null) {
+    tagCatIds.add(catEntry.catId);
+  }
+
+  if (tagCatIds.size > 0) {
+    const cats = await prisma.cat.findMany({
+      where: { id: { in: [...tagCatIds] }, locationId: location.id },
+    });
+    if (cats.length !== tagCatIds.size) {
+      res.status(404).json({ error: "One or more tagged cats not found" });
+      return;
+    }
+  }
+
+  const key = buildImageKey(
+    shiftReportId === null ? "standalone-photos" : `shift-reports/${shiftReportId}`,
+    req.file.originalname,
+  );
+  const thumbnailKey = await storeImage(key, req.file.buffer, contentType, "photos");
+
+  let photo;
+  try {
+    photo = await prisma.photo.create({
+      data: {
+        locationId: location.id,
+        shiftReportId,
+        uploadedById: user.id,
+        catEntryId: catEntryId ?? null,
+        storageKey: key,
+        thumbnailKey,
+        clientUploadId: clientUploadId ?? null,
+        tags: { create: [...tagCatIds].map((catId) => ({ catId })) },
+      },
+      include: photoInclude,
+    });
+  } catch (error) {
+    await discardStoredImage(key, thumbnailKey);
+    // Lost the race to an identical concurrent upload: return the winner.
+    if (clientUploadId !== undefined && isUniqueViolation(error)) {
+      const winner = await prisma.photo.findUnique({
         where: { clientUploadId },
         include: photoInclude,
       });
-      if (existing) {
-        if (existing.shiftReportId !== shiftReportId) {
-          res.status(409).json({ error: "clientUploadId already used for another report" });
-          return;
-        }
-        res.status(200).json({ photo: existing });
+      if (winner && winner.shiftReportId === shiftReportId && winner.locationId === location.id) {
+        res.status(200).json({ photo: winner });
         return;
       }
     }
+    throw error;
+  }
 
-    let catEntryId: number | undefined;
-    if (req.body.catEntryId !== undefined && req.body.catEntryId !== "") {
-      if (shiftReportId === null) {
-        res.status(400).json({ error: "catEntryId requires a shiftReportId" });
-        return;
-      }
-      catEntryId = Number(req.body.catEntryId);
-      if (!Number.isInteger(catEntryId) || catEntryId <= 0) {
-        res.status(400).json({ error: "Invalid catEntryId" });
-        return;
-      }
-    }
-
-    const catEntry =
-      catEntryId !== undefined
-        ? await prisma.catEntry.findUnique({ where: { id: catEntryId } })
-        : null;
-    if (catEntryId !== undefined && (!catEntry || catEntry.shiftReportId !== shiftReportId)) {
-      res.status(404).json({ error: "Cat entry not found on this report" });
-      return;
-    }
-
-    // Auto-tag the entry's own cat for an Individual entry; a Group entry has no
-    // single "this entry's cat" to derive from, so the client must pass catIds.
-    const tagCatIds = new Set(parseCatIds(req.body.catIds));
-    if (catEntry?.entryType === CatEntryType.Individual && catEntry.catId !== null) {
-      tagCatIds.add(catEntry.catId);
-    }
-
-    if (tagCatIds.size > 0) {
-      const cats = await prisma.cat.findMany({ where: { id: { in: [...tagCatIds] } } });
-      if (cats.length !== tagCatIds.size) {
-        res.status(404).json({ error: "One or more tagged cats not found" });
-        return;
-      }
-    }
-
-    const key = buildImageKey(
-      shiftReportId === null ? "standalone-photos" : `shift-reports/${shiftReportId}`,
-      req.file.originalname,
-    );
-    const thumbnailKey = await storeImage(key, req.file.buffer, contentType, "photos");
-
-    let photo;
-    try {
-      photo = await prisma.photo.create({
-        data: {
-          shiftReportId,
-          uploadedById: session.user.id,
-          catEntryId: catEntryId ?? null,
-          storageKey: key,
-          thumbnailKey,
-          clientUploadId: clientUploadId ?? null,
-          tags: { create: [...tagCatIds].map((catId) => ({ catId })) },
-        },
-        include: photoInclude,
-      });
-    } catch (error) {
-      await discardStoredImage(key, thumbnailKey);
-      // Lost the race to an identical concurrent upload: return the winner.
-      if (clientUploadId !== undefined && isUniqueViolation(error)) {
-        const winner = await prisma.photo.findUnique({
-          where: { clientUploadId },
-          include: photoInclude,
-        });
-        if (winner && winner.shiftReportId === shiftReportId) {
-          res.status(200).json({ photo: winner });
-          return;
-        }
-      }
-      throw error;
-    }
-
-    res.status(201).json({ photo });
-  },
-);
+  res.status(201).json({ photo });
+});
 
 const browseInclude = {
   ...photoInclude,
@@ -219,8 +221,8 @@ function photoFilename(photo: {
   });
 }
 
-router.get("/", requireAuth, async (req, res: Response) => {
-  const where = photoBrowseWhere(req.query);
+router.get("/", async (req, res: Response) => {
+  const where = photoBrowseWhere(req.query, activeLocation(req).id);
   if (!where) {
     res.status(400).json({ error: "Invalid filter value" });
     return;
@@ -242,9 +244,11 @@ router.get("/", requireAuth, async (req, res: Response) => {
 
 // Everyone who has a browsable photo (see visiblePhoto), for the browse view's
 // uploader filter. Includes deactivated users so their photos stay findable.
-router.get("/uploaders", requireAuth, async (_req, res: Response) => {
+router.get("/uploaders", async (req, res: Response) => {
   const uploaders = await prisma.user.findMany({
-    where: { uploadedPhotos: { some: visiblePhoto } },
+    where: {
+      uploadedPhotos: { some: { AND: [visiblePhoto, { locationId: activeLocation(req).id }] } },
+    },
     select: { id: true, name: true },
     orderBy: [{ name: "asc" }, { id: "asc" }],
   });
@@ -253,8 +257,8 @@ router.get("/uploaders", requireAuth, async (_req, res: Response) => {
 
 // Admin-only bulk download of the original files matching the same filter as
 // the browse view. Declared before "/:id/..." routes for clarity.
-router.get("/download-zip", requireAuth, requireAdmin, async (req, res: Response) => {
-  const where = photoBrowseWhere(req.query);
+router.get("/download-zip", requireLocationAdmin, async (req, res: Response) => {
+  const where = photoBrowseWhere(req.query, activeLocation(req).id);
   if (!where) {
     res.status(400).json({ error: "Invalid filter value" });
     return;
@@ -286,10 +290,13 @@ router.get("/download-zip", requireAuth, requireAdmin, async (req, res: Response
   await archive.finalize();
 });
 
-router.get("/:id/download", requireAuth, requireAdmin, async (req, res: Response) => {
+router.get("/:id/download", requireLocationAdmin, async (req, res: Response) => {
   const id = Number(req.params.id);
 
-  const photo = await prisma.photo.findUnique({ where: { id }, include: browseInclude });
+  const photo = await prisma.photo.findUnique({
+    where: { id, locationId: activeLocation(req).id },
+    include: browseInclude,
+  });
   if (!photo) {
     res.status(404).json({ error: "Photo not found" });
     return;
@@ -307,10 +314,25 @@ router.get("/:id/download", requireAuth, requireAdmin, async (req, res: Response
 
 // A short-lived direct-from-bucket URL, so image bytes skip the API entirely.
 // `{ url: null }` means storage can't sign (local disk in dev): use /file.
-router.get("/:id/url", requireAuth, async (req, res: Response) => {
+/**
+ * A photo this location may look at: its own, or one taken at another of the
+ * organization's locations of a cat that has since moved here (shown in that
+ * cat's history). Changing or downloading one stays with its own location.
+ */
+async function findViewablePhoto(id: number, locationId: number) {
+  const photo = await prisma.photo.findUnique({ where: { id } });
+  if (!photo || photo.locationId === locationId) return photo;
+  const tags = await prisma.photoCatTag.findMany({ where: { photoId: photo.id } });
+  const catsHere = await prisma.cat.count({
+    where: { id: { in: tags.map((t) => t.catId) }, locationId },
+  });
+  return catsHere > 0 ? photo : null;
+}
+
+router.get("/:id/url", async (req, res: Response) => {
   const id = Number(req.params.id);
 
-  const photo = await prisma.photo.findUnique({ where: { id } });
+  const photo = await findViewablePhoto(id, activeLocation(req).id);
   if (!photo) {
     res.status(404).json({ error: "Photo not found" });
     return;
@@ -320,10 +342,10 @@ router.get("/:id/url", requireAuth, async (req, res: Response) => {
   res.json({ url });
 });
 
-router.get("/:id/file", requireAuth, async (req, res: Response) => {
+router.get("/:id/file", async (req, res: Response) => {
   const id = Number(req.params.id);
 
-  const photo = await prisma.photo.findUnique({ where: { id } });
+  const photo = await findViewablePhoto(id, activeLocation(req).id);
   if (!photo) {
     res.status(404).json({ error: "Photo not found" });
     return;
@@ -338,16 +360,18 @@ router.get("/:id/file", requireAuth, async (req, res: Response) => {
   sendImageFile(res, file, "inline");
 });
 
-router.put("/:id/tags", requireAuth, async (req, res: Response) => {
+router.put("/:id/tags", async (req, res: Response) => {
   const id = Number(req.params.id);
-  const session = (req as AuthedRequest).session;
+  const user = currentUser(req);
 
-  const photo = await prisma.photo.findUnique({ where: { id } });
+  const photo = await prisma.photo.findUnique({
+    where: { id, locationId: activeLocation(req).id },
+  });
   if (!photo) {
     res.status(404).json({ error: "Photo not found" });
     return;
   }
-  if (photo.uploadedById !== session.user.id && session.user.role !== Role.Admin) {
+  if (photo.uploadedById !== user.id && activeLocation(req).role !== LocationRole.Admin) {
     res.status(403).json({ error: "Only the uploader or an Admin can edit this photo's tags" });
     return;
   }
@@ -356,7 +380,9 @@ router.put("/:id/tags", requireAuth, async (req, res: Response) => {
   if (!data) return;
 
   if (data.catIds.length > 0) {
-    const cats = await prisma.cat.findMany({ where: { id: { in: data.catIds } } });
+    const cats = await prisma.cat.findMany({
+      where: { id: { in: data.catIds }, locationId: photo.locationId },
+    });
     if (cats.length !== data.catIds.length) {
       res.status(404).json({ error: "One or more cats not found" });
       return;
@@ -378,16 +404,18 @@ router.put("/:id/tags", requireAuth, async (req, res: Response) => {
 
 // Same rule as editing tags: the uploader or any Admin. The files are queued
 // in the same transaction and removed by the storage-delete outbox.
-router.delete("/:id", requireAuth, async (req, res: Response) => {
+router.delete("/:id", async (req, res: Response) => {
   const id = Number(req.params.id);
-  const session = (req as AuthedRequest).session;
+  const user = currentUser(req);
 
-  const photo = await prisma.photo.findUnique({ where: { id } });
+  const photo = await prisma.photo.findUnique({
+    where: { id, locationId: activeLocation(req).id },
+  });
   if (!photo) {
     res.status(404).json({ error: "Photo not found" });
     return;
   }
-  if (photo.uploadedById !== session.user.id && session.user.role !== Role.Admin) {
+  if (photo.uploadedById !== user.id && activeLocation(req).role !== LocationRole.Admin) {
     res.status(403).json({ error: "Only the uploader or an Admin can delete this photo" });
     return;
   }

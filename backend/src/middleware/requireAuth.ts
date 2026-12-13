@@ -7,7 +7,18 @@ export interface AuthedRequest extends Request {
   session: NonNullable<Awaited<ReturnType<typeof auth.api.getSession>>>;
 }
 
+/** The signed-in user (only valid after requireAuth or requireLocation). */
+export function currentUser(req: Request): AuthedRequest["session"]["user"] {
+  return (req as unknown as AuthedRequest).session.user;
+}
+
 export async function requireAuth(req: Request, res: Response, next: NextFunction) {
+  // Already authenticated earlier in the chain (e.g. by a router-wide requireLocation).
+  if ((req as Partial<AuthedRequest>).session) {
+    next();
+    return;
+  }
+
   const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
 
   if (!session) {

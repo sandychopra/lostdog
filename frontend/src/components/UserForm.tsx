@@ -7,7 +7,7 @@ import {
   type CreateUserInput,
   type UpdateUserInput,
 } from "shared/schemas/users.ts";
-import { Role } from "shared/constants/role.ts";
+import { LocationRole } from "shared/constants/locationRole.ts";
 import { USER_CATEGORIES, type UserCategory } from "shared/constants/userCategory.ts";
 import { api } from "../lib/api";
 import { Button } from "./ui/button";
@@ -22,7 +22,7 @@ interface UserData {
   id: string;
   name: string;
   email: string;
-  role: Role;
+  role: LocationRole;
   categories: UserCategory[];
 }
 
@@ -42,7 +42,7 @@ export default function UserForm({ user, onSuccess }: UserFormProps) {
     defaultValues: {
       name: user?.name ?? "",
       email: user?.email ?? "",
-      role: user?.role ?? Role.Volunteer,
+      role: user?.role ?? LocationRole.Volunteer,
       categories: user?.categories ?? [],
     },
   });
@@ -53,10 +53,21 @@ export default function UserForm({ user, onSuccess }: UserFormProps) {
         await api.put(`/api/users/${user.id}`, payload);
         return undefined;
       }
-      const { data } = await api.post<{ emailSent: boolean }>("/api/users", payload);
+      const { data } = await api.post<{
+        emailSent: boolean;
+        existingAccount: boolean;
+        user: { name: string; invitePending: boolean };
+      }>("/api/users", payload);
+      // Someone who already uses Biscuits at another location keeps their
+      // account (and the name on it); they're just told about this location.
+      if (data.existingAccount && !data.user.invitePending) {
+        return data.emailSent
+          ? `${data.user.name} already had an account, so they were added here and emailed to let them know.`
+          : `${data.user.name} already had an account and was added here, but the email letting them know couldn't be sent.`;
+      }
       return data.emailSent
         ? `Invite sent to ${payload.email}.`
-        : `${payload.name} was created, but the invite email couldn't be sent. Use "Resend invite" to try again.`;
+        : `${data.user.name} was added, but the invite email couldn't be sent. Use "Resend invite" to try again.`;
     },
     onSuccess: (notice) => {
       queryClient.invalidateQueries({ queryKey: ["users"] });
@@ -98,8 +109,8 @@ export default function UserForm({ user, onSuccess }: UserFormProps) {
         <div className="space-y-2">
           <Label htmlFor="role">Role</Label>
           <NativeSelect id="role" {...form.register("role")}>
-            <NativeSelectOption value={Role.Volunteer}>Volunteer</NativeSelectOption>
-            <NativeSelectOption value={Role.Admin}>Admin</NativeSelectOption>
+            <NativeSelectOption value={LocationRole.Volunteer}>Volunteer</NativeSelectOption>
+            <NativeSelectOption value={LocationRole.Admin}>Admin</NativeSelectOption>
           </NativeSelect>
           <ErrorMessage message={form.formState.errors.role?.message} />
         </div>
@@ -155,8 +166,8 @@ export default function UserForm({ user, onSuccess }: UserFormProps) {
                 ? "Saving..."
                 : "Save Changes"
               : mutation.isPending
-                ? "Creating..."
-                : "Create User"}
+                ? "Adding..."
+                : "Add User"}
           </Button>
         </div>
       </div>

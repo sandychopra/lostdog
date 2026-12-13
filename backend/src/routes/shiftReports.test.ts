@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { ShiftReportStatus } from "shared/constants/shiftReportStatus.ts";
 import { createFakeDb, type FakeDb } from "../test/fakeDb.ts";
-import { fakeRequireAuth, serveRouter } from "../test/routeHarness.ts";
+import { fakeAuthModule, fakeLocationModule, serveRouter } from "../test/routeHarness.ts";
 
 // Every Prisma call goes to an in-memory fake that each test swaps out, and
 // requireAuth reads the user from test headers — no database, no Better Auth.
@@ -9,7 +9,8 @@ let db: FakeDb = createFakeDb();
 mock.module("../lib/prisma.ts", () => ({
   prisma: new Proxy({}, { get: (_t, prop) => (db.client as Record<PropertyKey, unknown>)[prop] }),
 }));
-mock.module("../middleware/requireAuth.ts", () => ({ requireAuth: fakeRequireAuth }));
+mock.module("../middleware/requireAuth.ts", () => fakeAuthModule);
+mock.module("../middleware/requireLocation.ts", () => fakeLocationModule);
 
 const {
   default: router,
@@ -85,15 +86,31 @@ describe("POST /api/shift-reports — one open draft per user", () => {
     expect(res.status).toBe(201);
   });
 
-  test("serializes creates per author with an advisory lock before checking", async () => {
+  test("serializes creates per author and location with an advisory lock before checking", async () => {
     await server.call("POST", "/", alice, draftBody);
 
     expect(db.rawCalls).toEqual([
       expect.objectContaining({
         sql: expect.stringContaining("pg_advisory_xact_lock"),
-        values: [alice.id],
+        values: [`draft:${alice.id}:1`],
       }),
     ]);
+  });
+
+  test("a draft at another location doesn't block a new report here", async () => {
+    seedReport(alice.id, ShiftReportStatus.Draft, { locationId: 2 });
+
+    const res = await server.call("POST", "/", alice, draftBody);
+
+    expect(res.status).toBe(201);
+  });
+
+  test("another location's report is not found", async () => {
+    const elsewhere = seedReport(alice.id, ShiftReportStatus.Submitted, { locationId: 2 });
+
+    const res = await server.call("GET", `/${elsewhere.id}`, alice);
+
+    expect(res.status).toBe(404);
   });
 
   test("requires a signed-in user", async () => {
@@ -320,8 +337,8 @@ describe("withoutMidDayWetFood", () => {
   const entries = [
     { entryType: "Individual", catId: 1, wetFoodAmount: "All", dryFoodAmount: "Some" },
     {
-      entryType: "Group",
-      groupId: 2,
+      entryType: "KennelMates",
+      kennelMatesId: 2,
       dryFoodAmount: "Most",
       catDetails: [{ catId: 3, wetFoodAmount: "Some", foodNotes: "ate treats" }],
     },

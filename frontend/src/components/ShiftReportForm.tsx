@@ -90,15 +90,15 @@ function mapReportToDefaultValues(report: ShiftReport): DraftShiftReportInput {
           }
         : {
             id: entry.id,
-            entryType: CatEntryType.Group,
-            groupId: entry.groupId!,
+            entryType: CatEntryType.KennelMates,
+            kennelMatesId: entry.kennelMatesId!,
             fecalScores: entry.fecalScores,
             fecalEmpty: entry.fecalEmpty,
             pee: entry.pee,
             peePoopNotes: entry.peePoopNotes ?? "",
             dryFoodAmount: entry.dryFoodAmount ?? undefined,
             foodNotes: entry.foodNotes ?? "",
-            catDetails: entry.groupDetails.map((detail) => ({
+            catDetails: entry.kennelMatesDetails.map((detail) => ({
               catId: detail.catId,
               wetFoodAmount: detail.wetFoodAmount ?? undefined,
               foodNotes: detail.foodNotes ?? "",
@@ -480,17 +480,19 @@ export default function ShiftReportForm({
     };
   }
 
-  function groupEntry(groupId: number): DraftShiftReportInput["catEntries"][number] {
-    const group = (kennels ?? []).flatMap((k) => k.groups).find((g) => g.id === groupId);
+  function kennelMatesEntry(kennelMatesId: number): DraftShiftReportInput["catEntries"][number] {
+    const kennelMates = (kennels ?? [])
+      .flatMap((k) => k.kennelMates)
+      .find((g) => g.id === kennelMatesId);
     return {
-      entryType: CatEntryType.Group,
-      groupId,
+      entryType: CatEntryType.KennelMates,
+      kennelMatesId,
       fecalScores: [],
       fecalEmpty: false,
       pee: null,
       peePoopNotes: "",
       foodNotes: "",
-      catDetails: (group?.cats ?? []).map((c) => ({
+      catDetails: (kennelMates?.cats ?? []).map((c) => ({
         catId: c.id,
         foodNotes: "",
       })),
@@ -512,8 +514,9 @@ export default function ShiftReportForm({
       for (const cat of kennel.cats) {
         if (inCareIds.has(cat.id)) entries.push(individualEntry(cat.id));
       }
-      for (const group of kennel.groups) {
-        if (group.cats.some((c) => inCareIds.has(c.id))) entries.push(groupEntry(group.id));
+      for (const kennelMates of kennel.kennelMates) {
+        if (kennelMates.cats.some((c) => inCareIds.has(c.id)))
+          entries.push(kennelMatesEntry(kennelMates.id));
       }
     }
     if (entries.length > 0) catEntries.append(entries);
@@ -548,21 +551,21 @@ export default function ShiftReportForm({
       .map((e) => e.catId)
       .filter((id): id is number => id !== undefined),
   );
-  const usedGroupIds = new Set(
+  const usedKennelMatesIds = new Set(
     catEntryValues
-      .filter((e) => e.entryType === CatEntryType.Group)
-      .map((e) => e.groupId)
+      .filter((e) => e.entryType === CatEntryType.KennelMates)
+      .map((e) => e.kennelMatesId)
       .filter((id): id is number => id !== undefined),
   );
   const pickerOptions = [
     ...(cats ?? [])
-      .filter((c) => c.groupId === null && !usedCatIds.has(c.id))
+      .filter((c) => c.kennelMatesId === null && !usedCatIds.has(c.id))
       .map((c) => ({ value: `cat:${c.id}`, label: c.name })),
     ...(kennels ?? [])
-      .flatMap((k) => k.groups)
-      .filter((g) => g.cats.length > 0 && !usedGroupIds.has(g.id))
+      .flatMap((k) => k.kennelMates)
+      .filter((g) => g.cats.length > 0 && !usedKennelMatesIds.has(g.id))
       .map((g) => ({
-        value: `group:${g.id}`,
+        value: `kennelMates:${g.id}`,
         label: `${g.cats.map((c) => c.name).join(" / ")} (kennel mates)`,
       })),
   ].sort((a, b) => a.label.localeCompare(b.label));
@@ -571,7 +574,7 @@ export default function ShiftReportForm({
     if (!value) return;
     const [kind, idStr] = value.split(":");
     const id = Number(idStr);
-    catEntries.append(kind === "cat" ? individualEntry(id) : groupEntry(id));
+    catEntries.append(kind === "cat" ? individualEntry(id) : kennelMatesEntry(id));
     setPickerValue("");
   }
 

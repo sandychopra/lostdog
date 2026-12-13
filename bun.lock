@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "lostdog",
+      "name": "biscuits",
       "devDependencies": {
         "@eslint/js": "^10.0.1",
         "eslint": "^9",

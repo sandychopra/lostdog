@@ -3,7 +3,6 @@ import { shiftTypeLabel } from "shared/constants/shiftType.ts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { Download, Pencil } from "lucide-react";
-import { Role } from "shared/constants/role.ts";
 import { api } from "../lib/api";
 import { authClient } from "../lib/auth-client";
 import { downloadFromApi } from "../lib/download";
@@ -28,6 +27,7 @@ import { NativeSelect, NativeSelectOption } from "./ui/native-select";
 import { Input } from "./ui/input";
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
 import { Card } from "./ui/card";
+import { useIsLocationAdmin } from "../lib/location";
 
 const PHOTO_PAGE_SIZE_OPTIONS = [24, 48, 96] as const;
 const DEFAULT_PHOTO_PAGE_SIZE = 48;
@@ -180,7 +180,7 @@ function catFitsScope(cat: CatOption, scope: PhotoScope): boolean {
 
 export default function PhotosPage() {
   const { data: session } = authClient.useSession();
-  const isAdmin = session?.user.role === Role.Admin;
+  const isAdmin = useIsLocationAdmin();
   const myId = session?.user.id;
 
   const [scope, setScope] = useState<PhotoScope>("current");

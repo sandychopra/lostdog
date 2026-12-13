@@ -48,7 +48,7 @@ interface MedicalNotesListProps {
 }
 
 function kennelNumberOf(cat: Cat | undefined): number | undefined {
-  return cat?.kennel?.number ?? cat?.group?.kennel?.number;
+  return cat?.kennel?.number ?? cat?.kennelMates?.kennel?.number;
 }
 
 function MedicalNoteCard({

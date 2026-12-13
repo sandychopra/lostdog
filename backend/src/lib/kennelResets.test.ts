@@ -44,7 +44,7 @@ describe("isKennelOccupied", () => {
   });
 
   test("a group occupies its kennel", async () => {
-    db.insert("group", { kennelId: kennel.id });
+    db.insert("kennelMates", { kennelId: kennel.id });
     expect(await isKennelOccupied(db.tx, kennel.id)).toBe(true);
   });
 });

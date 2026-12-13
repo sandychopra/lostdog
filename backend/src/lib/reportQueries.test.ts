@@ -81,8 +81,8 @@ describe("reportsInvolvingCat", () => {
     expect(where.OR).toHaveLength(6);
     for (const relation of [
       "catEntries",
-      "groupDetails",
-      "group",
+      "kennelMatesDetails",
+      "kennelMates",
       "meetAndGreets",
       "playGroups",
       "medicalNotes",

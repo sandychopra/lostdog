@@ -13,26 +13,36 @@ export class InvalidKennelMoveError extends Error {}
 
 type Tx = Prisma.TransactionClient;
 
-/** Creates a KennelMoveRequest and its triggering Notification together. */
+/** Creates a KennelMoveRequest and its triggering Notification together, in the kennels' location. */
 export async function createKennelMoveRequest(
   tx: Tx,
   args: {
     catId?: number;
-    groupId?: number;
+    kennelMatesId?: number;
     fromKennelId: number;
     toKennelId: number;
     reason?: string;
     requestedById: string;
   },
 ) {
+  const [from, to] = await Promise.all([
+    tx.kennel.findUniqueOrThrow({ where: { id: args.fromKennelId }, select: { locationId: true } }),
+    tx.kennel.findUniqueOrThrow({ where: { id: args.toKennelId }, select: { locationId: true } }),
+  ]);
+  if (from.locationId !== to.locationId) {
+    throw new InvalidKennelMoveError("Both kennels must be in the same location");
+  }
+  const locationId = from.locationId;
+
   const notification = await tx.notification.create({
-    data: { type: NotificationType.KennelMoveRequested, catId: args.catId ?? null },
+    data: { locationId, type: NotificationType.KennelMoveRequested, catId: args.catId ?? null },
   });
 
   return tx.kennelMoveRequest.create({
     data: {
+      locationId,
       catId: args.catId ?? null,
-      groupId: args.groupId ?? null,
+      kennelMatesId: args.kennelMatesId ?? null,
       fromKennelId: args.fromKennelId,
       toKennelId: args.toKennelId,
       reason: args.reason ?? null,
@@ -58,7 +68,8 @@ export async function completeKennelMoveRequest(
   const currentKennelId =
     request.catId !== null
       ? (await tx.cat.findUniqueOrThrow({ where: { id: request.catId } })).kennelId
-      : (await tx.group.findUniqueOrThrow({ where: { id: request.groupId! } })).kennelId;
+      : (await tx.kennelMates.findUniqueOrThrow({ where: { id: request.kennelMatesId! } }))
+          .kennelId;
   if (currentKennelId !== request.fromKennelId) {
     throw new InvalidKennelMoveError(
       `Kennel move request ${request.id}'s occupant is no longer in the source kennel`,
@@ -72,8 +83,8 @@ export async function completeKennelMoveRequest(
   if (request.catId !== null) {
     await tx.cat.update({ where: { id: request.catId }, data: { kennelId: request.toKennelId } });
   } else {
-    await tx.group.update({
-      where: { id: request.groupId! },
+    await tx.kennelMates.update({
+      where: { id: request.kennelMatesId! },
       data: { kennelId: request.toKennelId },
     });
   }
@@ -82,7 +93,7 @@ export async function completeKennelMoveRequest(
   await markKennelOccupied(tx, request.toKennelId, args.actorId);
   await logOccupantMoved(tx, {
     catId: request.catId,
-    groupId: request.groupId,
+    kennelMatesId: request.kennelMatesId,
     fromKennelId: request.fromKennelId,
     toKennelId: request.toKennelId,
     actorId: args.actorId,
@@ -142,7 +153,7 @@ export async function moveOccupantBack(
   tx: Tx,
   args: {
     catId: number | null;
-    groupId: number | null;
+    kennelMatesId: number | null;
     /** Where the occupant was before the move, and goes back to. */
     fromKennelId: number;
     /** Where the move put it. */
@@ -155,7 +166,8 @@ export async function moveOccupantBack(
       ? await tx.cat
           .findUniqueOrThrow({ where: { id: args.catId } })
           .then((cat) => (cat.active ? cat.kennelId : null))
-      : ((await tx.group.findUnique({ where: { id: args.groupId! } }))?.kennelId ?? null);
+      : ((await tx.kennelMates.findUnique({ where: { id: args.kennelMatesId! } }))?.kennelId ??
+        null);
   if (currentKennelId !== args.toKennelId) {
     throw new InvalidKennelMoveError("Can't undo — it has moved again or left since");
   }
@@ -171,7 +183,10 @@ export async function moveOccupantBack(
   if (args.catId !== null) {
     await tx.cat.update({ where: { id: args.catId }, data: { kennelId: args.fromKennelId } });
   } else {
-    await tx.group.update({ where: { id: args.groupId! }, data: { kennelId: args.fromKennelId } });
+    await tx.kennelMates.update({
+      where: { id: args.kennelMatesId! },
+      data: { kennelId: args.fromKennelId },
+    });
   }
   await markKennelOccupied(tx, args.fromKennelId, args.actorId);
 
@@ -186,7 +201,7 @@ export async function moveOccupantBack(
 
   await logOccupantMoved(tx, {
     catId: args.catId,
-    groupId: args.groupId,
+    kennelMatesId: args.kennelMatesId,
     fromKennelId: args.toKennelId,
     toKennelId: args.fromKennelId,
     actorId: args.actorId,
@@ -212,7 +227,7 @@ export async function uncompleteKennelMoveRequest(
 
   await moveOccupantBack(tx, {
     catId: request.catId,
-    groupId: request.groupId,
+    kennelMatesId: request.kennelMatesId,
     fromKennelId: request.fromKennelId,
     toKennelId: request.toKennelId,
     actorId: args.actorId,

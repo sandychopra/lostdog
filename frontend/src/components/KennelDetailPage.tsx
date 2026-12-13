@@ -41,7 +41,7 @@ export default function KennelDetailPage() {
               </Badge>
             )}
           </div>
-          {(kennel.cats.length > 0 || kennel.groups.length === 0) && (
+          {(kennel.cats.length > 0 || kennel.kennelMates.length === 0) && (
             <p className="text-sm">
               <span className="text-muted-foreground">Occupant: </span>
               {kennel.cats.map((cat, i) => (
@@ -55,11 +55,11 @@ export default function KennelDetailPage() {
               {occupantLabel(kennel) === "—" && "—"}
             </p>
           )}
-          {kennel.groups.map((group) => (
-            <p key={group.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+          {kennel.kennelMates.map((kennelMates) => (
+            <p key={kennelMates.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
               <span className="text-muted-foreground">Kennel mates:</span>
               <span>
-                {group.cats.map((cat, i) => (
+                {kennelMates.cats.map((cat, i) => (
                   <span key={cat.id}>
                     {i > 0 && ", "}
                     <Link to={`/cats/${cat.id}`} className="text-blue hover:underline">
@@ -68,7 +68,7 @@ export default function KennelDetailPage() {
                   </span>
                 ))}
               </span>
-              {group.bonded && <Badge variant="secondary">Bonded pair</Badge>}
+              {kennelMates.bonded && <Badge variant="secondary">Bonded pair</Badge>}
             </p>
           ))}
           <p className="text-sm">

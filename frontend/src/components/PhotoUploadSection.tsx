@@ -6,9 +6,9 @@ import PhotoTagEditor from "./PhotoTagEditor";
 import PhotoViewer, { type PhotoViewerItem } from "./PhotoViewer";
 import DeletePhotoButton from "./DeletePhotoButton";
 import { buttonVariants } from "./ui/button";
-import { Role } from "shared/constants/role.ts";
 import { authClient } from "../lib/auth-client";
 import { cn } from "../lib/utils";
+import { useIsLocationAdmin } from "../lib/location";
 
 // crypto.randomUUID only exists in secure contexts; getRandomValues works on a
 // plain-http LAN address too (e.g. testing on a phone).
@@ -132,7 +132,8 @@ function UploadedThumb({
 }) {
   const [editingTags, setEditingTags] = useState(false);
   const { data: session } = authClient.useSession();
-  const canDelete = session?.user.role === Role.Admin || photo.uploadedBy.id === session?.user.id;
+  const isAdmin = useIsLocationAdmin();
+  const canDelete = isAdmin || photo.uploadedBy.id === session?.user.id;
 
   return (
     <div className="relative w-28 rounded-md border border-input p-1.5">

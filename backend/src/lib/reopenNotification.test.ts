@@ -34,7 +34,7 @@ describe("reopenNotification", () => {
     const card = closedCard(NotificationType.KennelMoveRequested, cat.id);
     const move = db.insert("kennelMoveRequest", {
       catId: cat.id,
-      groupId: null,
+      kennelMatesId: null,
       fromKennelId: kennel.id,
       toKennelId: otherKennel.id,
       notificationId: card.id,
@@ -57,7 +57,7 @@ describe("reopenNotification", () => {
     const card = closedCard(NotificationType.KennelMoveRequested, cat.id);
     db.insert("kennelMoveRequest", {
       catId: cat.id,
-      groupId: null,
+      kennelMatesId: null,
       fromKennelId: kennel.id,
       toKennelId: otherKennel.id,
       notificationId: card.id,
@@ -148,7 +148,7 @@ describe("reopenNotification", () => {
       active: false,
       status: CatStatus.Available,
     });
-    const card = closedCard(NotificationType.ReturnedToRcc, cat.id);
+    const card = closedCard(NotificationType.ReturnedToPartner, cat.id);
     const sign = db.insert("signTask", {
       catId: cat.id,
       kennelId: kennel.id,

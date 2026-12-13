@@ -29,6 +29,7 @@ beforeEach(() => {
 // The scope's own example: "reset kennel 5 → move Pepsi to kennel 5 → reset kennel 6".
 async function postScopeExample() {
   const checklist = await createChecklistTasks(db.tx, {
+    locationId: 1,
     createdById: ADMIN,
     actions: [
       { actionType: ChecklistActionType.ResetKennel, kennelId: kennel5.id },
@@ -61,6 +62,7 @@ describe("createChecklistTasks", () => {
 
   test("fills unused targets with null", async () => {
     const checklist = await createChecklistTasks(db.tx, {
+      locationId: 1,
       createdById: ADMIN,
       actions: [{ actionType: ChecklistActionType.FreeText, description: "Sweep the floor" }],
     });
@@ -68,7 +70,7 @@ describe("createChecklistTasks", () => {
     expect((checklist.actions as Row[])[0]).toMatchObject({
       kennelId: null,
       catId: null,
-      groupId: null,
+      kennelMatesId: null,
       description: "Sweep the floor",
       completed: false,
     });
@@ -139,6 +141,7 @@ describe("completeChecklistAction side effects", () => {
 
   test("a move step into an occupied kennel is rejected", async () => {
     const checklist = await createChecklistTasks(db.tx, {
+      locationId: 1,
       createdById: ADMIN,
       actions: [{ actionType: ChecklistActionType.MoveCat, kennelId: kennel5.id, catId: pepsi.id }],
     });
@@ -151,23 +154,29 @@ describe("completeChecklistAction side effects", () => {
   });
 
   test("a move step can move a group", async () => {
-    const group = db.insert("group", { kennelId: kennel6.id });
-    db.insert("cat", { groupId: group.id });
+    const kennelMates = db.insert("kennelMates", { kennelId: kennel6.id });
+    db.insert("cat", { kennelMatesId: kennelMates.id });
     pepsi.kennelId = null;
     const checklist = await createChecklistTasks(db.tx, {
+      locationId: 1,
       createdById: ADMIN,
       actions: [
-        { actionType: ChecklistActionType.MoveCat, kennelId: kennel5.id, groupId: group.id },
+        {
+          actionType: ChecklistActionType.MoveCat,
+          kennelId: kennel5.id,
+          kennelMatesId: kennelMates.id,
+        },
       ],
     });
 
     await complete((checklist.actions as Row[])[0]!);
 
-    expect(group.kennelId).toBe(kennel5.id);
+    expect(kennelMates.kennelId).toBe(kennel5.id);
   });
 
   test("a free-text step has no side effect beyond being checked off", async () => {
     const checklist = await createChecklistTasks(db.tx, {
+      locationId: 1,
       createdById: ADMIN,
       actions: [{ actionType: ChecklistActionType.FreeText, description: "Sweep" }],
     });
@@ -180,6 +189,7 @@ describe("completeChecklistAction side effects", () => {
 
   test("a reset step on a kennel that's still occupied is rejected", async () => {
     const checklist = await createChecklistTasks(db.tx, {
+      locationId: 1,
       createdById: ADMIN,
       actions: [{ actionType: ChecklistActionType.ResetKennel, kennelId: kennel6.id }],
     });
@@ -242,6 +252,7 @@ describe("uncompleteChecklistAction", () => {
 
   test("rejects undoing a step when a later step is already done", async () => {
     const checklist = await createChecklistTasks(db.tx, {
+      locationId: 1,
       createdById: ADMIN,
       actions: [
         { actionType: ChecklistActionType.FreeText, description: "Sweep" },
