@@ -23,7 +23,8 @@ export default function FormSection({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex min-w-0 items-center gap-2">
           <span className="truncate text-lg font-semibold">{title}</span>
-          <Badge variant="secondary">{count}</Badge>
+          {/* An empty section is plain to see; a "0" badge on each was noise. */}
+          {count !== 0 && <Badge variant="secondary">{count}</Badge>}
         </h2>
         {headerExtra}
       </div>

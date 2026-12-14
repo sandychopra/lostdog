@@ -28,6 +28,7 @@ import {
 } from "./ui/alert-dialog";
 import {
   formatReportDate,
+  formatReportDay,
   splitShiftPositionLabel,
   SHIFT_REPORT_STATUS_LABELS,
   shiftReportStatusBadgeVariant,
@@ -77,8 +78,10 @@ export default function ShiftReportHeader({ report, mode }: ShiftReportHeaderPro
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-3xl font-bold">
-              {formatReportDate(report.date)} — {shiftTypeLabel(report.shiftType)}
+            <h1 className="text-2xl font-bold sm:text-3xl">
+              {report.shiftType
+                ? `${shiftTypeLabel(report.shiftType)}, ${formatReportDay(report.date)}`
+                : formatReportDay(report.date)}
             </h1>
             <Badge variant={shiftReportStatusBadgeVariant(report.status)}>
               {SHIFT_REPORT_STATUS_LABELS[report.status]}

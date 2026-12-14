@@ -198,7 +198,15 @@ export default function CatEntryCard({
       </DropdownMenu>
 
       <Dialog open={editing} onOpenChange={(open) => (open ? setEditing(true) : closeEditor())}>
-        <DialogContent className="max-w-lg">
+        {/* Focus the dialog itself, not its first choice: a focus ring on
+            "None" read as if it were already picked. */}
+        <DialogContent
+          className="max-w-lg"
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            (e.currentTarget as HTMLElement).focus();
+          }}
+        >
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 pr-6">
               {kennelNumber !== undefined && (
