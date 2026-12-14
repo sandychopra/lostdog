@@ -67,10 +67,12 @@ export function initialsOf(name: string | undefined): string {
 }
 
 /**
- * The navy banner with a gold rule, framed like the Biscuits logo. On
- * phones it only identifies the app and the location, with the location menu
- * (navigation is the bottom bar); from md up it also carries the nav links and "New Report" (or "Edit Draft" when the user has
- * an open draft).
+ * The navy banner with a gold rule, framed like the Biscuits logo. On phones
+ * and iPads in portrait it only identifies the app and the location, with the
+ * location menu (navigation is the bottom bar); from lg (1024px) up it also
+ * carries the nav links and "New Report" (or "Edit Draft" when the user has an
+ * open draft). The six links need about 480px, so below lg they'd run under
+ * the button.
  */
 export default function Navbar() {
   const { data: session } = authClient.useSession();
@@ -98,16 +100,16 @@ export default function Navbar() {
             <Link
               to="/"
               tabIndex={-1}
-              className="font-display text-2xl leading-none font-bold tracking-tight md:hidden lg:inline"
+              className="font-display text-2xl leading-none font-bold tracking-tight"
             >
               Biscuits
             </Link>
             {/* Which location the whole app is showing, and the menu to change it. */}
-            {session && <LocationSwitcher className="max-w-48 md:max-w-36 lg:max-w-48" />}
+            {session && <LocationSwitcher className="max-w-48 lg:max-w-40" />}
           </div>
         </div>
 
-        <div className="hidden min-w-0 flex-1 items-center gap-1 md:flex">
+        <div className="hidden min-w-0 flex-1 items-center gap-1 lg:flex">
           {items.map((item) => (
             <NavLink
               key={item.to}
@@ -131,7 +133,7 @@ export default function Navbar() {
               to={reportShortcut.to}
               className={cn(
                 buttonVariants(),
-                "hidden bg-white font-bold text-navy hover:bg-cream focus-visible:ring-2 focus-visible:ring-gold focus-visible:outline-none md:inline-flex",
+                "hidden bg-white font-bold text-navy hover:bg-cream focus-visible:ring-2 focus-visible:ring-gold focus-visible:outline-none lg:inline-flex",
               )}
             >
               <ReportIcon className="size-4" />
@@ -140,11 +142,11 @@ export default function Navbar() {
           )}
           {session && (
             <>
-              {/* Same menu on every screen size; on phones the 44px trigger is a comfortable tap target around the 36px circle. */}
+              {/* Same menu on every screen size; below lg the 44px trigger is a comfortable tap target around the 36px circle. */}
               <DropdownMenu>
                 <DropdownMenuTrigger
                   aria-label={`Account menu for ${session.user.name}`}
-                  className="group grid size-11 cursor-pointer place-content-center rounded-full focus-visible:outline-none md:size-9"
+                  className="group grid size-11 cursor-pointer place-content-center rounded-full focus-visible:outline-none lg:size-9"
                 >
                   <span className="grid size-9 place-content-center rounded-full bg-white/15 text-sm font-bold group-hover:bg-white/25 group-focus-visible:ring-2 group-focus-visible:ring-gold">
                     {initialsOf(session.user.name)}
