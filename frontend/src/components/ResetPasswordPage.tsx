@@ -1,4 +1,5 @@
 import { useForm } from "react-hook-form";
+import { PasswordInput } from "./PasswordInput";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { resetPasswordSchema, type ResetPasswordInput } from "shared/schemas/users.ts";
@@ -69,9 +70,8 @@ export default function ResetPasswordPage() {
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="newPassword">New password</Label>
-          <Input
+          <PasswordInput
             id="newPassword"
-            type="password"
             autoComplete="new-password"
             placeholder="Minimum 8 characters"
             aria-invalid={!!errors.newPassword}
@@ -81,9 +81,8 @@ export default function ResetPasswordPage() {
         </div>
         <div className="space-y-2">
           <Label htmlFor="confirmPassword">Confirm new password</Label>
-          <Input
+          <PasswordInput
             id="confirmPassword"
-            type="password"
             autoComplete="new-password"
             aria-invalid={!!errors.confirmPassword}
             {...register("confirmPassword")}
