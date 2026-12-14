@@ -73,8 +73,11 @@ describe("UsersPage", () => {
     renderWithQuery(<UsersPage />);
 
     await user.click(
-      within(await screen.findByRole("table")).getByLabelText("Deactivate Vera Volunteer"),
+      within(await screen.findByRole("table")).getByRole("button", {
+        name: "Actions for Vera Volunteer",
+      }),
     );
+    await user.click(screen.getByRole("menuitem", { name: "Deactivate" }));
     expect(screen.getByText(/Vera Volunteer won.t be able to sign in/)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Deactivate" }));
@@ -137,7 +140,8 @@ describe("UsersPage", () => {
 
     const table = within(await screen.findByRole("table"));
     expect(await table.findByText("Invite pending")).toBeInTheDocument();
-    await user.click(table.getByLabelText("Resend invite to Nina New"));
+    await user.click(table.getByRole("button", { name: "Actions for Nina New" }));
+    await user.click(screen.getByRole("menuitem", { name: "Resend invite" }));
     expect(screen.getByText(/valid for 7 days/)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Send" }));
@@ -154,7 +158,8 @@ describe("UsersPage", () => {
     renderWithQuery(<UsersPage />);
 
     const table = within(await screen.findByRole("table"));
-    await user.click(await table.findByLabelText("Send password reset link to Vera Volunteer"));
+    await user.click(await table.findByRole("button", { name: "Actions for Vera Volunteer" }));
+    await user.click(screen.getByRole("menuitem", { name: "Send password reset link" }));
     expect(screen.getByText(/valid for 24 hours/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Send" }));
 

@@ -60,7 +60,7 @@ export default function KennelStatusList({ form, kennelOptions }: KennelStatusLi
   return (
     <FormSection
       title="Kennel Status"
-      count={`${readyCount}/${orderedFields.length}`}
+      count={`${readyCount} empty`}
       anchorId="section-kennel-status"
     >
       <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3">

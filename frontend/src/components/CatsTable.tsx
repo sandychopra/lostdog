@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { formatWhen } from "../lib/notifications";
 import { useQuery } from "@tanstack/react-query";
 import Pagination from "./Pagination";
 import { useClientPagination } from "../lib/usePagination";
@@ -15,7 +16,7 @@ import {
   MapPin,
 } from "lucide-react";
 import { DewormerStatus } from "shared/constants/dewormerStatus.ts";
-import { CatStatus } from "shared/constants/catStatus.ts";
+import { CatStatus, CAT_STATUS_LABELS } from "shared/constants/catStatus.ts";
 import { VALID_STATUS_TRANSITIONS } from "shared/constants/catStatusTransitions.ts";
 import { api } from "../lib/api";
 import { cn } from "../lib/utils";
@@ -119,21 +120,18 @@ interface CatsTableProps extends CatActionHandlers {
   onClearFilters?: () => void;
 }
 
-export const CAT_STATUS_LABELS: Record<CatStatus, string> = {
-  [CatStatus.Available]: "Available",
-  [CatStatus.PendingAdoption]: "Pending Adoption",
-  [CatStatus.Adopted]: "Adopted",
-  [CatStatus.PickedUp]: "Picked Up",
-};
+export { CAT_STATUS_LABELS };
 
 export function catStatusBadgeVariant(
   status: CatStatus,
-): "default" | "outline" | "warning" | "secondary" {
+): "default" | "outline" | "info" | "secondary" {
   switch (status) {
     case CatStatus.Available:
       return "outline";
+    // Not gold: gold means something needs doing, and a pending adoption is
+    // just a status.
     case CatStatus.PendingAdoption:
-      return "warning";
+      return "info";
     case CatStatus.Adopted:
       return "default";
     case CatStatus.PickedUp:
@@ -432,9 +430,7 @@ function CatFlags({ cat }: { cat: Cat }) {
       {(cat.pickupAt || cat.litter) && (
         <div className="flex flex-col gap-1 text-sm">
           {cat.pickupAt && (
-            <span className="text-muted-foreground">
-              Pickup: {new Date(cat.pickupAt).toLocaleString()}
-            </span>
+            <span className="text-muted-foreground">Pickup: {formatWhen(cat.pickupAt)}</span>
           )}
           {cat.litter && (
             <span className="text-muted-foreground">Siblings: {siblingsLabel(cat)}</span>

@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router";
+import { cn } from "../lib/utils";
+import { PhoneFiltersButton, usePhoneFilters } from "./PhoneFilters";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { authClient } from "../lib/auth-client";
@@ -13,8 +16,11 @@ import { usePageSize } from "../lib/usePagination";
 import AppLayout from "./AppLayout";
 
 export default function ShiftReportsPage() {
-  const [catId, setCatId] = useState("");
-  const [kennelId, setKennelId] = useState("");
+  // Other pages can open this one already filtered, e.g. a kennel's page
+  // links to ?kennelId=3. Read once; the filters are ordinary state after.
+  const [searchParams] = useSearchParams();
+  const [catId, setCatId] = useState(() => searchParams.get("catId") ?? "");
+  const [kennelId, setKennelId] = useState(() => searchParams.get("kennelId") ?? "");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [authorId, setAuthorId] = useState<string | null>(null);
@@ -59,6 +65,7 @@ export default function ShiftReportsPage() {
     ...(authorId && { authorId }),
   };
   const hasFilters = Object.keys(filters).length > 0;
+  const phoneFilters = usePhoneFilters();
 
   function resetPaging<T>(setter: (v: T) => void) {
     return (v: T) => {
@@ -72,7 +79,12 @@ export default function ShiftReportsPage() {
       <h1 className="mb-6 text-3xl font-bold">Shift Reports</h1>
 
       <div className="mb-6 flex flex-wrap items-end gap-3">
-        <div className="w-full space-y-1 sm:w-auto">
+        <PhoneFiltersButton
+          open={phoneFilters.open}
+          onToggle={phoneFilters.toggle}
+          activeCount={Object.keys(filters).length}
+        />
+        <div className={cn("w-full space-y-1 sm:w-auto", phoneFilters.hiddenClass)}>
           <Label htmlFor="filterCat">Cat</Label>
           <NativeSelect
             id="filterCat"
@@ -88,7 +100,7 @@ export default function ShiftReportsPage() {
             ))}
           </NativeSelect>
         </div>
-        <div className="w-full space-y-1 sm:w-auto">
+        <div className={cn("w-full space-y-1 sm:w-auto", phoneFilters.hiddenClass)}>
           <Label htmlFor="filterKennel">Kennel</Label>
           <NativeSelect
             id="filterKennel"
@@ -105,7 +117,7 @@ export default function ShiftReportsPage() {
             ))}
           </NativeSelect>
         </div>
-        <div className="w-full space-y-1 sm:w-auto">
+        <div className={cn("w-full space-y-1 sm:w-auto", phoneFilters.hiddenClass)}>
           <Label htmlFor="filterAuthor">Submitted by</Label>
           <FilterCombobox
             id="filterAuthor"
@@ -119,7 +131,7 @@ export default function ShiftReportsPage() {
             clearLabel="Clear submitted by"
           />
         </div>
-        <div className="w-full space-y-1 sm:w-auto">
+        <div className={cn("w-full space-y-1 sm:w-auto", phoneFilters.hiddenClass)}>
           <Label htmlFor="filterFrom">From</Label>
           <Input
             id="filterFrom"
@@ -129,7 +141,7 @@ export default function ShiftReportsPage() {
             onChange={(e) => resetPaging(setFrom)(e.target.value)}
           />
         </div>
-        <div className="w-full space-y-1 sm:w-auto">
+        <div className={cn("w-full space-y-1 sm:w-auto", phoneFilters.hiddenClass)}>
           <Label htmlFor="filterTo">To</Label>
           <Input
             id="filterTo"

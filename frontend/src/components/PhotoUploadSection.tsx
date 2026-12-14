@@ -274,7 +274,7 @@ export default function PhotoUploadSection({
             }}
           />
           <ImageIcon className="h-4 w-4" />
-          Choose from Library
+          From library
         </label>
         <label className={cn(buttonVariants({ variant: "outline" }), "flex-1 sm:flex-none")}>
           <input

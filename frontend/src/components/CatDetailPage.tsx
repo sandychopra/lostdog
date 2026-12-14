@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { formatWhen } from "../lib/notifications";
 import { useQuery } from "@tanstack/react-query";
 import { shiftTypeLabel } from "shared/constants/shiftType.ts";
 import { formatFecalScore } from "shared/constants/fecalScore.ts";
@@ -223,10 +224,7 @@ export default function CatDetailPage() {
               }
             />
             <Detail label="Needs probiotic" value={cat.needsProbiotic ? "Yes" : null} />
-            <Detail
-              label="Pickup"
-              value={cat.pickupAt ? new Date(cat.pickupAt).toLocaleString() : null}
-            />
+            <Detail label="Pickup" value={cat.pickupAt ? formatWhen(cat.pickupAt) : null} />
             {cat.kennelMates && cat.kennelMates.cats.some((c) => c.id !== cat.id) && (
               <p>
                 <span className="text-muted-foreground">Kennel mates: </span>

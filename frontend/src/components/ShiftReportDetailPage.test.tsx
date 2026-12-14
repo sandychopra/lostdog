@@ -122,8 +122,8 @@ describe("ShiftReportDetailPage", () => {
     await screen.findByRole("heading", { name: "Litter Box" });
     // Kennel status lists only Empty and Needs reset kennels.
     const kennels = section("Kennel Status");
-    expect(kennels).toHaveTextContent("#1: Empty");
-    expect(kennels).toHaveTextContent("#3: Needs reset");
+    expect(within(kennels).getByLabelText("Kennel 1: Empty")).toBeInTheDocument();
+    expect(within(kennels).getByLabelText("Kennel 3: Needs reset")).toBeInTheDocument();
     expect(kennels).not.toHaveTextContent("Occupied");
 
     const litterBox = within(section("Litter Box"));

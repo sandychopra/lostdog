@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { formatWhen } from "../lib/notifications";
 import type { ActivityEntityType } from "shared/constants/activityLog.ts";
 import { api } from "../lib/api";
 import ErrorAlert from "./ErrorAlert";
@@ -47,9 +48,7 @@ export default function ActivitySection({
         <ul className="divide-y rounded-md border text-sm">
           {data.map((entry) => (
             <li key={entry.id} className="flex flex-wrap items-baseline gap-x-3 px-3 py-2">
-              <span className="text-muted-foreground">
-                {new Date(entry.createdAt).toLocaleString()}
-              </span>
+              <span className="text-muted-foreground">{formatWhen(entry.createdAt)}</span>
               <span className="font-medium">{entry.actor?.name ?? "System"}</span>
               <span>
                 {entry.action}: {entry.description}
