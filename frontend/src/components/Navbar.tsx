@@ -94,11 +94,11 @@ export default function Navbar() {
           >
             <img src="/logo-mark.png" alt="" className="size-16" />
           </Link>
-          <div className="flex min-w-0 flex-col leading-tight">
+          <div className="flex min-w-0 flex-col gap-1 leading-tight">
             <Link
               to="/"
               tabIndex={-1}
-              className="font-display text-[1.05rem] font-semibold tracking-tight md:hidden lg:inline"
+              className="font-display text-2xl leading-none font-bold tracking-tight md:hidden lg:inline"
             >
               Biscuits
             </Link>

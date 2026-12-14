@@ -50,7 +50,7 @@ export default function LocationSwitcher({ className }: { className?: string }) 
     return (
       <span
         className={cn(
-          "flex min-w-0 items-center gap-1 text-sm font-semibold text-white",
+          "flex min-w-0 items-center gap-1 text-sm font-medium text-white/90",
           className,
         )}
       >
@@ -64,7 +64,7 @@ export default function LocationSwitcher({ className }: { className?: string }) 
       <DropdownMenuTrigger
         aria-label={`Location: ${active.name}. Switch location`}
         className={cn(
-          "flex min-w-0 cursor-pointer items-center gap-1 rounded-md text-sm font-semibold text-white hover:text-gold focus-visible:ring-2 focus-visible:ring-gold focus-visible:outline-none",
+          "flex min-w-0 cursor-pointer items-center gap-1 rounded-md text-sm font-medium text-white/90 hover:text-white focus-visible:ring-2 focus-visible:ring-gold focus-visible:outline-none",
           className,
         )}
       >
