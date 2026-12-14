@@ -1,6 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { Pencil, Trash2 } from "lucide-react";
+import { MoreVertical, Pencil, Trash2 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 import { KennelState, KENNEL_STATE_LABELS } from "shared/constants/kennelState.ts";
 import { api } from "../lib/api";
 import ErrorAlert from "./ErrorAlert";
@@ -231,22 +237,25 @@ function KennelActions({
 }: KennelsTableProps & { kennel: Kennel; moveRequest: KennelMoveRequest | undefined }) {
   return (
     <div className="flex flex-wrap items-center gap-1">
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={() => onEdit(kennel)}
-        aria-label={`Edit kennel ${kennel.number}`}
-      >
-        <Pencil className="h-4 w-4" />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={() => onDelete(kennel)}
-        aria-label={`Delete kennel ${kennel.number}`}
-      >
-        <Trash2 className="h-4 w-4" />
-      </Button>
+      {/* Named actions in a menu, as on the Cats page, rather than a bare
+          pencil and bin, so deleting takes a deliberate second tap. */}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" aria-label={`Actions for kennel ${kennel.number}`}>
+            <MoreVertical className="h-4 w-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuItem onClick={() => onEdit(kennel)}>
+            <Pencil className="h-4 w-4" />
+            Edit kennel
+          </DropdownMenuItem>
+          <DropdownMenuItem variant="destructive" onClick={() => onDelete(kennel)}>
+            <Trash2 className="h-4 w-4" />
+            Delete kennel
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
       {/* Moves are started and cancelled from Notifications; this just says one is open. */}
       {moveRequest && (
         <span className="text-sm text-muted-foreground">
