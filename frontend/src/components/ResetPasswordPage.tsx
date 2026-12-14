@@ -5,7 +5,6 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { resetPasswordSchema, type ResetPasswordInput } from "shared/schemas/users.ts";
 import { authClient } from "../lib/auth-client";
 import { Button } from "./ui/button";
-import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import ErrorMessage from "./ErrorMessage";
 import AuthPageShell from "./AuthPageShell";

@@ -69,7 +69,7 @@ export interface Cat {
   litter: { id: number; cats: { id: number; name: string }[] } | null;
 }
 
-interface CatActionHandlers {
+export interface CatActionHandlers {
   onEdit: (cat: Cat) => void;
   onDelete: (cat: Cat) => void;
   onRemoveFromKennelMates: (cat: Cat) => void;
@@ -442,7 +442,7 @@ function CatFlags({ cat }: { cat: Cat }) {
 }
 
 // A cat that has left PetSmart is read-only; an Admin can only bring it back.
-function LeftCatActions({ cat, onReadmit }: { cat: Cat; onReadmit: (cat: Cat) => void }) {
+export function LeftCatActions({ cat, onReadmit }: { cat: Cat; onReadmit: (cat: Cat) => void }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -460,7 +460,7 @@ function LeftCatActions({ cat, onReadmit }: { cat: Cat; onReadmit: (cat: Cat) =>
   );
 }
 
-function CatActions({
+export function CatActions({
   cat,
   onEdit,
   onDelete,

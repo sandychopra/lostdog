@@ -119,7 +119,7 @@ describe("CatsPage sorting and filtering", () => {
     await user.click(within(menu).getByRole("menuitem", { name: "Bring back to PetSmart" }));
 
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Bring Back — Clementine")).toBeInTheDocument();
+    expect(within(dialog).getByText("Bring Clementine back to PetSmart")).toBeInTheDocument();
     expect(within(dialog).getByLabelText("Kennel")).toBeInTheDocument();
   });
 

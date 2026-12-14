@@ -7,7 +7,6 @@ import { changePasswordSchema, type ChangePasswordInput } from "shared/schemas/u
 import { authClient } from "../lib/auth-client";
 import { Button } from "./ui/button";
 import { Card, CardContent } from "./ui/card";
-import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import ErrorMessage from "./ErrorMessage";
 import AppLayout from "./AppLayout";

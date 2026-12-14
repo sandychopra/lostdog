@@ -203,7 +203,9 @@ router.get("/:id/history", async (req, res: Response) => {
 
   const reports = await prisma.shiftReport.findMany({
     where: { AND: [submittedOnly, reportsInvolvingCat(id)] },
-    orderBy: [{ date: "desc" }, { id: "desc" }],
+    // Newest first; within a day, Evening before Mid-day before Morning (the
+    // ShiftType enum sorts in its declared order).
+    orderBy: [{ date: "desc" }, { shiftType: "desc" }, { id: "desc" }],
     ...parsePaging(req.query),
     select: {
       id: true,
