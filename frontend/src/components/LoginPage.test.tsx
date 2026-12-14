@@ -38,6 +38,26 @@ describe("LoginPage", () => {
     );
   });
 
+  test("tells autofill what each box is, and can show the password", async () => {
+    const user = userEvent.setup();
+    renderWithQuery(<LoginPage />);
+
+    expect(screen.getByLabelText("Email")).toHaveAttribute("autocomplete", "email");
+    const password = screen.getByLabelText("Password");
+    expect(password).toHaveAttribute("autocomplete", "current-password");
+    expect(password).toHaveAttribute("type", "password");
+
+    await user.click(screen.getByRole("button", { name: "Show password" }));
+    expect(password).toHaveAttribute("type", "text");
+    await user.click(screen.getByRole("button", { name: "Hide password" }));
+    expect(password).toHaveAttribute("type", "password");
+  });
+
+  test("says how a new volunteer gets an account", () => {
+    renderWithQuery(<LoginPage />);
+    expect(screen.getByText(/Ask an Admin at your location to add you/)).toBeInTheDocument();
+  });
+
   test("shows the server's error for bad credentials", async () => {
     signInEmail.mockImplementation(async () => ({
       error: { message: "Invalid email or password" },
