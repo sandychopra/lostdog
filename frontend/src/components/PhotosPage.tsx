@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PhoneFiltersButton, usePhoneFilters } from "./PhoneFilters";
 import { shiftTypeLabel } from "shared/constants/shiftType.ts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
@@ -186,6 +187,7 @@ export default function PhotosPage() {
   const [scope, setScope] = useState<PhotoScope>("current");
   const [catId, setCatId] = useState<number | null>(null);
   const [from, setFrom] = useState("");
+  const phoneFilters = usePhoneFilters();
   const [to, setTo] = useState("");
   const [uploadedById, setUploadedById] = useState("");
   const [page, setPage] = useState(1);
@@ -295,7 +297,12 @@ export default function PhotosPage() {
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
-        <div className="w-full space-y-1 sm:w-auto">
+        <PhoneFiltersButton
+          open={phoneFilters.open}
+          onToggle={phoneFilters.toggle}
+          activeCount={[catId, from, to, uploadedById].filter(Boolean).length}
+        />
+        <div className={cn("w-full space-y-1 sm:w-auto", phoneFilters.hiddenClass)}>
           <Label htmlFor="photoCat">Cat</Label>
           <CatCombobox
             id="photoCat"
@@ -305,7 +312,7 @@ export default function PhotosPage() {
             onChange={resetPaging(setCatId)}
           />
         </div>
-        <div className="w-full space-y-1 sm:w-auto">
+        <div className={cn("w-full space-y-1 sm:w-auto", phoneFilters.hiddenClass)}>
           <Label htmlFor="photoFrom">From</Label>
           <Input
             id="photoFrom"
@@ -315,7 +322,7 @@ export default function PhotosPage() {
             onChange={(e) => resetPaging(setFrom)(e.target.value)}
           />
         </div>
-        <div className="w-full space-y-1 sm:w-auto">
+        <div className={cn("w-full space-y-1 sm:w-auto", phoneFilters.hiddenClass)}>
           <Label htmlFor="photoTo">To</Label>
           <Input
             id="photoTo"
@@ -325,7 +332,7 @@ export default function PhotosPage() {
             onChange={(e) => resetPaging(setTo)(e.target.value)}
           />
         </div>
-        <div className="w-full space-y-1 sm:w-auto">
+        <div className={cn("w-full space-y-1 sm:w-auto", phoneFilters.hiddenClass)}>
           <Label htmlFor="photoUploader">Uploaded by</Label>
           <NativeSelect
             id="photoUploader"

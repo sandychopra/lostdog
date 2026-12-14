@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PhoneFiltersButton, usePhoneFilters } from "./PhoneFilters";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router";
 import { MessageSquare, Paperclip, Plus } from "lucide-react";
@@ -89,6 +90,7 @@ export default function FeedbackPage() {
   const [submittedById, setSubmittedById] = useState("");
   const [search, setSearch] = useState("");
   const [from, setFrom] = useState("");
+  const phoneFilters = usePhoneFilters();
   const [to, setTo] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize("feedback.pageSize");
@@ -190,7 +192,12 @@ export default function FeedbackPage() {
             onChange={(e) => resetPaging(setSearch)(e.target.value)}
           />
         </div>
-        <div className="w-full space-y-1 sm:w-auto">
+        <PhoneFiltersButton
+          open={phoneFilters.open}
+          onToggle={phoneFilters.toggle}
+          activeCount={[status, priority, submittedById, from, to].filter(Boolean).length}
+        />
+        <div className={cn("w-full space-y-1 sm:w-auto", phoneFilters.hiddenClass)}>
           <Label htmlFor="feedbackStatus">Status</Label>
           <NativeSelect
             id="feedbackStatus"
@@ -209,7 +216,7 @@ export default function FeedbackPage() {
         </div>
         {isAdmin && (
           <>
-            <div className="w-full space-y-1 sm:w-auto">
+            <div className={cn("w-full space-y-1 sm:w-auto", phoneFilters.hiddenClass)}>
               <Label htmlFor="feedbackPriority">Priority</Label>
               <NativeSelect
                 id="feedbackPriority"
@@ -225,7 +232,7 @@ export default function FeedbackPage() {
                 ))}
               </NativeSelect>
             </div>
-            <div className="w-full space-y-1 sm:w-auto">
+            <div className={cn("w-full space-y-1 sm:w-auto", phoneFilters.hiddenClass)}>
               <Label htmlFor="feedbackSubmitter">Submitted by</Label>
               <NativeSelect
                 id="feedbackSubmitter"
@@ -243,7 +250,7 @@ export default function FeedbackPage() {
             </div>
           </>
         )}
-        <div className="w-full space-y-1 sm:w-auto">
+        <div className={cn("w-full space-y-1 sm:w-auto", phoneFilters.hiddenClass)}>
           <Label htmlFor="feedbackFrom">From</Label>
           <Input
             id="feedbackFrom"
@@ -253,7 +260,7 @@ export default function FeedbackPage() {
             onChange={(e) => resetPaging(setFrom)(e.target.value)}
           />
         </div>
-        <div className="w-full space-y-1 sm:w-auto">
+        <div className={cn("w-full space-y-1 sm:w-auto", phoneFilters.hiddenClass)}>
           <Label htmlFor="feedbackTo">To</Label>
           <Input
             id="feedbackTo"

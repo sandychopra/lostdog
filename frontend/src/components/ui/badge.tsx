@@ -12,6 +12,8 @@ const badgeVariants = cva(
         destructive: "bg-destructive text-white",
         outline: "border border-border bg-transparent text-foreground",
         warning: "bg-accent text-accent-foreground",
+        // A status worth noticing that isn't waiting on anyone (gold is for that).
+        info: "bg-blue/10 text-blue",
       },
     },
     defaultVariants: { variant: "default" },

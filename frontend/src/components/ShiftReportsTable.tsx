@@ -112,6 +112,17 @@ export function formatReportDate(isoDate: string): string {
   return new Date(year!, month! - 1, day!).toLocaleDateString();
 }
 
+/** A report's day for a heading, e.g. "Fri, Dec 11" (with the year when it isn't this year). */
+export function formatReportDay(isoDate: string): string {
+  const [year, month, day] = isoDate.slice(0, 10).split("-").map(Number);
+  return new Date(year!, month! - 1, day!).toLocaleDateString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    ...(year !== new Date().getFullYear() && { year: "numeric" }),
+  });
+}
+
 export interface ShiftReportFilters {
   catId?: number;
   kennelId?: number;

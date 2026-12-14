@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
-import { screen, waitFor, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithQuery } from "../test/render";
 import type { UserSort } from "./UsersTable";
@@ -49,11 +49,12 @@ const inactiveUser = user({
   deactivatedAt: "2026-10-01T00:00:00.000Z",
 });
 
-const get = mock(async (_url: string, config?: { params?: Record<string, string> }) => ({
+const defaultGet = async (_url: string, config?: { params?: Record<string, string> }) => ({
   data: {
     users: config?.params?.includeInactive ? [...activeUsers, inactiveUser] : activeUsers,
   },
-}));
+});
+const get = mock(defaultGet);
 
 mock.module("../lib/api", () => ({
   api: { get },
@@ -80,6 +81,7 @@ async function tableNames() {
 
 beforeEach(() => {
   get.mockClear();
+  get.mockImplementation(defaultGet);
   try {
     localStorage.clear();
   } catch {
@@ -96,16 +98,28 @@ describe("UsersTable", () => {
     expect(await table.findByText("Vera Volunteer")).toBeInTheDocument();
     expect(table.getByText("Ann Admin")).toBeInTheDocument();
 
-    await waitFor(() => {
-      expect(table.getByLabelText("Deactivate Vera Volunteer")).toBeInTheDocument();
-    });
-    expect(table.getByLabelText("Deactivate Otto Otheradmin")).toBeInTheDocument();
-    expect(table.queryByLabelText("Deactivate Ann Admin")).not.toBeInTheDocument();
-    expect(table.getByLabelText("Edit Ann Admin")).toBeInTheDocument();
+    const user = userEvent.setup();
+    const menuFor = async (name: string) => {
+      await user.click(await table.findByRole("button", { name: `Actions for ${name}` }));
+      const menu = within(screen.getByRole("menu"));
+      return menu;
+    };
+    expect(
+      (await menuFor("Vera Volunteer")).getByRole("menuitem", { name: "Deactivate" }),
+    ).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(
+      (await menuFor("Otto Otheradmin")).getByRole("menuitem", { name: "Deactivate" }),
+    ).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    const own = await menuFor("Ann Admin");
+    expect(own.queryByRole("menuitem", { name: "Deactivate" })).toBeNull();
+    expect(own.getByRole("menuitem", { name: "Edit" })).toBeInTheDocument();
   });
 
   test("offers a reset link for others but not yourself, and flags pending invites", async () => {
-    get.mockImplementationOnce(async () => ({
+    // Every fetch in this test (refetches included) returns the pending invite.
+    get.mockImplementation(async () => ({
       data: {
         users: [
           ...activeUsers,
@@ -121,19 +135,29 @@ describe("UsersTable", () => {
     }));
     renderWithQuery(<UsersTable onEdit={noop} onDeactivate={noop} onSendPasswordLink={noop} />);
 
+    const ue = userEvent.setup();
     const table = within(await screen.findByRole("table"));
-    expect(await table.findByLabelText("Resend invite to Nina New")).toBeInTheDocument();
+    expect(await table.findByText("Invite pending")).toBeInTheDocument();
     expect(table.getAllByText("Invite pending")).toHaveLength(1);
-    expect(table.getByLabelText("Send password reset link to Vera Volunteer")).toBeInTheDocument();
-    expect(table.queryByLabelText(/to Ann Admin$/)).not.toBeInTheDocument();
+    const items = async (name: string) => {
+      await ue.click(table.getByRole("button", { name: `Actions for ${name}` }));
+      const names = within(screen.getByRole("menu"))
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent);
+      await ue.keyboard("{Escape}");
+      return names;
+    };
+    expect(await items("Nina New")).toContain("Resend invite");
+    expect(await items("Vera Volunteer")).toContain("Send password reset link");
+    expect((await items("Ann Admin")).some((n) => /link|invite/i.test(n ?? ""))).toBe(false);
   });
 
   test("renders the same per-user actions on the phone cards", async () => {
     renderWithQuery(<UsersTable onEdit={noop} onDeactivate={noop} />);
 
     await screen.findAllByText("Vera Volunteer");
-    expect(screen.getAllByLabelText("Deactivate Vera Volunteer")).toHaveLength(2);
-    expect(screen.queryAllByLabelText("Deactivate Ann Admin")).toHaveLength(0);
+    expect(screen.getAllByRole("button", { name: "Actions for Vera Volunteer" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Actions for Ann Admin" })).toHaveLength(2);
   });
 
   test("shows Never for users who haven't signed in or been active", async () => {

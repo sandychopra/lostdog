@@ -1,4 +1,5 @@
 import { catEntryLabel, foodSummary, litterBoxSummary } from "shared/constants/catEntrySummary.ts";
+import KennelTile from "./KennelTile";
 import {
   ALL_KENNELS_OCCUPIED,
   KENNEL_STATE_LABELS,
@@ -137,13 +138,21 @@ export default function ShiftReportDetailPage() {
               {kennelsToReport.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{ALL_KENNELS_OCCUPIED}</p>
               ) : (
-                <div className="flex flex-wrap gap-2">
+                // The same tiles as Home and Kennels, so a kennel looks the same everywhere.
+                <ul className="flex flex-wrap gap-3">
                   {kennelsToReport.map((k) => (
-                    <Badge key={k.kennelId} variant="secondary">
-                      #{k.kennel.number}: {KENNEL_STATE_LABELS[k.reportedState]}
-                    </Badge>
+                    <li
+                      key={k.kennelId}
+                      className="flex flex-col items-center gap-1"
+                      aria-label={`Kennel ${k.kennel.number}: ${KENNEL_STATE_LABELS[k.reportedState]}`}
+                    >
+                      <KennelTile number={k.kennel.number} state={k.reportedState} />
+                      <span className="text-sm text-muted-foreground" aria-hidden="true">
+                        {KENNEL_STATE_LABELS[k.reportedState]}
+                      </span>
+                    </li>
                   ))}
-                </div>
+                </ul>
               )}
             </section>
           )}

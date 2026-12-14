@@ -1,4 +1,4 @@
-import { CatStatus } from "shared/constants/catStatus.ts";
+import { CAT_STATUS_LABELS, CatStatus } from "shared/constants/catStatus.ts";
 import { partnerRescueLabel } from "shared/constants/partnerRescue.ts";
 import { SignAction } from "shared/constants/signAction.ts";
 import { NotificationType } from "shared/constants/notificationType.ts";
@@ -257,7 +257,7 @@ export async function changeCatStatus(
       tx,
       args.catId,
       args.actorId,
-      `Status changed from ${cat.status} to ${args.targetStatus}`,
+      `Status changed from ${CAT_STATUS_LABELS[cat.status as CatStatus]} to ${CAT_STATUS_LABELS[args.targetStatus]}`,
     );
     return tx.cat.update({
       where: { id: args.catId },
@@ -281,7 +281,7 @@ export async function changeCatStatus(
     tx,
     args.catId,
     args.actorId,
-    `Status changed from ${cat.status} to ${CatStatus.Available}`,
+    `Status changed from ${CAT_STATUS_LABELS[cat.status as CatStatus]} to ${CAT_STATUS_LABELS[CatStatus.Available]}`,
   );
   return tx.cat.update({
     where: { id: args.catId },
@@ -346,7 +346,7 @@ export async function confirmPickup(
     tx,
     args.catId,
     args.actorId,
-    `Status changed from ${cat.status} to ${CatStatus.PickedUp} (pickup confirmed)`,
+    `Status changed from ${CAT_STATUS_LABELS[cat.status as CatStatus]} to ${CAT_STATUS_LABELS[CatStatus.PickedUp]} (pickup confirmed)`,
   );
 
   // Leaving the kennel: a solo cat empties it, so it needs a reset (which also

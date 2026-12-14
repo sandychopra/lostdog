@@ -72,12 +72,9 @@ export default function KennelDetailPage() {
             </p>
           ))}
           <p className="text-sm">
-            <Link to="/shift-reports" className="text-blue hover:underline">
-              Search shift reports
-            </Link>{" "}
-            <span className="text-muted-foreground">
-              (filter by Kennel {kennel.number} to see reports mentioning it)
-            </span>
+            <Link to={`/shift-reports?kennelId=${kennel.id}`} className="text-blue hover:underline">
+              Shift reports for Kennel {kennel.number}
+            </Link>
           </p>
         </section>
       )}
