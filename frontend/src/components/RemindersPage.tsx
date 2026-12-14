@@ -1,8 +1,14 @@
 import { useState } from "react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Eye, EyeOff, Pencil, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Eye, EyeOff, MoreVertical, Pencil, Trash2 } from "lucide-react";
 import { REMINDER_MAX_LENGTH, createReminderSchema } from "shared/schemas/reminders.ts";
 import { api } from "../lib/api";
 import type { Reminder } from "../lib/reminders";
@@ -164,28 +170,28 @@ function ReminderRow({
         >
           <ArrowDown />
         </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Edit"
-          disabled={busy}
-          onClick={() => setDraft(reminder.text)}
-        >
-          <Pencil />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={reminder.active ? "Hide" : "Show"}
-          title={reminder.active ? "Hide from Home" : "Show on Home"}
-          disabled={busy}
-          onClick={() => update.mutate({ active: !reminder.active })}
-        >
-          {reminder.active ? <EyeOff /> : <Eye />}
-        </Button>
-        <Button variant="ghost" size="icon" aria-label="Delete" disabled={busy} onClick={onDelete}>
-          <Trash2 />
-        </Button>
+        {/* Reordering stays one tap; the rest are named, in a menu. */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" aria-label="Reminder actions" disabled={busy}>
+              <MoreVertical />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={() => setDraft(reminder.text)}>
+              <Pencil className="size-4" />
+              Edit
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => update.mutate({ active: !reminder.active })}>
+              {reminder.active ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+              {reminder.active ? "Hide from Home" : "Show on Home"}
+            </DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" onClick={onDelete}>
+              <Trash2 className="size-4" />
+              Delete
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </li>
   );

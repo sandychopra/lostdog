@@ -27,7 +27,6 @@ import {
   AlertDialogTitle,
 } from "./ui/alert-dialog";
 import {
-  formatReportDate,
   formatReportDay,
   splitShiftPositionLabel,
   SHIFT_REPORT_STATUS_LABELS,

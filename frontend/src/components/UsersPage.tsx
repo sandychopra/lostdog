@@ -76,7 +76,7 @@ function FilterSelect<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div className="min-w-0 flex-1 space-y-1 sm:flex-none">
+    <div className="min-w-36 flex-1 space-y-1 sm:min-w-0 sm:flex-none">
       <Label htmlFor={id}>{label}</Label>
       <NativeSelect
         id={id}

@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { changeCatStatusSchema, type ChangeCatStatusInput } from "shared/schemas/catStatus.ts";
-import { CatStatus } from "shared/constants/catStatus.ts";
+import { CatStatus, CAT_STATUS_LABELS } from "shared/constants/catStatus.ts";
 import { VALID_STATUS_TRANSITIONS } from "shared/constants/catStatusTransitions.ts";
 import { api } from "../lib/api";
 import { toDateTimeInputValue } from "../lib/utils";
@@ -24,13 +24,6 @@ import {
   AlertDialogTitle,
 } from "./ui/alert-dialog";
 import { kennelNumberOf, type Cat } from "./CatsTable";
-
-const CAT_STATUS_LABELS: Record<CatStatus, string> = {
-  [CatStatus.Available]: "Available",
-  [CatStatus.PendingAdoption]: "Pending Adoption",
-  [CatStatus.Adopted]: "Adopted",
-  [CatStatus.PickedUp]: "Picked Up",
-};
 
 // The pickup date and time are separate fields: on phones each opens a small
 // native picker that closes after one choice, where a single datetime-local

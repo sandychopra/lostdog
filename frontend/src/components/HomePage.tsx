@@ -22,7 +22,7 @@ import AppLayout from "./AppLayout";
 import { InlineEmptyState } from "./EmptyState";
 import KennelTile from "./KennelTile";
 import { ReportMedicalConcernButton } from "./MedicalConcernDialog";
-import { formatReportDate, type ShiftReport } from "./ShiftReportsTable";
+import { formatReportDate, formatReportDay, type ShiftReport } from "./ShiftReportsTable";
 import { Badge } from "./ui/badge";
 import { Button, buttonVariants } from "./ui/button";
 import { Card } from "./ui/card";
@@ -161,8 +161,11 @@ function ReportCard() {
       {draft ? (
         <>
           <p className="text-sm text-muted-foreground">
-            You have a draft for {formatReportDate(draft.date)}
-            {draft.shiftType && ` — ${shiftTypeLabel(draft.shiftType)}`}.
+            You have a draft for{" "}
+            {draft.shiftType
+              ? `${shiftTypeLabel(draft.shiftType)}, ${formatReportDay(draft.date)}`
+              : formatReportDay(draft.date)}
+            .
           </p>
           <Link to={`/shift-reports/${draft.id}/edit`} className={cn(buttonVariants(), "w-fit")}>
             Continue your draft

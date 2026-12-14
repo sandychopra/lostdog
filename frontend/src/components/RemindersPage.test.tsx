@@ -61,13 +61,15 @@ describe("RemindersPage", () => {
     renderWithQuery(<RemindersPage />);
     await screen.findByText(reminders[0]!.text);
 
-    await user.click(row(reminders[0]!.text).getByRole("button", { name: "Hide" }));
+    await user.click(row(reminders[0]!.text).getByRole("button", { name: "Reminder actions" }));
+    await user.click(screen.getByRole("menuitem", { name: "Hide from Home" }));
     expect(put).toHaveBeenCalledWith("/api/reminders/1", { active: false });
 
     await user.click(row(reminders[0]!.text).getByRole("button", { name: "Move down" }));
     expect(post).toHaveBeenCalledWith("/api/reminders/1/move", { direction: "down" });
 
-    await user.click(row(reminders[0]!.text).getByRole("button", { name: "Edit" }));
+    await user.click(row(reminders[0]!.text).getByRole("button", { name: "Reminder actions" }));
+    await user.click(screen.getByRole("menuitem", { name: "Edit" }));
     const box = screen.getByLabelText("Reminder text");
     await user.clear(box);
     await user.type(box, "  Take toys off the kennel tops.  ");
@@ -81,7 +83,8 @@ describe("RemindersPage", () => {
     const user = userEvent.setup();
     renderWithQuery(<RemindersPage />);
     await screen.findByText(reminders[1]!.text);
-    await user.click(row(reminders[1]!.text).getByRole("button", { name: "Delete" }));
+    await user.click(row(reminders[1]!.text).getByRole("button", { name: "Reminder actions" }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete" }));
     await user.click(
       within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete" }),
     );

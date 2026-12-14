@@ -1,6 +1,12 @@
 import { useMemo } from "react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 import { useQuery } from "@tanstack/react-query";
-import { Mail, Pencil, RotateCcw, UserX } from "lucide-react";
+import { Mail, MoreVertical, Pencil, RotateCcw, UserX } from "lucide-react";
 import { LocationRole } from "shared/constants/locationRole.ts";
 import type { UserCategory } from "shared/constants/userCategory.ts";
 import { api } from "../lib/api";
@@ -352,13 +358,13 @@ function UserActions({
       <div className={className}>
         {onReactivate && (
           <Button
-            variant="ghost"
-            size="icon"
+            variant="outline"
+            size="sm"
             onClick={() => onReactivate(user)}
             aria-label={`Reactivate ${user.name}`}
-            title="Reactivate"
           >
             <RotateCcw className="h-4 w-4" />
+            Reactivate
           </Button>
         )}
       </div>
@@ -367,37 +373,34 @@ function UserActions({
 
   return (
     <div className={className}>
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={() => onEdit(user)}
-        aria-label={`Edit ${user.name}`}
-      >
-        <Pencil className="h-4 w-4" />
-      </Button>
-      {/* Your own password is changed from the account menu instead. */}
-      {!isSelf && onSendPasswordLink && (
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => onSendPasswordLink(user)}
-          aria-label={`${passwordLinkLabel(user)} to ${user.name}`}
-          title={passwordLinkLabel(user)}
-        >
-          <Mail className="h-4 w-4" />
-        </Button>
-      )}
-      {!isSelf && (
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => onDeactivate(user)}
-          aria-label={`Deactivate ${user.name}`}
-          title="Deactivate"
-        >
-          <UserX className="h-4 w-4" />
-        </Button>
-      )}
+      {/* Named actions in a menu, as on Cats and Kennels, rather than a row of
+          bare icons; deactivating takes a deliberate second tap. */}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" aria-label={`Actions for ${user.name}`}>
+            <MoreVertical className="h-4 w-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onClick={() => onEdit(user)}>
+            <Pencil className="h-4 w-4" />
+            Edit
+          </DropdownMenuItem>
+          {/* Your own password is changed from the account menu instead. */}
+          {!isSelf && onSendPasswordLink && (
+            <DropdownMenuItem onClick={() => onSendPasswordLink(user)}>
+              <Mail className="h-4 w-4" />
+              {passwordLinkLabel(user)}
+            </DropdownMenuItem>
+          )}
+          {!isSelf && (
+            <DropdownMenuItem variant="destructive" onClick={() => onDeactivate(user)}>
+              <UserX className="h-4 w-4" />
+              Deactivate
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }
