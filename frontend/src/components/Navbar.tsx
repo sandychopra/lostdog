@@ -131,7 +131,7 @@ export default function Navbar() {
               to={reportShortcut.to}
               className={cn(
                 buttonVariants(),
-                "hidden bg-gold font-bold text-navy hover:opacity-90 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none md:inline-flex",
+                "hidden bg-white font-bold text-navy hover:bg-cream focus-visible:ring-2 focus-visible:ring-gold focus-visible:outline-none md:inline-flex",
               )}
             >
               <ReportIcon className="size-4" />
