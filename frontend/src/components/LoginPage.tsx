@@ -1,4 +1,5 @@
 import { useForm } from "react-hook-form";
+import { PasswordInput } from "./PasswordInput";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
@@ -65,7 +66,13 @@ export default function LoginPage() {
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="email">Email</Label>
-          <Input id="email" type="email" aria-invalid={!!errors.email} {...register("email")} />
+          <Input
+            id="email"
+            type="email"
+            autoComplete="email"
+            aria-invalid={!!errors.email}
+            {...register("email")}
+          />
           <ErrorMessage message={errors.email?.message} />
         </div>
         <div className="space-y-2">
@@ -78,9 +85,9 @@ export default function LoginPage() {
               Forgot password?
             </Link>
           </div>
-          <Input
+          <PasswordInput
             id="password"
-            type="password"
+            autoComplete="current-password"
             aria-invalid={!!errors.password}
             {...register("password")}
           />
@@ -91,6 +98,11 @@ export default function LoginPage() {
           {isSubmitting ? "Signing in..." : "Sign in"}
         </Button>
       </form>
+      {/* There's no sign-up: say how a new volunteer gets in. */}
+      <p className="mt-4 text-sm text-muted-foreground">
+        New here? Ask an Admin at your location to add you. You&apos;ll get an email to set your
+        password.
+      </p>
     </AuthPageShell>
   );
 }
