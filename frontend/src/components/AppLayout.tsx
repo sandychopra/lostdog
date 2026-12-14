@@ -27,7 +27,7 @@ export default function AppLayout({ children, width = "5xl", className }: AppLay
       <main
         className={cn(
           // Phones leave room at the bottom for the fixed BottomNav.
-          "mx-auto w-full px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-8 md:pb-8",
+          "mx-auto w-full px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-8 lg:pb-8",
           WIDTHS[width],
           className,
         )}
