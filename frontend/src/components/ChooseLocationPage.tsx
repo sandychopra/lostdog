@@ -22,10 +22,7 @@ export default function ChooseLocationPage() {
       <div className="mt-6 space-y-5">
         {organizations.map((org) => (
           <section key={org.id} aria-labelledby={`org-${org.id}`} className="space-y-2">
-            <h2
-              id={`org-${org.id}`}
-              className="text-xs font-semibold tracking-wide text-muted-foreground uppercase"
-            >
+            <h2 id={`org-${org.id}`} className="text-sm font-semibold text-muted-foreground">
               {org.name}
             </h2>
             {org.locations.map((location) => (
