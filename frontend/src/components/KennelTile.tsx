@@ -44,7 +44,7 @@ export default function KennelTile({
     >
       {hasNumber ? (
         <>
-          <small className="text-[10px] text-muted-foreground">Kennel</small>
+          <small className="text-[11px] font-semibold text-navy/70">Kennel</small>
           <span
             className={cn(
               "mt-0.5 font-display font-extrabold tabular-nums",
@@ -55,7 +55,7 @@ export default function KennelTile({
           </span>
         </>
       ) : (
-        <span className="px-1 text-center text-[11px] leading-tight">No kennel</span>
+        <span className="px-1 text-center text-xs leading-tight font-semibold">No kennel</span>
       )}
     </div>
   );

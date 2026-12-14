@@ -39,14 +39,17 @@ const REMINDER_LAST_SEEN_KEY = "home.reminderLastSeen";
 function HomeCard({
   title,
   seeAll,
+  attention,
   children,
 }: {
   title: ReactNode;
   seeAll?: { to: string; label?: string };
+  /** Something here is waiting on someone: the gold edge open notification cards use. */
+  attention?: boolean;
   children: ReactNode;
 }) {
   return (
-    <Card className="gap-3 p-4">
+    <Card className={cn("gap-3 p-4", attention && "border-l-4 border-l-gold bg-gold-wash")}>
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-lg font-semibold">{title}</h2>
         {seeAll && (
@@ -101,11 +104,19 @@ function ReminderRotator({ reminders, isAdmin }: { reminders: Reminder[]; isAdmi
     }
   }, [storageKey, reminder.id]);
 
+  // A tip, not a task: set apart by a rule instead of a card, so it reads
+  // quieter than the sections that need doing.
   return (
-    <Card className="gap-3 p-4">
+    <aside
+      aria-labelledby="friendly-shift-reminder"
+      className="space-y-2 border-l-4 border-l-navy/20 py-1 pl-4"
+    >
       <div className="flex items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2 text-lg font-semibold">
-          <Lightbulb className="size-5 text-navy" aria-hidden />
+        <h2
+          id="friendly-shift-reminder"
+          className="flex items-center gap-2 text-base font-semibold text-navy"
+        >
+          <Lightbulb className="size-5" aria-hidden />
           Friendly Shift Reminder
         </h2>
         {isAdmin && (
@@ -125,7 +136,7 @@ function ReminderRotator({ reminders, isAdmin }: { reminders: Reminder[]; isAdmi
           >
             <ChevronLeft />
           </Button>
-          <span className="text-xs text-muted-foreground tabular-nums">
+          <span className="text-sm text-muted-foreground tabular-nums">
             {index + 1} of {count}
           </span>
           <Button
@@ -138,7 +149,7 @@ function ReminderRotator({ reminders, isAdmin }: { reminders: Reminder[]; isAdmi
           </Button>
         </div>
       )}
-    </Card>
+    </aside>
   );
 }
 
@@ -199,11 +210,12 @@ function NeedsActionCard({ notifications }: { notifications: Notification[] | un
         </>
       }
       seeAll={{ to: "/notifications?kind=action" }}
+      attention
     >
       <ul className="divide-y">
         {open.slice(0, NEEDS_ACTION_SHOWN).map((n) => (
           <li key={n.id} className="py-2 first:pt-0 last:pb-0">
-            <span className="text-xs text-muted-foreground">
+            <span className="text-sm text-muted-foreground">
               {notificationTypeLabel(n, partnerName)}
             </span>
             <p className="font-medium">{notificationHeadline(n)}</p>
@@ -225,6 +237,7 @@ function MedicalCard({ notifications }: { notifications: Notification[] | undefi
     <HomeCard
       title={<>Medical {open.length > 0 && <Badge variant="warning">{open.length}</Badge>}</>}
       seeAll={open.length > 0 ? { to: "/notifications?kind=medical" } : undefined}
+      attention={open.length > 0}
     >
       {/* Nothing until the list loads, so "All clear" can't flash first. */}
       {!notifications ? null : open.length === 0 ? (
@@ -233,7 +246,7 @@ function MedicalCard({ notifications }: { notifications: Notification[] | undefi
         <ul className="divide-y">
           {open.slice(0, NEEDS_ACTION_SHOWN).map((n) => (
             <li key={n.id} className="py-2 first:pt-0 last:pb-0">
-              <span className="text-xs text-muted-foreground">
+              <span className="text-sm text-muted-foreground">
                 {notificationTypeLabel(n, partnerName)}
               </span>
               <p className="font-medium">{notificationHeadline(n)}</p>
@@ -299,7 +312,7 @@ function KennelGroup({
                 aria-label={`Kennel ${k.number}: ${KENNEL_STATE_LABELS[k.state]}`}
               >
                 <KennelTile number={k.number} state={k.state} />
-                <span className="text-xs text-muted-foreground">
+                <span className="text-sm text-muted-foreground">
                   {KENNEL_STATE_LABELS[k.state]}
                 </span>
               </Link>
@@ -420,11 +433,14 @@ function OverviewCard() {
     }
   }
 
+  // Once read, it folds into a plain line at the bottom rather than a card.
   return (
-    <Card className="gap-3 p-4">
+    <Card className={cn("gap-3", open ? "p-4" : "bg-transparent px-1 py-2 ring-0")}>
       <Collapsible open={open} onOpenChange={setOpen}>
         <CollapsibleTrigger className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-md text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-          <h2 className="text-lg font-semibold">How this app works</h2>
+          <h2 className={cn("font-semibold", open ? "text-lg" : "text-base text-navy")}>
+            How this app works
+          </h2>
           <ChevronDown
             className={cn("size-5 shrink-0 transition-transform", open && "rotate-180")}
           />

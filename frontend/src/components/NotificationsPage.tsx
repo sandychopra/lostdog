@@ -130,7 +130,7 @@ function ActionRow({
       <div className="min-w-0 flex-1 text-sm whitespace-normal break-words">
         {action.label}
         {checked && action.completedByName && (
-          <div className="text-xs text-muted-foreground">
+          <div className="text-sm text-muted-foreground">
             — {action.completedByName}, {action.completedAt ? formatWhen(action.completedAt) : "—"}
           </div>
         )}
@@ -189,7 +189,7 @@ function ProbioticStatus({
             {notification.doses.length} dose{notification.doses.length === 1 ? "" : "s"} logged
           </CollapsibleTrigger>
           <CollapsibleContent asChild>
-            <ul className="mt-1 flex flex-col gap-0.5 text-xs text-muted-foreground">
+            <ul className="mt-1 flex flex-col gap-0.5 text-sm text-muted-foreground">
               {notification.doses.map((dose, index) => (
                 <li key={index}>
                   {formatWhen(dose.loggedAt)} — {dose.loggedBy}
@@ -707,7 +707,7 @@ export default function NotificationsPage() {
     if (notification.dismissed) {
       return (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 items-start gap-1.5 text-xs text-muted-foreground">
+          <div className="flex min-w-0 items-start gap-1.5 text-sm text-muted-foreground">
             <CircleSlash className="mt-px size-3.5 shrink-0" aria-hidden="true" />
             <div className="min-w-0 break-words">
               <p>
@@ -746,7 +746,7 @@ export default function NotificationsPage() {
     }
     if (notification.resolvedAt) {
       return (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           Done {formatWhen(notification.resolvedAt)}
           {notification.resolvedBy && ` by ${notification.resolvedBy.name}`}
         </p>
@@ -847,7 +847,7 @@ export default function NotificationsPage() {
                   {typeLabel}
                 </span>
                 <span
-                  className="text-xs text-muted-foreground"
+                  className="text-sm text-muted-foreground"
                   title={`Posted ${new Date(notification.createdAt).toLocaleString()}`}
                 >
                   · {formatWhen(notification.createdAt)}
@@ -1234,7 +1234,7 @@ export default function NotificationsPage() {
         </div>
       </div>
 
-      <p className={cn("-mt-4 mb-4 text-xs text-muted-foreground", phoneHidden)}>
+      <p className={cn("-mt-4 mb-4 text-sm text-muted-foreground", phoneHidden)}>
         Open tasks always show. The dates apply to everything else.
       </p>
 
