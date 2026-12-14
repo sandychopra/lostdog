@@ -136,7 +136,7 @@ export default function BottomNav() {
             {MORE_ITEMS.map(renderItem)}
             {adminItems.length > 0 && (
               <>
-                <p className="mt-2 border-t px-3 pt-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                <p className="mt-2 border-t px-3 pt-3 pb-1 text-sm font-semibold text-muted-foreground">
                   Admin
                 </p>
                 {adminItems.map(renderItem)}

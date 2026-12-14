@@ -1,6 +1,7 @@
 import { Link, NavLink, useLocation } from "react-router";
 import {
   Building2,
+  ChevronDown,
   KeyRound,
   Lightbulb,
   LogOut,
@@ -146,17 +147,19 @@ export default function Navbar() {
               <DropdownMenu>
                 <DropdownMenuTrigger
                   aria-label={`Account menu for ${session.user.name}`}
-                  className="group grid size-11 cursor-pointer place-content-center rounded-full focus-visible:outline-none lg:size-9"
+                  className="group flex h-11 cursor-pointer items-center gap-1 rounded-full pl-1 text-white/80 hover:text-white focus-visible:outline-none lg:h-9"
                 >
-                  <span className="grid size-9 place-content-center rounded-full bg-white/15 text-sm font-bold group-hover:bg-white/25 group-focus-visible:ring-2 group-focus-visible:ring-gold">
+                  <span className="grid size-9 place-content-center rounded-full bg-white/15 text-sm font-bold text-white group-hover:bg-white/25 group-focus-visible:ring-2 group-focus-visible:ring-gold">
                     {initialsOf(session.user.name)}
                   </span>
+                  {/* Says this opens a menu, not a profile page. */}
+                  <ChevronDown className="size-4" aria-hidden />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <div className="px-2 py-1.5 text-sm font-bold text-navy">{session.user.name}</div>
                   {adminPages.length > 0 && (
                     <>
-                      <div className="px-2 pt-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                      <div className="px-2 pt-1 text-sm font-semibold text-muted-foreground">
                         Admin
                       </div>
                       {adminPages.map(({ to, label, icon: Icon }) => (
