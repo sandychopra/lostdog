@@ -115,7 +115,7 @@ describe("HomePage", () => {
     await screen.findByRole("heading", { name: /Needs action/ });
     const needsAction = card("Needs action 4");
     expect(needsAction.getAllByRole("listitem")).toHaveLength(3);
-    expect(needsAction.getByRole("link", { name: "See all →" })).toHaveAttribute(
+    expect(needsAction.getByRole("link", { name: "See all" })).toHaveAttribute(
       "href",
       "/notifications?kind=action",
     );
@@ -145,7 +145,7 @@ describe("HomePage", () => {
     const medical = card("Medical 1");
     expect(medical.getByText("Oreo")).toBeInTheDocument();
     expect(medical.getByText("Limping on front left paw")).toBeInTheDocument();
-    expect(medical.getByRole("link", { name: "See all →" })).toHaveAttribute(
+    expect(medical.getByRole("link", { name: "See all" })).toHaveAttribute(
       "href",
       "/notifications?kind=medical",
     );
@@ -198,7 +198,7 @@ describe("HomePage", () => {
     expect(lastShift.getByText(/by Sam/)).toBeInTheDocument();
     expect(lastShift.getByText("Sneezing")).toBeInTheDocument();
     expect(lastShift.getByText("Low on litter")).toBeInTheDocument();
-    expect(lastShift.getByRole("link", { name: "Full report →" })).toHaveAttribute(
+    expect(lastShift.getByRole("link", { name: "Full report" })).toHaveAttribute(
       "href",
       "/shift-reports/7",
     );
@@ -261,7 +261,7 @@ describe("HomePage", () => {
       expect(card.getByText(three[0]!.text)).toBeInTheDocument();
       await user.click(card.getByRole("button", { name: "Previous reminder" }));
       expect(card.getByText(three[2]!.text)).toBeInTheDocument();
-      expect(card.queryByRole("link", { name: "Manage →" })).toBeNull();
+      expect(card.queryByRole("link", { name: "Manage" })).toBeNull();
     });
 
     test("each visit shows the next reminder, wrapping after the last", async () => {
@@ -298,7 +298,7 @@ describe("HomePage", () => {
       reminders = three;
       role = "Admin";
       renderWithQuery(<HomePage />, { role });
-      expect(await screen.findByRole("link", { name: "Manage →" })).toHaveAttribute(
+      expect(await screen.findByRole("link", { name: "Manage" })).toHaveAttribute(
         "href",
         "/reminders",
       );

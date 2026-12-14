@@ -838,9 +838,10 @@ export default function NotificationsPage() {
         <div className="min-w-0 flex-1 space-y-2">
           <div>
             <div className="flex items-start justify-between gap-2">
-              {/* Type and posted date share the top line to keep cards short. */}
-              <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
-                <span className="flex items-center gap-1 self-center text-sm font-bold text-blue">
+              {/* Type and posted date share the top line to keep cards short;
+                  on phones the date goes under the type instead of wrapping. */}
+              <p className="flex min-w-0 flex-col gap-x-3 sm:flex-row sm:flex-wrap sm:items-baseline">
+                <span className="flex items-center gap-1 text-sm font-bold text-blue sm:self-center">
                   {MEDICAL_TYPES.includes(notification.type) && (
                     <Pill className="size-4" aria-hidden="true" />
                   )}
@@ -850,7 +851,7 @@ export default function NotificationsPage() {
                   className="text-sm text-muted-foreground"
                   title={`Posted ${new Date(notification.createdAt).toLocaleString()}`}
                 >
-                  · {formatWhen(notification.createdAt)}
+                  {formatWhen(notification.createdAt)}
                   {notification.createdBy && ` by ${notification.createdBy.name}`}
                 </span>
               </p>
@@ -859,33 +860,37 @@ export default function NotificationsPage() {
               </Badge>
             </div>
             {headline !== typeLabel && (
-              <h2 className="mt-0.5 flex items-center gap-2 text-lg leading-snug font-semibold">
-                {notification.cat && <CollarDot color={notification.cat.collarColor} />}
-                {notification.cat && notification.type !== NotificationType.Manual ? (
-                  <>
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2">
+                <h2 className="flex min-w-0 items-center gap-2 text-lg leading-snug font-semibold">
+                  {notification.cat && <CollarDot color={notification.cat.collarColor} />}
+                  {notification.cat && notification.type !== NotificationType.Manual ? (
                     <Link
                       to={`/cats/${notification.cat.id}`}
                       className="min-w-0 break-words hover:underline"
                     >
                       {headline}
                     </Link>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-8 shrink-0 text-muted-foreground md:size-7"
-                      aria-label={`Show only ${notification.cat.name}`}
-                      title={`Show only ${notification.cat.name}`}
-                      onClick={() =>
-                        setCatFilter({ id: notification.cat!.id, name: notification.cat!.name })
-                      }
-                    >
-                      <Filter className="size-4" />
-                    </Button>
-                  </>
-                ) : (
-                  <span className="min-w-0 break-words">{headline}</span>
+                  ) : (
+                    <span className="min-w-0 break-words">{headline}</span>
+                  )}
+                </h2>
+                {/* Says what it does: a bare funnel icon gave no hint on phones. Outside
+                  the heading, so the heading is just the cat's name. */}
+                {notification.cat && notification.type !== NotificationType.Manual && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 shrink-0 gap-1 px-2 text-sm font-normal text-muted-foreground"
+                    aria-label={`Show only ${notification.cat.name}`}
+                    onClick={() =>
+                      setCatFilter({ id: notification.cat!.id, name: notification.cat!.name })
+                    }
+                  >
+                    <Filter className="size-4" aria-hidden="true" />
+                    Only this cat
+                  </Button>
                 )}
-              </h2>
+              </div>
             )}
             {notification.cat?.kennelMates && notification.type !== NotificationType.Manual && (
               <p className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
@@ -1126,120 +1131,123 @@ export default function NotificationsPage() {
         </div>
       </div>
 
-      <div className="mb-6 flex flex-wrap items-end gap-4">
-        <div
-          className={cn("grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto sm:gap-4", phoneHidden)}
-        >
-          <div className="min-w-0 space-y-1">
-            <Label htmlFor="dateFrom">From</Label>
-            <Input
-              id="dateFrom"
-              type="date"
-              className="min-w-0 w-full sm:w-auto"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-            />
-          </div>
-          <div className="min-w-0 space-y-1">
-            <Label htmlFor="dateTo">To</Label>
-            <Input
-              id="dateTo"
-              type="date"
-              className="min-w-0 w-full sm:w-auto"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-            />
-          </div>
-        </div>
-        <div className={cn("w-full sm:w-auto", phoneHidden)}>
-          <div className="min-w-0 space-y-1">
-            <Label htmlFor="catFilter">Cat</Label>
-            <NativeSelect
-              id="catFilter"
-              value={catFilter?.id ?? ""}
-              onChange={(e) => {
-                const id = Number(e.target.value);
-                const cat = catOptions.find((option) => option.id === id);
-                setCatFilter(cat ?? null);
-              }}
-            >
-              <NativeSelectOption value="">All cats</NativeSelectOption>
-              {catOptions.map((cat) => (
-                <NativeSelectOption key={cat.id} value={cat.id}>
-                  {cat.name}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </div>
-        </div>
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          aria-label="Kind"
-          className="w-full flex-wrap sm:w-auto"
-          value={kindFilter}
-          // Re-clicking the selected chip yields "": go back to All.
-          onValueChange={(next) => setKindFilter(next === "" ? "all" : (next as KindFilter))}
-        >
-          {KIND_FILTERS.map(([value, label]) => (
-            <ToggleGroupItem
-              key={value}
-              value={value}
-              className="h-9 rounded-full bg-white px-3 text-foreground data-[state=on]:border-navy data-[state=on]:bg-navy data-[state=on]:text-white data-[state=on]:hover:bg-navy data-[state=on]:hover:text-white"
-            >
-              {value === "medical" && <Pill className="size-4" aria-hidden="true" />}
-              {label}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-        <Button
-          variant="outline"
-          size="sm"
-          className="sm:hidden"
-          aria-expanded={filtersOpen}
-          onClick={() => setFiltersOpen((open) => !open)}
-        >
-          <SlidersHorizontal className="size-4" aria-hidden="true" />
-          {filtersOpen ? "Hide filters" : "Filters"}
-          {hiddenFilterCount > 0 && !filtersOpen && ` (${hiddenFilterCount})`}
-        </Button>
-        <div className={cn("flex w-full items-end gap-2 sm:ml-auto sm:w-auto", phoneHidden)}>
-          <div className="flex-1 space-y-1">
-            <Label htmlFor="sortBy">Sort by</Label>
-            <NativeSelect
-              id="sortBy"
-              value={sort.column}
-              onChange={(e) =>
-                setSort((prev) => ({ ...prev, column: e.target.value as SortColumn }))
-              }
-            >
-              {SORT_COLUMNS.map(([column, label]) => (
-                <NativeSelectOption key={column} value={column}>
-                  {label}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </div>
+      {/* The kind chips are how people use this page, so they come first; dates,
+          cat and sort sit on one row below (behind Filters on phones). */}
+      <div className="mb-4 space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            aria-label="Kind"
+            className="flex-wrap"
+            value={kindFilter}
+            // Re-clicking the selected chip yields "": go back to All.
+            onValueChange={(next) => setKindFilter(next === "" ? "all" : (next as KindFilter))}
+          >
+            {KIND_FILTERS.map(([value, label]) => (
+              <ToggleGroupItem
+                key={value}
+                value={value}
+                className="h-9 rounded-full bg-white px-3 text-foreground data-[state=on]:border-navy data-[state=on]:bg-navy data-[state=on]:text-white data-[state=on]:hover:bg-navy data-[state=on]:hover:text-white"
+              >
+                {value === "medical" && <Pill className="size-4" aria-hidden="true" />}
+                {label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
           <Button
             variant="outline"
-            onClick={() =>
-              setSort((prev) => ({
-                ...prev,
-                direction: prev.direction === "asc" ? "desc" : "asc",
-              }))
-            }
+            size="sm"
+            className="sm:hidden"
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen((open) => !open)}
           >
-            {sort.direction === "asc" ? "Ascending" : "Descending"}
+            <SlidersHorizontal className="size-4" aria-hidden="true" />
+            {filtersOpen ? "Hide filters" : "Filters"}
+            {hiddenFilterCount > 0 && !filtersOpen && ` (${hiddenFilterCount})`}
           </Button>
         </div>
+        <div className={cn("flex flex-wrap items-end gap-3 sm:gap-4", phoneHidden)}>
+          <div className={cn("grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto sm:gap-4")}>
+            <div className="min-w-0 space-y-1">
+              <Label htmlFor="dateFrom">From</Label>
+              <Input
+                id="dateFrom"
+                type="date"
+                className="min-w-0 w-full sm:w-auto"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+              />
+            </div>
+            <div className="min-w-0 space-y-1">
+              <Label htmlFor="dateTo">To</Label>
+              <Input
+                id="dateTo"
+                type="date"
+                className="min-w-0 w-full sm:w-auto"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="w-full sm:w-auto">
+            <div className="min-w-0 space-y-1">
+              <Label htmlFor="catFilter">Cat</Label>
+              <NativeSelect
+                id="catFilter"
+                value={catFilter?.id ?? ""}
+                onChange={(e) => {
+                  const id = Number(e.target.value);
+                  const cat = catOptions.find((option) => option.id === id);
+                  setCatFilter(cat ?? null);
+                }}
+              >
+                <NativeSelectOption value="">All cats</NativeSelectOption>
+                {catOptions.map((cat) => (
+                  <NativeSelectOption key={cat.id} value={cat.id}>
+                    {cat.name}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </div>
+          </div>
+          <div className="flex w-full items-end gap-2 sm:ml-auto sm:w-auto">
+            <div className="flex-1 space-y-1">
+              <Label htmlFor="sortBy">Sort by</Label>
+              <NativeSelect
+                id="sortBy"
+                value={sort.column}
+                onChange={(e) =>
+                  setSort((prev) => ({ ...prev, column: e.target.value as SortColumn }))
+                }
+              >
+                {SORT_COLUMNS.map(([column, label]) => (
+                  <NativeSelectOption key={column} value={column}>
+                    {label}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </div>
+            <Button
+              variant="outline"
+              onClick={() =>
+                setSort((prev) => ({
+                  ...prev,
+                  direction: prev.direction === "asc" ? "desc" : "asc",
+                }))
+              }
+            >
+              {sort.direction === "asc" ? "Ascending" : "Descending"}
+            </Button>
+          </div>
+        </div>
+        <p className={cn("text-sm text-muted-foreground", phoneHidden)}>
+          Open tasks always show. The dates apply to everything else.
+        </p>
       </div>
 
-      <p className={cn("-mt-4 mb-4 text-sm text-muted-foreground", phoneHidden)}>
-        Open tasks always show. The dates apply to everything else.
-      </p>
-
       {(catFilter || filtersActive) && (
-        <div className="-mt-3 mb-4 flex flex-wrap items-center gap-2">
+        <div className="mb-4 flex flex-wrap items-center gap-2">
           {catFilter && (
             <Badge variant="secondary" className="h-8 gap-1 pr-1 pl-3 text-sm">
               Cat: {catFilter.name}
@@ -1326,6 +1334,7 @@ export default function NotificationsPage() {
           <Pagination
             page={paging.page}
             totalPages={paging.totalPages}
+            totalItems={paging.total}
             onPageChange={paging.setPage}
             pageSize={paging.pageSize}
             onPageSizeChange={paging.setPageSize}

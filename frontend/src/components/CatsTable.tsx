@@ -416,6 +416,7 @@ export default function CatsTable({
       <Pagination
         page={paging.page}
         totalPages={paging.totalPages}
+        totalItems={paging.total}
         onPageChange={paging.setPage}
         pageSize={paging.pageSize}
         onPageSizeChange={paging.setPageSize}
