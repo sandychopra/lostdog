@@ -403,12 +403,15 @@ describe("ShiftReportForm", () => {
     ]);
     await openEditor(user, "Sprite / Nehi");
 
-    expect(screen.getByText("Fecal Score (shared)")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Shared by these kennel mates" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Each cat" })).toBeInTheDocument();
     // Each cat's food notes is a growing text box, not a one-line input.
     expect(
       screen.getByLabelText("Food Notes", { selector: '[id$=".catDetails.0.foodNotes"]' }).tagName,
     ).toBe("TEXTAREA");
-    expect(screen.queryByText("Water noted (shared)")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Water noted/)).not.toBeInTheDocument();
   });
 
   test("picking a cat or group removes it from the add-entry picker", async () => {
