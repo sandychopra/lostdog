@@ -112,8 +112,11 @@ export default function KennelMatesCatEntryFields({
         }
       />
 
+      {/* One heading for the shared answers instead of "(shared)" on each label. */}
+      <h4 className="pt-1 text-sm font-semibold text-navy">Shared by these kennel mates</h4>
+
       <div className="space-y-2">
-        <Label>Fecal Score (shared)</Label>
+        <Label>Fecal Score</Label>
         <FecalScorePicker
           value={{ scores: fecalScores, empty: fecalEmpty }}
           onChange={(v) => {
@@ -125,7 +128,7 @@ export default function KennelMatesCatEntryFields({
       </div>
 
       <div className="space-y-2">
-        <Label>Pee (shared)</Label>
+        <Label>Pee</Label>
         <PeePicker
           value={pee}
           onChange={(v) => setValue(`${base}.pee` as const, v, { shouldValidate: true })}
@@ -134,7 +137,7 @@ export default function KennelMatesCatEntryFields({
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor={`${base}.peePoopNotes`}>Pee/Poop Notes (shared)</Label>
+        <Label htmlFor={`${base}.peePoopNotes`}>Pee/Poop Notes</Label>
         <Textarea
           id={`${base}.peePoopNotes`}
           className="min-h-16"
@@ -143,7 +146,7 @@ export default function KennelMatesCatEntryFields({
       </div>
 
       <div className="space-y-2">
-        <Label>Dry Food (shared)</Label>
+        <Label>Dry Food</Label>
         <FoodAmountPicker
           aria-label="Dry food amount"
           value={dryFoodAmount}
@@ -153,7 +156,7 @@ export default function KennelMatesCatEntryFields({
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor={`${base}.foodNotes`}>Food Notes (shared)</Label>
+        <Label htmlFor={`${base}.foodNotes`}>Food Notes</Label>
         <Textarea
           id={`${base}.foodNotes`}
           className="min-h-16"
@@ -163,7 +166,7 @@ export default function KennelMatesCatEntryFields({
 
       {detailFields.length > 0 && (
         <div className="space-y-2">
-          <Label>Per-Cat Details</Label>
+          <h4 className="pt-2 text-sm font-semibold text-navy">Each cat</h4>
           {isMidDay && <MidDaySnacksNote />}
           <div className="space-y-3">
             {detailFields.map((field, detailIndex) => {
