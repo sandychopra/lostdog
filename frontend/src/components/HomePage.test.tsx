@@ -244,11 +244,7 @@ describe("HomePage", () => {
     ];
 
     const reminderCard = async () =>
-      within(
-        (await screen.findByRole("heading", { name: "Friendly Shift Reminder" })).closest(
-          "[data-slot=card]",
-        )! as HTMLElement,
-      );
+      within(await screen.findByRole("complementary", { name: "Friendly Shift Reminder" }));
 
     test("starts with the first reminder and flips through them, wrapping both ways", async () => {
       reminders = three;

@@ -37,7 +37,7 @@ export default function LocationSwitcher({ className }: { className?: string }) 
       {active.organization.logoVersion ? (
         <OrganizationLogo organization={active.organization} className="size-4" />
       ) : (
-        <MapPin className="size-3.5 shrink-0" aria-hidden />
+        <MapPin className="size-4 shrink-0 text-gold" aria-hidden />
       )}
       <span className="truncate">
         {showOrganization && `${active.organization.name} · `}
@@ -48,7 +48,12 @@ export default function LocationSwitcher({ className }: { className?: string }) 
 
   if (count <= 1) {
     return (
-      <span className={cn("flex min-w-0 items-center gap-1 text-xs text-white/70", className)}>
+      <span
+        className={cn(
+          "flex min-w-0 items-center gap-1 text-sm font-medium text-white/90",
+          className,
+        )}
+      >
         {label}
       </span>
     );
@@ -59,18 +64,18 @@ export default function LocationSwitcher({ className }: { className?: string }) 
       <DropdownMenuTrigger
         aria-label={`Location: ${active.name}. Switch location`}
         className={cn(
-          "flex min-w-0 cursor-pointer items-center gap-1 rounded-md text-xs text-white/80 hover:text-white focus-visible:ring-2 focus-visible:ring-gold focus-visible:outline-none",
+          "flex min-w-0 cursor-pointer items-center gap-1 rounded-md text-sm font-medium text-white/90 hover:text-white focus-visible:ring-2 focus-visible:ring-gold focus-visible:outline-none",
           className,
         )}
       >
         {label}
-        <ChevronDown className="size-3.5 shrink-0" aria-hidden />
+        <ChevronDown className="size-4 shrink-0" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="max-h-[70vh] min-w-56 overflow-y-auto">
         {organizations.map((org, index) => (
           <Fragment key={org.id}>
             {index > 0 && <DropdownMenuSeparator />}
-            <DropdownMenuLabel className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+            <DropdownMenuLabel className="text-sm font-semibold text-muted-foreground">
               {org.name}
             </DropdownMenuLabel>
             {org.locations.map((location) => {
