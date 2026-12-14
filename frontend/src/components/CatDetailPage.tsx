@@ -311,7 +311,7 @@ export default function CatDetailPage() {
                 value={
                   DEWORMER_STATUS_LABELS[cat.dewormerStatus] +
                   (cat.dewormerStatus === "Due" && cat.dewormerDueDate
-                    ? `, due ${formatReportDay(cat.dewormerDueDate)}`
+                    ? ` ${formatReportDay(cat.dewormerDueDate)}`
                     : "")
                 }
               />
