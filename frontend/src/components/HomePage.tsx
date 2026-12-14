@@ -54,7 +54,7 @@ function HomeCard({
         <h2 className="text-lg font-semibold">{title}</h2>
         {seeAll && (
           <Link to={seeAll.to} className="text-sm font-medium text-blue hover:underline">
-            {seeAll.label ?? "See all"} →
+            {seeAll.label ?? "See all"}
           </Link>
         )}
       </div>
@@ -121,7 +121,7 @@ function ReminderRotator({ reminders, isAdmin }: { reminders: Reminder[]; isAdmi
         </h2>
         {isAdmin && (
           <Link to="/reminders" className="text-sm font-medium text-blue hover:underline">
-            Manage →
+            Manage
           </Link>
         )}
       </div>

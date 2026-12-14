@@ -15,12 +15,16 @@ interface PaginationProps {
   pageSizeLabel: string;
   /** The next page is still loading: dim the bar and hold the buttons. */
   pending?: boolean;
+  /** How many items the list has, when known: hides the picker for a list
+   *  that fits in the smallest page size. */
+  totalItems?: number;
   /** Choices for the per-page picker; defaults to the shared list sizes. */
   pageSizeOptions?: readonly number[];
 }
 
 // Prev / "Page X of Y" / Next, plus a "Per page" picker. Shared by the shift
-// reports, notifications, cats and photos lists.
+// reports, notifications, cats and photos lists. Hidden for a list that fits
+// in the smallest page size.
 export default function Pagination({
   page,
   totalPages,
@@ -29,8 +33,17 @@ export default function Pagination({
   onPageSizeChange,
   pageSizeLabel,
   pending = false,
+  totalItems,
   pageSizeOptions = PAGE_SIZE_OPTIONS,
 }: PaginationProps) {
+  // A list that fits in the smallest page size has nothing to page or resize,
+  // so show nothing. Without a count, keep the picker whenever a smaller size
+  // could still split the list.
+  const smallest = Math.min(...pageSizeOptions);
+  const showPageSize =
+    onPageSizeChange !== undefined &&
+    (totalPages > 1 || (totalItems !== undefined ? totalItems > smallest : pageSize !== smallest));
+  if (totalPages <= 1 && !showPageSize) return null;
   return (
     <nav
       aria-label="Pagination"
@@ -62,7 +75,7 @@ export default function Pagination({
           </Button>
         </>
       )}
-      {onPageSizeChange && (
+      {showPageSize && (
         <label className="flex items-center gap-2 text-sm text-muted-foreground">
           Per page
           <NativeSelect
