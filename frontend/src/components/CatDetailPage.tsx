@@ -8,6 +8,7 @@ import { ActivityEntityType } from "shared/constants/activityLog.ts";
 import { DEWORMER_STATUS_LABELS } from "shared/constants/dewormerStatus.ts";
 import { api } from "../lib/api";
 import ActivitySection from "./ActivitySection";
+import CatNotificationsSection from "./CatNotificationsSection";
 import AuthenticatedImage from "./AuthenticatedImage";
 import ErrorAlert from "./ErrorAlert";
 import AppLayout from "./AppLayout";
@@ -370,6 +371,8 @@ export default function CatDetailPage() {
       )}
 
       {historyQuery.data && <RecentShifts history={historyQuery.data} />}
+
+      {cat && <CatNotificationsSection catId={cat.id} catName={cat.name} />}
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Report history</h2>

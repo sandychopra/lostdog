@@ -380,7 +380,7 @@ export async function confirmPickup(
   let hasSignTask = false;
   if (kennelId !== null) {
     if (kennelNowEmpty) {
-      await markKennelNeedsReset(tx, kennelId, args.actorId);
+      await markKennelNeedsReset(tx, kennelId, args.actorId, args.catId);
     } else if (postedSign) {
       await tx.signTask.create({
         data: {
@@ -591,7 +591,7 @@ export async function returnCatToPartner(
     kennelNowEmpty = result.catsLeftInKennel === 0;
   }
   if (kennelId !== null && kennelNowEmpty) {
-    await markKennelNeedsReset(tx, kennelId, args.actorId);
+    await markKennelNeedsReset(tx, kennelId, args.actorId, args.catId);
   }
 
   await logCatActivity(
@@ -873,7 +873,7 @@ export async function transferCat(
     kennelNowEmpty = result.catsLeftInKennel === 0;
   }
   if (kennelId !== null && kennelNowEmpty) {
-    await markKennelNeedsReset(tx, kennelId, args.actorId);
+    await markKennelNeedsReset(tx, kennelId, args.actorId, args.catId);
   }
   await logCatActivity(tx, args.catId, args.actorId, `Moved from ${from.name} to ${to.name}`);
 

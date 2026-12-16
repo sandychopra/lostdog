@@ -31,6 +31,8 @@ export async function markKennelNeedsReset(
   tx: Tx,
   kennelId: number,
   actorId?: string | null,
+  /** The cat whose leaving or moving out emptied the kennel, so its page can list the reset. */
+  causedByCatId?: number | null,
 ): Promise<void> {
   const before = await tx.kennel.findUniqueOrThrow({ where: { id: kennelId } });
   await tx.kennel.update({ where: { id: kennelId }, data: { state: KennelState.NeedsReset } });
@@ -48,7 +50,12 @@ export async function markKennelNeedsReset(
   if (alreadyOpen) return;
 
   await tx.notification.create({
-    data: { locationId: before.locationId, type: NotificationType.KennelNeedsReset, kennelId },
+    data: {
+      locationId: before.locationId,
+      type: NotificationType.KennelNeedsReset,
+      kennelId,
+      causedByCatId: causedByCatId ?? null,
+    },
   });
 }
 

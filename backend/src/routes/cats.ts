@@ -381,7 +381,7 @@ router.put("/:id", async (req, res: Response) => {
       );
       await markKennelOccupied(tx, kennelId, actorId);
       if (kennelChanged && existing.kennelId !== null) {
-        await markKennelNeedsReset(tx, existing.kennelId, actorId);
+        await markKennelNeedsReset(tx, existing.kennelId, actorId, id);
       }
       return updated;
     });

@@ -146,7 +146,7 @@ router.post("/:id/cats", async (req, res: Response) => {
     await addCatToKennelMates(tx, { catId: data.catId, kennelMatesId: id, actorId });
 
     if (kennelToVacate !== null) {
-      await markKennelNeedsReset(tx, kennelToVacate, actorId);
+      await markKennelNeedsReset(tx, kennelToVacate, actorId, data.catId);
     }
   });
 
