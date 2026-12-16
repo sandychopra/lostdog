@@ -283,6 +283,7 @@ export default function CatDetailPage() {
               <div className="ml-auto">
                 <CatActions
                   cat={cat}
+                  showHistory={false}
                   canDelete={isAdmin}
                   canTransfer={(transferTargets?.length ?? 0) > 0}
                   {...catDialogs.handlers}

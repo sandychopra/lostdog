@@ -160,6 +160,15 @@ describe("ShiftReportDetailPage", () => {
     expect(within(section("Photos")).getByText("Oreo")).toBeInTheDocument();
   });
 
+  test("each cat's name in the tables links to its page", async () => {
+    renderReport();
+
+    const table = within(await screen.findByRole("table", { name: "Litter box" }));
+    expect(table.getByRole("link", { name: "Oreo" })).toHaveAttribute("href", "/cats/1");
+    expect(table.getByRole("link", { name: "Obsidian" })).toHaveAttribute("href", "/cats/2");
+    expect(table.getByRole("link", { name: "Dovey" })).toHaveAttribute("href", "/cats/3");
+  });
+
   test("clicking a photo opens it larger with its caption", async () => {
     renderReport();
 
