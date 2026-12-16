@@ -337,6 +337,7 @@ erDiagram
     Int location_id 
     NotificationType type 
     Int cat_id "❓"
+    Int caused_by_cat_id "❓"
     Int checklist_id "❓"
     Int kennel_id "❓"
     String title "❓"
@@ -503,6 +504,7 @@ erDiagram
     "checklist_action" }o--|o "user" : "completedBy"
     "notification" }o--|| "location" : "location"
     "notification" }o--|o "cat" : "cat"
+    "notification" }o--|o "cat" : "causedByCat"
     "notification" }o--|o "kennel_prep_checklist" : "checklist"
     "notification" }o--|o "kennel" : "kennel"
     "notification" }o--|o "user" : "resolvedBy"

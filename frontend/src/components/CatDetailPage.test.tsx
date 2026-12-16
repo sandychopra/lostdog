@@ -75,8 +75,61 @@ const history = [
   report(10, "2026-12-10", { catEntries: [entry({ id: 10, fecalScores: [6], pee: false })] }),
 ];
 
+const card = (id: number, type: string, overrides: Record<string, unknown> = {}) => ({
+  id,
+  type,
+  title: null,
+  message: null,
+  cat: { id: 2, name: "Mocha", active: true, kennel: { id: 3, number: 3 }, kennelMates: null },
+  kennel: null,
+  checklist: null,
+  signTasks: [],
+  kennelMoveRequests: [],
+  doses: [],
+  lastProbioticGivenAt: null,
+  resolved: true,
+  resolvedAt: "2026-12-12T15:00:00.000Z",
+  resolvedBy: null,
+  dismissed: false,
+  dismissReason: null,
+  dismissNote: null,
+  createdBy: null,
+  comment: null,
+  commentedAt: null,
+  commentedBy: null,
+  createdAt: "2026-12-12T14:00:00.000Z",
+  ...overrides,
+});
+const catNotifications = [
+  card(30, "PendingAdoption", {
+    createdBy: { id: "a", name: "Sandy" },
+    signTasks: [
+      {
+        id: 7,
+        action: "PostPending",
+        state: "Done",
+        completedAt: "2026-12-12T15:00:00.000Z",
+        completedBy: { id: "v", name: "Vera" },
+        cat: { id: 2, name: "Mocha" },
+        kennel: { id: 3, number: 3 },
+      },
+    ],
+  }),
+  card(31, "KennelNeedsReset", {
+    cat: null,
+    kennel: { id: 4, number: 4 },
+    resolvedBy: { id: "v", name: "Vera" },
+  }),
+  card(32, "MedicalConcern", {
+    message: "Not eating",
+    createdBy: { id: "v", name: "Vera" },
+    resolvedBy: { id: "a", name: "Sandy" },
+  }),
+];
+
 const get = mock(async (url: string) => {
   if (url === "/api/cats/2") return { data: { cat } };
+  if (url === "/api/notifications") return { data: { notifications: catNotifications } };
   if (url === "/api/cats/2/history") return { data: { history } };
   if (url === "/api/cats/transfer-targets") return { data: { locations: [] } };
   if (url === "/api/activity-log") return { data: { activity: [] } };
@@ -150,5 +203,36 @@ describe("CatDetailPage", () => {
     expect(screen.getByText("Sneezing a lot").closest("p")).toHaveTextContent(
       "Medical: Sneezing a lot",
     );
+  });
+});
+
+describe("CatDetailPage notifications", () => {
+  test("lists the cat's notifications with who did each step, for Volunteers too", async () => {
+    renderPage(LocationRole.Volunteer);
+
+    const section = (await screen.findByRole("heading", { name: "Notifications" })).closest(
+      "section",
+    ) as HTMLElement;
+    const rows = within(section)
+      .getAllByRole("listitem")
+      .filter((li) => li.parentElement?.parentElement === section);
+    expect(rows).toHaveLength(3);
+
+    const pending = rows[0]!;
+    expect(within(pending).getByText("Pending Adoption")).toBeInTheDocument();
+    expect(pending).toHaveTextContent("by Sandy");
+    expect(pending).toHaveTextContent(/Post Adoption Pending sign — kennel 3 — Vera, Dec 12/);
+
+    // The reset this cat's leaving caused names its kennel and who did it.
+    expect(rows[1]).toHaveTextContent("Kennel 4");
+    expect(rows[1]).toHaveTextContent(/— Vera, Dec 12/);
+
+    expect(rows[2]).toHaveTextContent("Not eating");
+    expect(rows[2]).toHaveTextContent(/Handled by Sandy, Dec 12/);
+
+    expect(
+      within(section).getByRole("link", { name: "See them on Notifications" }),
+    ).toHaveAttribute("href", "/notifications?cat=2&catName=Pepsi");
+    expect(get).toHaveBeenCalledWith("/api/notifications", { params: { catId: 2 } });
   });
 });

@@ -16,6 +16,7 @@ import { validate } from "../lib/validate.ts";
 import { prisma } from "../lib/prisma.ts";
 import { createChecklistTasks } from "../lib/kennelPrepChecklists.ts";
 import { getProbioticDoseLog } from "../lib/medicalAlerts.ts";
+import { parseIdParam } from "../lib/reportQueries.ts";
 import { ReopenConflictError, reopenNotification } from "../lib/reopenNotification.ts";
 import {
   activeLocation,
@@ -111,11 +112,21 @@ router.get("/", async (req, res: Response) => {
   const inRange =
     from || to ? { createdAt: { ...(from && { gte: from }), ...(to && { lte: to }) } } : undefined;
 
+  // A cat's page lists its own cards plus the kennel resets its leaving caused.
+  const catId = parseIdParam(req.query.catId);
+  if (catId === null) {
+    res.status(400).json({ error: "Invalid catId" });
+    return;
+  }
+
   const notifications = await prisma.notification.findMany({
     where: {
       locationId: activeLocation(req).id,
       ...(activeOnly ? { resolved: false } : {}),
-      ...(inRange ? (includeOpen ? { OR: [inRange, { resolved: false }] } : inRange) : {}),
+      AND: [
+        inRange ? (includeOpen ? { OR: [inRange, { resolved: false }] } : inRange) : {},
+        catId ? { OR: [{ catId }, { causedByCatId: catId }] } : {},
+      ],
     },
     include: notificationInclude,
     omit: outboxOmit,

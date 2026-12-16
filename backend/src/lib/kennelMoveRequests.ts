@@ -94,7 +94,8 @@ export async function completeKennelMoveRequest(
     });
   }
 
-  await markKennelNeedsReset(tx, request.fromKennelId, args.actorId);
+  // A kennel mates move has no one cat to credit; the reset stays the kennel's.
+  await markKennelNeedsReset(tx, request.fromKennelId, args.actorId, request.catId);
   await markKennelOccupied(tx, request.toKennelId, args.actorId);
   await logOccupantMoved(tx, {
     catId: request.catId,
