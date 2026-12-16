@@ -194,12 +194,10 @@ export async function changeCatStatus(
 ) {
   const cat = await tx.cat.findUniqueOrThrow({ where: { id: args.catId } });
 
-  // Same-status call while pending/adopted: just reschedule pickupAt, no
-  // side effects — this is the one legal "no-op" transition.
-  if (
-    args.targetStatus === cat.status &&
-    (cat.status === CatStatus.PendingAdoption || cat.status === CatStatus.Adopted)
-  ) {
+  // Same-status call while adopted: just reschedule pickupAt, no side
+  // effects — this is the one legal "no-op" transition. Only an Adopted cat
+  // has a pickup time.
+  if (args.targetStatus === cat.status && cat.status === CatStatus.Adopted) {
     await logCatActivity(tx, args.catId, args.actorId, "Pickup time rescheduled");
     return tx.cat.update({
       where: { id: args.catId },
@@ -234,7 +232,12 @@ export async function changeCatStatus(
         : SignAction.PostAdopted;
 
     const notification = await tx.notification.create({
-      data: { locationId: cat.locationId, type: notificationType, catId: args.catId },
+      data: {
+        locationId: cat.locationId,
+        type: notificationType,
+        catId: args.catId,
+        createdById: args.actorId,
+      },
     });
     if (kennelId !== null) {
       await tx.signTask.create({
@@ -261,13 +264,21 @@ export async function changeCatStatus(
     );
     return tx.cat.update({
       where: { id: args.catId },
-      data: { status: args.targetStatus, pickupAt: args.pickupAt ?? null },
+      data: {
+        status: args.targetStatus,
+        pickupAt: args.targetStatus === CatStatus.Adopted ? (args.pickupAt ?? null) : null,
+      },
     });
   }
 
   // targetStatus === Available: fallthrough from PendingAdoption or (per amendment) Adopted.
   const notification = await tx.notification.create({
-    data: { locationId: cat.locationId, type: NotificationType.BackAvailable, catId: args.catId },
+    data: {
+      locationId: cat.locationId,
+      type: NotificationType.BackAvailable,
+      catId: args.catId,
+      createdById: args.actorId,
+    },
   });
   const hasSignTask = await maybeCreateRemoveSignTask(tx, {
     catId: args.catId,
@@ -339,6 +350,7 @@ export async function confirmPickup(
       type: NotificationType.PickedUp,
       catId: args.catId,
       kennelId,
+      createdById: args.actorId,
     },
   });
 
@@ -554,6 +566,7 @@ export async function returnCatToPartner(
       locationId: cat.locationId,
       type: NotificationType.ReturnedToPartner,
       catId: args.catId,
+      createdById: args.actorId,
     },
   });
   const hasSignTask = await maybeCreateRemoveSignTask(tx, {
@@ -660,6 +673,7 @@ export async function readmitCat(
       locationId: cat.locationId,
       type: NotificationType.Readmitted,
       catId: args.catId,
+      createdById: args.actorId,
       resolved: true,
       resolvedAt: new Date(),
       resolvedById: args.actorId,
@@ -685,6 +699,7 @@ export async function createCatWithArrivalNotification(
       locationId: cat.locationId,
       type: NotificationType.NewArrival,
       catId: cat.id,
+      createdById: args?.actorId ?? null,
       resolved: true,
       resolvedAt: new Date(),
       resolvedById: args?.actorId ?? null,

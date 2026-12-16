@@ -14,6 +14,10 @@ import {
   MoreVertical,
   Undo2,
   MapPin,
+  CalendarClock,
+  CircleCheck,
+  Pill,
+  PillBottle,
 } from "lucide-react";
 import { DewormerStatus } from "shared/constants/dewormerStatus.ts";
 import { CatStatus, CAT_STATUS_LABELS } from "shared/constants/catStatus.ts";
@@ -52,9 +56,8 @@ export interface Cat {
   litterId: number | null;
   status: CatStatus;
   active: boolean;
-  // Still needed by CatForm (editing) even though this table no longer
-  // renders them itself — dewormer/probiotic are managed entirely from the
-  // Notifications page now, not the roster or the shift report.
+  // Not shown in this table: Admins set dewormer/probiotic from the cat's ⋮
+  // menu (and Add cat at intake); everyone ticks them off on Notifications.
   dewormerStatus: DewormerStatus;
   dewormerDueDate: string | null;
   needsProbiotic: boolean;
@@ -69,7 +72,7 @@ export interface Cat {
   litter: { id: number; cats: { id: number; name: string }[] } | null;
 }
 
-interface CatActionHandlers {
+export interface CatActionHandlers {
   onEdit: (cat: Cat) => void;
   onDelete: (cat: Cat) => void;
   onRemoveFromKennelMates: (cat: Cat) => void;
@@ -81,6 +84,13 @@ interface CatActionHandlers {
   onReadmit: (cat: Cat) => void;
   /** Organization admins: move an Available cat to another location. */
   onTransfer: (cat: Cat) => void;
+  /** Admin-only: set (or change) the date the dewormer reminder appears. */
+  onSetDewormerDue: (cat: Cat) => void;
+  /** Admin-only, for a cat whose dewormer is due. */
+  onMarkDewormerGiven: (cat: Cat) => void;
+  /** Admin-only: start or stop the probiotic. */
+  onStartProbiotic: (cat: Cat) => void;
+  onStopProbiotic: (cat: Cat) => void;
 }
 
 /**
@@ -442,7 +452,7 @@ function CatFlags({ cat }: { cat: Cat }) {
 }
 
 // A cat that has left PetSmart is read-only; an Admin can only bring it back.
-function LeftCatActions({ cat, onReadmit }: { cat: Cat; onReadmit: (cat: Cat) => void }) {
+export function LeftCatActions({ cat, onReadmit }: { cat: Cat; onReadmit: (cat: Cat) => void }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -460,7 +470,7 @@ function LeftCatActions({ cat, onReadmit }: { cat: Cat; onReadmit: (cat: Cat) =>
   );
 }
 
-function CatActions({
+export function CatActions({
   cat,
   onEdit,
   onDelete,
@@ -470,10 +480,16 @@ function CatActions({
   onChangeStatus,
   onReturnToPartner,
   onTransfer,
+  onSetDewormerDue,
+  onMarkDewormerGiven,
+  onStartProbiotic,
+  onStopProbiotic,
   canDelete,
   canTransfer,
 }: CatActionHandlers & { cat: Cat; canDelete: boolean; canTransfer: boolean }) {
   const partnerName = usePartnerName();
+  const isAdmin = useIsLocationAdmin();
+  const dewormerDue = cat.dewormerStatus === DewormerStatus.Due;
   return (
     <div className="flex items-center gap-1">
       <DropdownMenu>
@@ -513,6 +529,32 @@ function CatActions({
             <LogOut className="h-4 w-4" />
             Return to {partnerName}
           </DropdownMenuItem>
+          {isAdmin && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => onSetDewormerDue(cat)}>
+                <CalendarClock className="h-4 w-4" />
+                {dewormerDue ? "Change dewormer due date" : "Dewormer due"}
+              </DropdownMenuItem>
+              {dewormerDue && (
+                <DropdownMenuItem onClick={() => onMarkDewormerGiven(cat)}>
+                  <CircleCheck className="h-4 w-4" />
+                  Mark dewormer given
+                </DropdownMenuItem>
+              )}
+              {cat.needsProbiotic ? (
+                <DropdownMenuItem onClick={() => onStopProbiotic(cat)}>
+                  <PillBottle className="h-4 w-4" />
+                  Stop probiotic
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem onClick={() => onStartProbiotic(cat)}>
+                  <Pill className="h-4 w-4" />
+                  Start probiotic
+                </DropdownMenuItem>
+              )}
+            </>
+          )}
           {(canDelete || cat.kennelMatesId !== null) && <DropdownMenuSeparator />}
           {cat.kennelMatesId !== null && (
             <DropdownMenuItem variant="destructive" onClick={() => onRemoveFromKennelMates(cat)}>

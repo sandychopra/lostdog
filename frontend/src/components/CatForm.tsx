@@ -10,11 +10,13 @@ import {
   type UpdateCatInput,
 } from "shared/schemas/cats.ts";
 import { CatSex } from "shared/constants/catSex.ts";
+import { CatStatus } from "shared/constants/catStatus.ts";
 import { DEWORMER_STATUS_LABELS, DewormerStatus } from "shared/constants/dewormerStatus.ts";
 import { CAT_COLOR_PATTERNS } from "shared/constants/catColorPattern.ts";
 import { COLLAR_COLORS, matchCollarColor } from "shared/constants/collarColor.ts";
 import { KennelState } from "shared/constants/kennelState.ts";
 import { api } from "../lib/api";
+import { useIsLocationAdmin } from "../lib/location";
 import { toDateTimeInputValue } from "../lib/utils";
 import { Button, buttonVariants } from "./ui/button";
 import { Input } from "./ui/input";
@@ -81,6 +83,7 @@ interface CatFormProps {
 
 export default function CatForm({ cat, onSuccess }: CatFormProps) {
   const isEdit = !!cat;
+  const isAdmin = useIsLocationAdmin();
   const hasKennelMates = !!cat && cat.kennelMatesId !== null;
   const queryClient = useQueryClient();
 
@@ -114,7 +117,8 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
       colorPattern: cat?.colorPattern ?? "",
       collarColor: matchCollarColor(cat?.collarColor) ?? cat?.collarColor ?? "",
       microchipNumber: cat?.microchipNumber ?? "",
-      kennelId: cat?.kennelId ?? undefined,
+      // As text, like the select's option values; the schema turns it back into a number.
+      kennelId: cat?.kennelId != null ? String(cat.kennelId) : undefined,
       dewormerStatus: cat?.dewormerStatus ?? DewormerStatus.NotNeeded,
       dewormerDueDate: toDateInputValue(cat?.dewormerDueDate),
       needsProbiotic: cat?.needsProbiotic ?? false,
@@ -186,6 +190,10 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
           <div className="space-y-2">
             <Label htmlFor="kennelId">Kennel</Label>
             <NativeSelect
+              // The kennel list arrives after the form opens, when this select
+              // has only its placeholder and can't show the cat's kennel.
+              // Remounting it once the options exist lets the form set it.
+              key={kennels ? "loaded" : "loading"}
               id="kennelId"
               aria-invalid={!!form.formState.errors.kennelId}
               {...form.register("kennelId")}
@@ -296,58 +304,72 @@ export default function CatForm({ cat, onSuccess }: CatFormProps) {
           />
           <ErrorMessage message={form.formState.errors.microchipNumber?.message} />
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="dewormerStatus">Dewormer</Label>
-          <NativeSelect id="dewormerStatus" {...form.register("dewormerStatus")}>
-            {Object.values(DewormerStatus).map((status) => (
-              <NativeSelectOption key={status} value={status}>
-                {DEWORMER_STATUS_LABELS[status]}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-          <ErrorMessage message={form.formState.errors.dewormerStatus?.message} />
-        </div>
-        {dewormerStatus === DewormerStatus.Due && (
-          <div className="space-y-2">
-            <Label htmlFor="dewormerDueDate">Dewormer Due Date</Label>
-            <Input
-              id="dewormerDueDate"
-              type="date"
-              aria-invalid={!!form.formState.errors.dewormerDueDate}
-              {...form.register("dewormerDueDate")}
-            />
-            <p className="text-xs text-muted-foreground">
-              A reminder appears on the Notifications page on this date.
+        {/* After intake, an Admin sets these from the cat's ⋮ menu. */}
+        {isEdit ? (
+          isAdmin && (
+            <p className="text-sm text-muted-foreground">
+              Dewormer and probiotic are set from the cat&apos;s ⋮ menu.
             </p>
-            <ErrorMessage message={form.formState.errors.dewormerDueDate?.message} />
+          )
+        ) : (
+          <>
+            <div className="space-y-2">
+              <Label htmlFor="dewormerStatus">Dewormer</Label>
+              <NativeSelect id="dewormerStatus" {...form.register("dewormerStatus")}>
+                {Object.values(DewormerStatus).map((status) => (
+                  <NativeSelectOption key={status} value={status}>
+                    {DEWORMER_STATUS_LABELS[status]}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+              <ErrorMessage message={form.formState.errors.dewormerStatus?.message} />
+            </div>
+            {dewormerStatus === DewormerStatus.Due && (
+              <div className="space-y-2">
+                <Label htmlFor="dewormerDueDate">Dewormer Due Date</Label>
+                <Input
+                  id="dewormerDueDate"
+                  type="date"
+                  aria-invalid={!!form.formState.errors.dewormerDueDate}
+                  {...form.register("dewormerDueDate")}
+                />
+                <p className="text-xs text-muted-foreground">
+                  A reminder appears on the Notifications page on this date.
+                </p>
+                <ErrorMessage message={form.formState.errors.dewormerDueDate?.message} />
+              </div>
+            )}
+            <div className="flex items-center gap-2">
+              <Controller
+                control={form.control}
+                name="needsProbiotic"
+                render={({ field }) => (
+                  <Checkbox
+                    id="needsProbiotic"
+                    ref={field.ref}
+                    checked={field.value === true}
+                    onCheckedChange={(checked) => field.onChange(checked === true)}
+                    onBlur={field.onBlur}
+                  />
+                )}
+              />
+              <Label htmlFor="needsProbiotic">Needs Probiotic</Label>
+            </div>
+          </>
+        )}
+        {/* Only an Adopted cat has a pickup time. */}
+        {cat?.status === CatStatus.Adopted && (
+          <div className="space-y-2">
+            <Label htmlFor="pickupAt">Pickup Date/Time</Label>
+            <Input
+              id="pickupAt"
+              type="datetime-local"
+              aria-invalid={!!form.formState.errors.pickupAt}
+              {...form.register("pickupAt")}
+            />
+            <ErrorMessage message={form.formState.errors.pickupAt?.message} />
           </div>
         )}
-        <div className="flex items-center gap-2">
-          <Controller
-            control={form.control}
-            name="needsProbiotic"
-            render={({ field }) => (
-              <Checkbox
-                id="needsProbiotic"
-                ref={field.ref}
-                checked={field.value === true}
-                onCheckedChange={(checked) => field.onChange(checked === true)}
-                onBlur={field.onBlur}
-              />
-            )}
-          />
-          <Label htmlFor="needsProbiotic">Needs Probiotic</Label>
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="pickupAt">Pickup Date/Time</Label>
-          <Input
-            id="pickupAt"
-            type="datetime-local"
-            aria-invalid={!!form.formState.errors.pickupAt}
-            {...form.register("pickupAt")}
-          />
-          <ErrorMessage message={form.formState.errors.pickupAt?.message} />
-        </div>
       </div>
       <div className="shrink-0 space-y-4 pt-4">
         {mutation.error && (

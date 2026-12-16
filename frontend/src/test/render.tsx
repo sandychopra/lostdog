@@ -11,6 +11,8 @@ export interface TestLocationOptions {
   isSuperAdmin?: boolean;
   /** An admin of the whole organization (Admin at every location). */
   isOrganizationAdmin?: boolean;
+  /** Where the router starts, for pages that read route params (default "/"). */
+  path?: string;
 }
 
 /** A fixed location context: "Test Location" in "Test Rescue", with the given role. */
@@ -62,7 +64,7 @@ export function renderWithQuery(ui: ReactElement, location: TestLocationOptions 
   return render(
     <QueryClientProvider client={queryClient}>
       <LocationContext.Provider value={testLocationContext(location)}>
-        <MemoryRouter>{ui}</MemoryRouter>
+        <MemoryRouter initialEntries={[location.path ?? "/"]}>{ui}</MemoryRouter>
       </LocationContext.Provider>
     </QueryClientProvider>,
   );

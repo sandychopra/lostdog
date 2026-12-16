@@ -3,7 +3,7 @@ import { formatWhen } from "../lib/notifications";
 import { useQuery } from "@tanstack/react-query";
 import { shiftTypeLabel } from "shared/constants/shiftType.ts";
 import { formatFecalScore } from "shared/constants/fecalScore.ts";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { ActivityEntityType } from "shared/constants/activityLog.ts";
 import { DEWORMER_STATUS_LABELS } from "shared/constants/dewormerStatus.ts";
 import { api } from "../lib/api";
@@ -13,11 +13,13 @@ import ErrorAlert from "./ErrorAlert";
 import AppLayout from "./AppLayout";
 import CollarDot from "./CollarDot";
 import PhotoViewer from "./PhotoViewer";
-import { statusBadge, type Cat } from "./CatsTable";
-import ReadmitCatForm from "./ReadmitCatForm";
+import { CatActions, statusBadge, type Cat } from "./CatsTable";
+import { useCatActionDialogs } from "./CatActionDialogs";
+import { useTransferTargets } from "./TransferCatForm";
+import KennelTile from "./KennelTile";
 import { Button } from "./ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./ui/dialog";
-import { formatReportDate } from "./ShiftReportsTable";
+import { formatReportDay } from "./ShiftReportsTable";
+import { Images, ListChecks, Pill } from "lucide-react";
 import { Badge } from "./ui/badge";
 import { Skeleton } from "./ui/skeleton";
 import { Card } from "./ui/card";
@@ -141,6 +143,83 @@ function ReportPhotos({
   );
 }
 
+/** "Morning, Fri, Dec 11" for a report in this cat's history. */
+function reportLabel(report: HistoryReport): string {
+  return `${shiftTypeLabel(report.shiftType)}, ${formatReportDay(report.date)}`;
+}
+
+const RECENT_SHIFTS = 10;
+
+/**
+ * The last few shifts side by side (poop, pee, food, medical), so a trend
+ * shows at a glance; the full reports follow below.
+ */
+function RecentShifts({ history }: { history: HistoryReport[] }) {
+  const rows = history
+    .filter((report) => report.catEntries.length > 0 || report.medicalNotes.length > 0)
+    .slice(0, RECENT_SHIFTS);
+  if (rows.length === 0) return null;
+  return (
+    <section aria-labelledby="recent-shifts" className="space-y-2">
+      <h2 id="recent-shifts" className="text-lg font-semibold">
+        Recent shifts
+      </h2>
+      <div className="overflow-x-auto rounded-xl border bg-card">
+        <table className="w-full text-sm">
+          <thead className="bg-secondary text-left text-navy">
+            <tr>
+              <th className="px-3 py-2 font-semibold">Shift</th>
+              <th className="px-2 py-2 font-semibold">Poop</th>
+              <th className="px-2 py-2 font-semibold">Pee</th>
+              <th className="px-2 py-2 font-semibold">Dry</th>
+              <th className="px-2 py-2 font-semibold">Wet</th>
+              <th className="px-2 py-2 font-semibold">
+                <span className="sr-only">Medical note</span>
+                <Pill className="size-4" aria-hidden="true" />
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {rows.map((report) => {
+              const entry = report.catEntries[0];
+              const own = entry?.entryType === "KennelMates" ? entry.kennelMatesDetails[0] : entry;
+              return (
+                <tr key={report.id}>
+                  <td className="px-3 py-2 whitespace-nowrap">
+                    {formatReportDay(report.date)}
+                    <span className="block text-muted-foreground">
+                      {shiftTypeLabel(report.shiftType)}
+                    </span>
+                  </td>
+                  <td className="px-2 py-2">{(entry && formatFecalScore(entry)) ?? "—"}</td>
+                  <td className="px-2 py-2">
+                    {entry?.pee === true ? "Yes" : entry?.pee === false ? "No" : "—"}
+                  </td>
+                  <td className="px-2 py-2">{entry?.dryFoodAmount ?? "—"}</td>
+                  <td className="px-2 py-2">{own?.wetFoodAmount ?? "—"}</td>
+                  <td className="px-2 py-2">
+                    {report.medicalNotes.length > 0 ? (
+                      <a
+                        href={`#report-${report.id}`}
+                        className="font-medium text-blue hover:underline"
+                        aria-label={`Medical note on ${reportLabel(report)}`}
+                      >
+                        Note
+                      </a>
+                    ) : (
+                      <span aria-hidden="true">—</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 function ageLabel(cat: Cat): string {
   const parts = [
     cat.ageYears ? `${cat.ageYears}y` : null,
@@ -167,7 +246,11 @@ export default function CatDetailPage() {
   const isAdmin = useIsLocationAdmin();
   const activeLocationId = useActiveLocation()?.id;
   const partnerName = usePartnerName();
-  const [readmitting, setReadmitting] = useState(false);
+  const navigate = useNavigate();
+  // The same ⋮ menu and dialogs as the Cats list, so nothing needs a trip back there.
+  const catDialogs = useCatActionDialogs({ onDeleted: () => navigate("/cats") });
+  const { data: transferTargets } = useTransferTargets(isAdmin);
+  const kennel = cat ? (cat.kennel ?? cat.kennelMates?.kennel ?? null) : null;
 
   return (
     <AppLayout width="4xl" className="space-y-8">
@@ -187,74 +270,106 @@ export default function CatDetailPage() {
             </Badge>
             {!cat.active && <Badge variant="outline">Left PetSmart</Badge>}
             {!cat.active && isAdmin && (
-              <Button size="sm" variant="outline" onClick={() => setReadmitting(true)}>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => catDialogs.handlers.onReadmit(cat)}
+              >
                 Bring back to PetSmart
               </Button>
             )}
-          </div>
-          <Dialog open={readmitting} onOpenChange={setReadmitting}>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Bring Back — {cat.name}</DialogTitle>
-              </DialogHeader>
-              <ReadmitCatForm cat={cat} onSuccess={() => setReadmitting(false)} />
-            </DialogContent>
-          </Dialog>
-          <div className="grid gap-x-8 gap-y-1 text-sm sm:grid-cols-2">
-            <Detail label="Age" value={ageLabel(cat)} />
-            <Detail label="Sex" value={cat.sex} />
-            <Detail label="Color/pattern" value={cat.colorPattern} />
-            <Detail label="Collar" value={cat.collarColor || "No collar"} />
-            <Detail label="Microchip" value={cat.microchipNumber} />
-            <Detail
-              label="Kennel"
-              value={
-                (cat.kennel ?? cat.kennelMates?.kennel)
-                  ? `Kennel ${(cat.kennel ?? cat.kennelMates?.kennel)!.number}`
-                  : null
-              }
-            />
-            <Detail
-              label="Dewormer"
-              value={
-                DEWORMER_STATUS_LABELS[cat.dewormerStatus] +
-                (cat.dewormerStatus === "Due" && cat.dewormerDueDate
-                  ? ` (${new Date(`${cat.dewormerDueDate.slice(0, 10)}T00:00`).toLocaleDateString()})`
-                  : "")
-              }
-            />
-            <Detail label="Needs probiotic" value={cat.needsProbiotic ? "Yes" : null} />
-            <Detail label="Pickup" value={cat.pickupAt ? formatWhen(cat.pickupAt) : null} />
-            {cat.kennelMates && cat.kennelMates.cats.some((c) => c.id !== cat.id) && (
-              <p>
-                <span className="text-muted-foreground">Kennel mates: </span>
-                {cat.kennelMates.cats
-                  .filter((c) => c.id !== cat.id)
-                  .map((c, i) => (
-                    <span key={c.id}>
-                      {i > 0 && ", "}
-                      <Link to={`/cats/${c.id}`} className="text-blue underline">
-                        {c.name}
-                      </Link>
-                    </span>
-                  ))}
-                {cat.kennelMates.bonded && " (bonded pair)"}
-              </p>
+            {cat.active && isAdmin && (
+              <div className="ml-auto">
+                <CatActions
+                  cat={cat}
+                  canDelete={isAdmin}
+                  canTransfer={(transferTargets?.length ?? 0) > 0}
+                  {...catDialogs.handlers}
+                />
+              </div>
             )}
-            <Detail
-              label="Siblings"
-              value={
-                cat.litter
-                  ? cat.litter.cats
-                      .filter((c) => c.id !== cat.id)
-                      .map((c) => c.name)
-                      .join(", ") || null
-                  : null
-              }
-            />
           </div>
+          {catDialogs.dialogs}
+          <div className="flex items-start gap-4">
+            {kennel && (
+              <Link
+                to={`/kennels/${kennel.id}`}
+                aria-label={`Kennel ${kennel.number}`}
+                className="shrink-0 rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                <KennelTile number={kennel.number} size="lg" />
+              </Link>
+            )}
+            <div className="grid flex-1 gap-x-8 gap-y-1 text-sm sm:grid-cols-2">
+              <Detail label="Age" value={ageLabel(cat)} />
+              <Detail label="Sex" value={cat.sex} />
+              <Detail label="Color/pattern" value={cat.colorPattern} />
+              <Detail label="Collar" value={cat.collarColor || "No collar"} />
+              <Detail label="Microchip" value={cat.microchipNumber} />
+              <Detail
+                label="Dewormer"
+                value={
+                  DEWORMER_STATUS_LABELS[cat.dewormerStatus] +
+                  (cat.dewormerStatus === "Due" && cat.dewormerDueDate
+                    ? ` ${formatReportDay(cat.dewormerDueDate)}`
+                    : "")
+                }
+              />
+              <Detail label="Needs probiotic" value={cat.needsProbiotic ? "Yes" : null} />
+              <Detail label="Pickup" value={cat.pickupAt ? formatWhen(cat.pickupAt) : null} />
+              {cat.kennelMates && cat.kennelMates.cats.some((c) => c.id !== cat.id) && (
+                <p>
+                  <span className="text-muted-foreground">Kennel mates: </span>
+                  {cat.kennelMates.cats
+                    .filter((c) => c.id !== cat.id)
+                    .map((c, i) => (
+                      <span key={c.id}>
+                        {i > 0 && ", "}
+                        <Link to={`/cats/${c.id}`} className="text-blue underline">
+                          {c.name}
+                        </Link>
+                      </span>
+                    ))}
+                  {cat.kennelMates.bonded && " (bonded pair)"}
+                </p>
+              )}
+              {cat.litter && cat.litter.cats.some((c) => c.id !== cat.id) && (
+                <p>
+                  <span className="text-muted-foreground">Siblings: </span>
+                  {cat.litter.cats
+                    .filter((c) => c.id !== cat.id)
+                    .map((c, i) => (
+                      <span key={c.id}>
+                        {i > 0 && ", "}
+                        <Link to={`/cats/${c.id}`} className="text-blue underline">
+                          {c.name}
+                        </Link>
+                      </span>
+                    ))}
+                </p>
+              )}
+            </div>
+          </div>
+          <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <Link
+              to={`/shift-reports?catId=${cat.id}`}
+              className="inline-flex items-center gap-1 text-blue hover:underline"
+            >
+              <ListChecks className="size-4" aria-hidden="true" />
+              All shift reports for {cat.name}
+            </Link>
+            <Link
+              to={`/photos?catId=${cat.id}`}
+              className="inline-flex items-center gap-1 text-blue hover:underline"
+            >
+              <Images className="size-4" aria-hidden="true" />
+              All photos of {cat.name}
+            </Link>
+          </p>
         </section>
       )}
+
+      {historyQuery.data && <RecentShifts history={historyQuery.data} />}
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Report history</h2>
@@ -264,7 +379,12 @@ export default function CatDetailPage() {
           <Skeleton className="h-32 w-full" />
         ) : historyQuery.data && historyQuery.data.length > 0 ? (
           historyQuery.data.map((report) => (
-            <Card key={report.id} size="sm" className="gap-2 p-3 text-base">
+            <Card
+              key={report.id}
+              id={`report-${report.id}`}
+              size="sm"
+              className="scroll-mt-24 gap-2 p-3 text-base"
+            >
               <header className="flex flex-wrap items-baseline gap-x-3 text-sm">
                 {/* A report from another location belongs to it, so it isn't opened from here. */}
                 {report.location.id === activeLocationId ? (
@@ -272,12 +392,10 @@ export default function CatDetailPage() {
                     to={`/shift-reports/${report.id}`}
                     className="font-medium text-blue hover:underline"
                   >
-                    {formatReportDate(report.date)} · {shiftTypeLabel(report.shiftType)}
+                    {reportLabel(report)}
                   </Link>
                 ) : (
-                  <span className="font-medium">
-                    {formatReportDate(report.date)} · {shiftTypeLabel(report.shiftType)}
-                  </span>
+                  <span className="font-medium">{reportLabel(report)}</span>
                 )}
                 <span className="text-muted-foreground">by {report.author.name}</span>
                 {report.location.id !== activeLocationId && (
@@ -287,10 +405,17 @@ export default function CatDetailPage() {
               {report.catEntries.map((entry) => (
                 <EntryDetails key={entry.id} entry={entry} catId={id} />
               ))}
+              {/* Medical notes stand out from the food and litter lines. */}
               {report.medicalNotes.map((m) => (
-                <p key={`med${m.id}`} className="text-sm">
-                  <span className="text-muted-foreground">Medical: </span>
-                  {m.note}
+                <p
+                  key={`med${m.id}`}
+                  className="flex items-start gap-1.5 rounded-md bg-blue/10 px-2 py-1.5 text-sm"
+                >
+                  <Pill className="mt-0.5 size-4 shrink-0 text-blue" aria-hidden="true" />
+                  <span>
+                    <span className="font-semibold text-navy">Medical: </span>
+                    {m.note}
+                  </span>
                 </p>
               ))}
               {report.meetAndGreets.map((m) => (
@@ -311,7 +436,7 @@ export default function CatDetailPage() {
                 <ReportPhotos
                   photos={report.photos}
                   catName={cat?.name ?? "Cat"}
-                  detail={`${formatReportDate(report.date)} · ${shiftTypeLabel(report.shiftType)}`}
+                  detail={reportLabel(report)}
                 />
               )}
             </Card>

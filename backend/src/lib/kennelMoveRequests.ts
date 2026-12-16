@@ -35,7 +35,12 @@ export async function createKennelMoveRequest(
   const locationId = from.locationId;
 
   const notification = await tx.notification.create({
-    data: { locationId, type: NotificationType.KennelMoveRequested, catId: args.catId ?? null },
+    data: {
+      locationId,
+      type: NotificationType.KennelMoveRequested,
+      catId: args.catId ?? null,
+      createdById: args.requestedById,
+    },
   });
 
   return tx.kennelMoveRequest.create({

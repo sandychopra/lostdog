@@ -61,7 +61,13 @@ export async function syncDewormerNotification(
   if (alreadyOpen) return;
 
   await tx.notification.create({
-    data: { locationId: cat.locationId, type: NotificationType.DewormerDue, catId: args.catId },
+    data: {
+      locationId: cat.locationId,
+      type: NotificationType.DewormerDue,
+      catId: args.catId,
+      // Whoever set the date (an Admin from the ⋮ menu, or whoever added the cat).
+      createdById: args.actorId ?? null,
+    },
   });
 }
 
@@ -97,6 +103,7 @@ export async function syncProbioticNotification(
       locationId: cat.locationId,
       type: NotificationType.ProbioticNeeded,
       catId: args.catId,
+      createdById: args.actorId ?? null,
     },
   });
 }

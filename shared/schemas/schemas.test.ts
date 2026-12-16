@@ -110,9 +110,16 @@ describe("cat schemas", () => {
     expect("kennelId" in parsed).toBe(false);
   });
 
-  test("a due dewormer needs a due date on update too", () => {
-    const result = updateCatSchema.safeParse({ ...cat, kennelId: 1, dewormerStatus: "Due" });
-    expect(messages(result)).toContain("Due date is required when the dewormer is due");
+  test("editing a cat leaves the dewormer and probiotic alone", () => {
+    const parsed = updateCatSchema.parse({
+      ...cat,
+      kennelId: 1,
+      dewormerStatus: "Due",
+      needsProbiotic: true,
+    });
+    expect("dewormerStatus" in parsed).toBe(false);
+    expect("dewormerDueDate" in parsed).toBe(false);
+    expect("needsProbiotic" in parsed).toBe(false);
   });
 });
 

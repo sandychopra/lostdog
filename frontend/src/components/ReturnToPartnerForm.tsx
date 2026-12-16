@@ -9,10 +9,12 @@ import { Label } from "./ui/label";
 import { Textarea } from "./ui/textarea";
 import ErrorAlert from "./ErrorAlert";
 import { kennelMatesLabel, type Cat } from "./CatsTable";
+import { postedFrom, type PostedNotice } from "./NotificationPostedDialog";
 
 interface ReturnToPartnerFormProps {
   cat: Cat;
-  onSuccess: () => void;
+  /** Gets what the return posted, for NotificationPostedDialog. */
+  onSuccess: (notice: PostedNotice) => void;
 }
 
 export default function ReturnToPartnerForm({ cat, onSuccess }: ReturnToPartnerFormProps) {
@@ -29,14 +31,19 @@ export default function ReturnToPartnerForm({ cat, onSuccess }: ReturnToPartnerF
   const mutation = useMutation({
     mutationFn: async (payload: ReturnToPartnerInput) => {
       const { data } = await api.patch(`/api/cats/${cat.id}/returned-to-partner`, payload);
-      return data.cat;
+      return postedFrom(data);
     },
-    onSuccess: () => {
+    onSuccess: (posted) => {
       queryClient.invalidateQueries({ queryKey: ["cats"] });
       queryClient.invalidateQueries({ queryKey: ["kennels"] });
       queryClient.invalidateQueries({ queryKey: ["notifications"] });
       mutation.reset();
-      onSuccess();
+      onSuccess({
+        headline: `${cat.name} was returned to ${partnerName}`,
+        catId: cat.id,
+        catName: cat.name,
+        posted,
+      });
     },
   });
 

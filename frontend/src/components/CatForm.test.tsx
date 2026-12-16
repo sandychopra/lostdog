@@ -300,3 +300,55 @@ describe("CatForm shared kennels", () => {
     expect(screen.queryByLabelText(/Bonded pair/)).not.toBeInTheDocument();
   });
 });
+
+describe("CatForm pickup time", () => {
+  afterEach(() => mock.restore());
+
+  test("is shown only when editing an Adopted cat", () => {
+    const { unmount } = renderWithQuery(<CatForm onSuccess={() => {}} />);
+    expect(screen.queryByLabelText("Pickup Date/Time")).toBeNull();
+    unmount();
+
+    const pending = renderWithQuery(
+      <CatForm cat={makeCat({ status: "PendingAdoption" })} onSuccess={() => {}} />,
+    );
+    expect(screen.queryByLabelText("Pickup Date/Time")).toBeNull();
+    pending.unmount();
+
+    renderWithQuery(<CatForm cat={makeCat({ status: "Adopted" })} onSuccess={() => {}} />);
+    expect(screen.getByLabelText("Pickup Date/Time")).toBeTruthy();
+  });
+});
+
+describe("CatForm dewormer and probiotic", () => {
+  afterEach(() => mock.restore());
+
+  test("are set when adding a cat, but not when editing one", () => {
+    const added = renderWithQuery(<CatForm onSuccess={() => {}} />);
+    expect(screen.getByLabelText("Dewormer")).toBeTruthy();
+    expect(screen.getByLabelText("Needs Probiotic")).toBeTruthy();
+    added.unmount();
+
+    renderWithQuery(<CatForm cat={makeCat()} onSuccess={() => {}} />, { role: "Admin" });
+    expect(screen.queryByLabelText("Dewormer")).toBeNull();
+    expect(screen.queryByLabelText("Needs Probiotic")).toBeNull();
+    expect(screen.getByText(/set from the cat.s ⋮ menu/)).toBeTruthy();
+  });
+});
+
+describe("CatForm kennel on edit", () => {
+  afterEach(() => mock.restore());
+
+  // The kennel list loads after the form opens; the cat's kennel must still
+  // end up selected rather than "Select a kennel".
+  test("shows the cat's current kennel once the kennels load", async () => {
+    renderWithQuery(
+      <CatForm cat={makeCat({ kennelId: 1, kennel: { id: 1, number: 4 } })} onSuccess={() => {}} />,
+    );
+
+    await screen.findByRole("option", { name: /^4 — / });
+    await waitFor(() =>
+      expect((screen.getByLabelText("Kennel") as HTMLSelectElement).value).toBe("1"),
+    );
+  });
+});

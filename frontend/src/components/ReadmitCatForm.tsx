@@ -18,6 +18,7 @@ import CollarDot from "./CollarDot";
 import { kennelOccupants, kennelOptionLabel } from "./CatForm";
 import type { Cat } from "./CatsTable";
 import type { Kennel } from "./KennelsTable";
+import { postedFrom, type PostedNotice } from "./NotificationPostedDialog";
 
 const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
 const joinNames = (cats: readonly { name: string }[]) => listFormat.format(cats.map((c) => c.name));
@@ -28,7 +29,8 @@ interface ReadmitCatFormProps {
     Cat,
     "id" | "name" | "status" | "dewormerStatus" | "dewormerDueDate" | "needsProbiotic"
   >;
-  onSuccess: () => void;
+  /** Gets what the bring-back posted, for NotificationPostedDialog. */
+  onSuccess: (notice: PostedNotice) => void;
 }
 
 /**
@@ -71,15 +73,20 @@ export default function ReadmitCatForm({ cat, onSuccess }: ReadmitCatFormProps) 
   const mutation = useMutation({
     mutationFn: async (payload: ReadmitCatInput) => {
       const { data } = await api.patch(`/api/cats/${cat.id}/readmit`, payload);
-      return data.cat;
+      return postedFrom(data);
     },
-    onSuccess: () => {
+    onSuccess: (posted) => {
       queryClient.invalidateQueries({ queryKey: ["cats"] });
       queryClient.invalidateQueries({ queryKey: ["kennels"] });
       queryClient.invalidateQueries({ queryKey: ["notifications"] });
       queryClient.invalidateQueries({ queryKey: ["activity"] });
       mutation.reset();
-      onSuccess();
+      onSuccess({
+        headline: `${cat.name} is back at PetSmart`,
+        catId: cat.id,
+        catName: cat.name,
+        posted,
+      });
     },
   });
 
