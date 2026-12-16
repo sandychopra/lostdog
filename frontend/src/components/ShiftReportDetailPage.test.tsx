@@ -160,6 +160,19 @@ describe("ShiftReportDetailPage", () => {
     expect(within(section("Photos")).getByText("Oreo")).toBeInTheDocument();
   });
 
+  test("Litter box and Food share column widths, so their columns line up", async () => {
+    renderReport();
+
+    const widths = async (name: string) =>
+      Array.from((await screen.findByRole("table", { name })).querySelectorAll("col")).map(
+        (col) => col.className,
+      );
+    const litterBox = await widths("Litter box");
+    expect(litterBox).toHaveLength(4);
+    expect(await widths("Food")).toEqual(litterBox);
+    expect(screen.getByRole("table", { name: "Food" }).className).toContain("table-fixed");
+  });
+
   test("each cat's name in the tables links to its page", async () => {
     renderReport();
 
