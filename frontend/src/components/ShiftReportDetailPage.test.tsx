@@ -116,29 +116,45 @@ function renderReport() {
 }
 
 describe("ShiftReportDetailPage", () => {
-  test("splits cat entries into Litter Box and Food sections, and lists entry photos", async () => {
+  test("splits cat entries into Litter box and Food tables, and lists entry photos", async () => {
     renderReport();
 
-    await screen.findByRole("heading", { name: "Litter Box" });
+    await screen.findByRole("heading", { name: "Litter box" });
     // Kennel status lists only Empty and Needs reset kennels.
-    const kennels = section("Kennel Status");
+    const kennels = section("Kennel status");
     expect(within(kennels).getByLabelText("Kennel 1: Empty")).toBeInTheDocument();
     expect(within(kennels).getByLabelText("Kennel 3: Needs reset")).toBeInTheDocument();
     expect(kennels).not.toHaveTextContent("Occupied");
 
-    const litterBox = within(section("Litter Box"));
-    expect(litterBox.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      "Oreo: Fecal 5, 7 · Pee: Yes",
-      "Obsidian & Dovey: Fecal 5 · Pee: NoBonded pair",
-      "Carrie: Pee: No",
+    // One row per entry, one column per answer; "—" where nothing was recorded.
+    const cells = (table: HTMLElement) =>
+      within(table)
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) =>
+          within(row)
+            .getAllByRole("cell")
+            .map((cell) => cell.textContent),
+        );
+    const litterBox = screen.getByRole("table", { name: "Litter box" });
+    expect(
+      within(litterBox)
+        .getAllByRole("columnheader")
+        .map((h) => h.textContent),
+    ).toEqual(["Cat", "Fecal score", "Pee", "Notes"]);
+    expect(cells(litterBox)).toEqual([
+      ["Oreo", "5, 7", "Yes", "—"],
+      ["Obsidian & DoveyBonded pair", "5", "No", "—"],
+      ["Carrie", "—", "No", "—"],
     ]);
 
-    // Carrie had no food data and Dovey no wet food, so neither gets a food line.
-    const food = within(section("Food"));
-    expect(food.getByText("Oreo").parentElement).toHaveTextContent("Oreo: Dry All · Wet Some");
-    expect(food.getByText("Obsidian")).toBeInTheDocument();
-    expect(food.queryByText("Carrie")).toBeNull();
-    expect(food.queryByText("Dovey")).toBeNull();
+    // Carrie had no food data, so no food row; Dovey had no wet food, so only
+    // Obsidian's is listed.
+    const food = screen.getByRole("table", { name: "Food" });
+    expect(cells(food)).toEqual([
+      ["Oreo", "All", "Some", "—"],
+      ["Obsidian & DoveyBonded pair", "—", "Obsidian: None", "—"],
+    ]);
 
     // An untagged entry photo is captioned with its cat.
     expect(within(section("Photos")).getByText("Oreo")).toBeInTheDocument();
@@ -168,7 +184,7 @@ describe("ShiftReportDetailPage", () => {
     try {
       renderReport();
       const notes = within(
-        (await screen.findByRole("heading", { name: "Medical Notes" })).closest(
+        (await screen.findByRole("heading", { name: "Medical notes" })).closest(
           "section",
         ) as HTMLElement,
       );
@@ -179,13 +195,33 @@ describe("ShiftReportDetailPage", () => {
     }
   });
 
+  test("a blank draft entry reads Not recorded", async () => {
+    const saved = report.catEntries;
+    report.catEntries = [
+      {
+        ...blankEntry,
+        id: 4,
+        entryType: "Individual",
+        cat: { id: 4, name: "Carrie" },
+        pee: null,
+      } as never,
+    ];
+    try {
+      renderReport();
+      const table = await screen.findByRole("table", { name: "Litter box" });
+      expect(within(table).getByText("Not recorded")).toBeInTheDocument();
+    } finally {
+      report.catEntries = saved;
+    }
+  });
+
   test("says when every reported kennel was occupied", async () => {
     const saved = report.kennelsStatus;
     report.kennelsStatus = saved.filter((k) => k.reportedState === "Occupied");
     try {
       renderReport();
-      await screen.findByRole("heading", { name: "Kennel Status" });
-      expect(section("Kennel Status")).toHaveTextContent("All kennels occupied.");
+      await screen.findByRole("heading", { name: "Kennel status" });
+      expect(section("Kennel status")).toHaveTextContent("All kennels occupied.");
     } finally {
       report.kennelsStatus = saved;
     }

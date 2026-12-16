@@ -290,6 +290,8 @@ export default function CatNoteGroupList({
       title={title}
       count={fieldArray.fields.length}
       anchorId={`section-${name}`}
+      // Play groups and meet-and-greets are both optional sections.
+      optional
       headerExtra={
         <Button
           type="button"

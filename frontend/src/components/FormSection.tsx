@@ -7,6 +7,8 @@ interface FormSectionProps {
   /** Target for the summary bar's jump links. */
   anchorId?: string;
   headerExtra?: ReactNode;
+  /** Nothing in it is needed to submit: the heading says "(optional)". */
+  optional?: boolean;
   children: ReactNode;
 }
 
@@ -16,6 +18,7 @@ export default function FormSection({
   count,
   anchorId,
   headerExtra,
+  optional = false,
   children,
 }: FormSectionProps) {
   return (
@@ -23,6 +26,9 @@ export default function FormSection({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex min-w-0 items-center gap-2">
           <span className="truncate text-lg font-semibold">{title}</span>
+          {optional && (
+            <span className="shrink-0 text-sm font-normal text-muted-foreground">(optional)</span>
+          )}
           {/* An empty section is plain to see; a "0" badge on each was noise. */}
           {count !== 0 && <Badge variant="secondary">{count}</Badge>}
         </h2>

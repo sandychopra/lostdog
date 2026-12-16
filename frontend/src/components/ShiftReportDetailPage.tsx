@@ -1,11 +1,17 @@
-import { catEntryLabel, foodSummary, litterBoxSummary } from "shared/constants/catEntrySummary.ts";
+import {
+  catEntryLabel,
+  foodRow,
+  litterBoxRow,
+  type FoodRow,
+  type LitterBoxRow,
+} from "shared/constants/catEntrySummary.ts";
 import KennelTile from "./KennelTile";
 import {
   ALL_KENNELS_OCCUPIED,
   KENNEL_STATE_LABELS,
   isKennelStateWorthReporting,
 } from "shared/constants/kennelState.ts";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
 import { api } from "../lib/api";
@@ -13,74 +19,213 @@ import ErrorAlert from "./ErrorAlert";
 import { Badge } from "./ui/badge";
 import { Skeleton } from "./ui/skeleton";
 import { Card } from "./ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
+import { DesktopOnly, MobileCardList } from "./ResponsiveList";
 import AuthenticatedImage from "./AuthenticatedImage";
 import PhotoViewer from "./PhotoViewer";
 import ShiftReportHeader from "./ShiftReportHeader";
 import type { CatEntry, ShiftReport } from "./ShiftReportsTable";
 import AppLayout from "./AppLayout";
 
-function SummaryText({ label, text }: { label: string; text: string }) {
+// A blank cell reads as "not recorded" without shouting it.
+function Value({ value }: { value: string | null }) {
+  return value === null ? (
+    <span className="text-muted-foreground" aria-label="Not recorded">
+      —
+    </span>
+  ) : (
+    <>{value}</>
+  );
+}
+
+function CatCell({ label, bonded }: { label: string; bonded: boolean }) {
   return (
-    <>
-      <span className="font-medium">{label}</span>
-      {text && <span className="text-muted-foreground">: {text}</span>}
-    </>
+    <span className="inline-flex flex-wrap items-center gap-2 font-medium">
+      {label}
+      {bonded && <Badge variant="secondary">Bonded pair</Badge>}
+    </span>
+  );
+}
+
+// One labeled line on a phone card ("Pee  Yes").
+function CardLine({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[7rem_1fr] gap-x-3 text-sm">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd>{children}</dd>
+    </div>
   );
 }
 
 function LitterBoxSection({ entries }: { entries: CatEntry[] }) {
+  const rows = entries.map((entry) => ({ id: entry.id, ...litterBoxRow(entry) }));
+  // Submitting requires fecal and pee, so only a draft has a blank row.
+  const isBlank = (r: LitterBoxRow) => r.fecal === null && r.pee === null && r.notes === null;
   return (
     <section className="mt-6 space-y-2">
-      <h2 className="text-lg font-semibold">Litter Box</h2>
-      {entries.length === 0 ? (
+      <h2 className="text-lg font-semibold">Litter box</h2>
+      {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">No cat entries logged.</p>
       ) : (
-        <Card size="sm" className="gap-0 p-4">
-          <ul className="space-y-1.5 text-sm">
-            {entries.map((entry) => (
-              <li key={entry.id}>
-                <SummaryText {...litterBoxSummary(entry)} />
-                {entry.kennelMates?.bonded && (
-                  <Badge variant="secondary" className="ml-2">
-                    Bonded pair
-                  </Badge>
+        <>
+          <MobileCardList>
+            {rows.map((row) => (
+              <Card key={row.id} size="sm" className="gap-2 p-3">
+                <CatCell label={row.label} bonded={row.bonded} />
+                {isBlank(row) ? (
+                  <p className="text-sm text-muted-foreground">Not recorded</p>
+                ) : (
+                  <dl className="space-y-1">
+                    <CardLine label="Fecal score">
+                      <Value value={row.fecal} />
+                    </CardLine>
+                    <CardLine label="Pee">
+                      <Value value={row.pee} />
+                    </CardLine>
+                    {row.notes && <CardLine label="Notes">{row.notes}</CardLine>}
+                  </dl>
                 )}
-              </li>
+              </Card>
             ))}
-          </ul>
-        </Card>
+          </MobileCardList>
+          <DesktopOnly>
+            <Table aria-label="Litter box">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Cat</TableHead>
+                  <TableHead>Fecal score</TableHead>
+                  <TableHead>Pee</TableHead>
+                  <TableHead>Notes</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((row) => (
+                  <TableRow key={row.id}>
+                    <TableCell>
+                      <CatCell label={row.label} bonded={row.bonded} />
+                    </TableCell>
+                    {isBlank(row) ? (
+                      <TableCell colSpan={3} className="text-muted-foreground">
+                        Not recorded
+                      </TableCell>
+                    ) : (
+                      <>
+                        <TableCell>
+                          <Value value={row.fecal} />
+                        </TableCell>
+                        <TableCell>
+                          <Value value={row.pee} />
+                        </TableCell>
+                        <TableCell className="whitespace-pre-line">
+                          <Value value={row.notes} />
+                        </TableCell>
+                      </>
+                    )}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </DesktopOnly>
+        </>
       )}
     </section>
   );
 }
 
+// Kennel mates' wet food is per cat ("Obsidian: Some"), one per line.
+function WetFood({ row }: { row: FoodRow }) {
+  const perCat = row.perCat.filter((c) => c.wet !== null);
+  if (perCat.length === 0) return <Value value={row.wet} />;
+  return (
+    <ul>
+      {perCat.map((c) => (
+        <li key={c.name}>
+          {c.name}: {c.wet}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// The shared food note, then each kennel mate's own ("Obsidian: …").
+function foodNotes(row: FoodRow): string[] {
+  return [
+    ...(row.notes ? [row.notes] : []),
+    ...row.perCat.filter((c) => c.notes !== null).map((c) => `${c.name}: ${c.notes}`),
+  ];
+}
+
+function FoodNotes({ row }: { row: FoodRow }) {
+  const notes = foodNotes(row);
+  if (notes.length === 0) return <Value value={null} />;
+  return (
+    <ul className="whitespace-pre-line">
+      {notes.map((note) => (
+        <li key={note}>{note}</li>
+      ))}
+    </ul>
+  );
+}
+
 function FoodSection({ entries }: { entries: CatEntry[] }) {
   const rows = entries.flatMap((entry) => {
-    const summary = foodSummary(entry);
-    return summary ? [{ id: entry.id, ...summary }] : [];
+    const row = foodRow(entry);
+    return row ? [{ id: entry.id, ...row }] : [];
   });
   if (rows.length === 0) return null;
   return (
     <section className="mt-6 space-y-2">
       <h2 className="text-lg font-semibold">Food</h2>
-      <Card size="sm" className="gap-0 p-4">
-        <ul className="space-y-1.5 text-sm">
-          {rows.map((row) => (
-            <li key={row.id}>
-              <SummaryText label={row.label} text={row.text} />
-              {row.sub.length > 0 && (
-                <ul className="mt-0.5 space-y-0.5 pl-4">
-                  {row.sub.map((sub) => (
-                    <li key={sub.label}>
-                      <SummaryText label={sub.label} text={sub.text} />
-                    </li>
-                  ))}
-                </ul>
+      <MobileCardList>
+        {rows.map((row) => (
+          <Card key={row.id} size="sm" className="gap-2 p-3">
+            <CatCell label={row.label} bonded={row.bonded} />
+            <dl className="space-y-1">
+              <CardLine label="Dry food">
+                <Value value={row.dry} />
+              </CardLine>
+              <CardLine label="Wet food">
+                <WetFood row={row} />
+              </CardLine>
+              {foodNotes(row).length > 0 && (
+                <CardLine label="Notes">
+                  <FoodNotes row={row} />
+                </CardLine>
               )}
-            </li>
-          ))}
-        </ul>
-      </Card>
+            </dl>
+          </Card>
+        ))}
+      </MobileCardList>
+      <DesktopOnly>
+        <Table aria-label="Food">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Cat</TableHead>
+              <TableHead>Dry food</TableHead>
+              <TableHead>Wet food</TableHead>
+              <TableHead>Notes</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((row) => (
+              <TableRow key={row.id}>
+                <TableCell>
+                  <CatCell label={row.label} bonded={row.bonded} />
+                </TableCell>
+                <TableCell>
+                  <Value value={row.dry} />
+                </TableCell>
+                <TableCell>
+                  <WetFood row={row} />
+                </TableCell>
+                <TableCell>
+                  <FoodNotes row={row} />
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </DesktopOnly>
     </section>
   );
 }
@@ -134,7 +279,7 @@ export default function ShiftReportDetailPage() {
 
           {report.kennelsStatus.length > 0 && (
             <section className="mt-6 space-y-2">
-              <h2 className="text-lg font-semibold">Kennel Status</h2>
+              <h2 className="text-lg font-semibold">Kennel status</h2>
               {kennelsToReport.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{ALL_KENNELS_OCCUPIED}</p>
               ) : (
@@ -162,7 +307,7 @@ export default function ShiftReportDetailPage() {
 
           {report.medicalNotes.length > 0 && (
             <section className="mt-6 space-y-2">
-              <h2 className="text-lg font-semibold">Medical Notes</h2>
+              <h2 className="text-lg font-semibold">Medical notes</h2>
               {report.medicalNotes.map((m) => (
                 <Card key={m.id} size="sm" className="gap-0 p-3">
                   <p className="flex items-center gap-2 font-medium">
@@ -177,7 +322,7 @@ export default function ShiftReportDetailPage() {
 
           {report.playGroups.length > 0 && (
             <section className="mt-6 space-y-2">
-              <h2 className="text-lg font-semibold">Play Groups</h2>
+              <h2 className="text-lg font-semibold">Play groups</h2>
               {report.playGroups.map((playGroup) => (
                 <Card key={playGroup.id} size="sm" className="gap-0 p-3">
                   <p className="font-medium">{playGroup.cats.map((c) => c.cat.name).join(", ")}</p>
@@ -189,7 +334,7 @@ export default function ShiftReportDetailPage() {
 
           {report.meetAndGreets.length > 0 && (
             <section className="mt-6 space-y-2">
-              <h2 className="text-lg font-semibold">Meet & Greets</h2>
+              <h2 className="text-lg font-semibold">Meet & greets</h2>
               {report.meetAndGreets.map((mg) => (
                 <Card key={mg.id} size="sm" className="gap-0 p-3">
                   <p className="font-medium">{mg.cats.map((c) => c.cat.name).join(", ")}</p>
@@ -201,7 +346,7 @@ export default function ShiftReportDetailPage() {
 
           {(report.cleaningNotes || report.suppliesNotes || report.otherNotes) && (
             <section className="mt-6 space-y-2">
-              <h2 className="text-lg font-semibold">Overall Notes</h2>
+              <h2 className="text-lg font-semibold">Overall notes</h2>
               <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
                 {report.cleaningNotes && (
                   <>
@@ -243,7 +388,7 @@ export default function ShiftReportDetailPage() {
                         className="h-24 w-full rounded-md object-cover"
                       />
                     </button>
-                    <p className="truncate text-xs text-muted-foreground">{photoCaptions[index]}</p>
+                    <p className="truncate text-sm text-muted-foreground">{photoCaptions[index]}</p>
                   </div>
                 ))}
               </div>

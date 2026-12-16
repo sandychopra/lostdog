@@ -323,6 +323,48 @@ describe("ShiftReportForm", () => {
     expect(screen.getAllByRole("radio", { name: "Most" }).length).toBeGreaterThan(0);
   });
 
+  test("says what's needed to submit, and marks the optional sections", async () => {
+    const user = userEvent.setup();
+    renderWithQuery(<ShiftReportForm onSuccess={() => {}} />);
+
+    expect(
+      await screen.findByText("Everything is needed to submit unless it says optional."),
+    ).toBeInTheDocument();
+    // The sections appear once a shift is picked.
+    await pickShift(user);
+    await screen.findByRole("heading", { level: 2, name: /^Photos/ });
+    const heading = (title: string) =>
+      screen.getAllByRole("heading", { level: 2 }).find((h) => h.textContent?.startsWith(title))!;
+    for (const title of [
+      "Medical Notes",
+      "Play Groups",
+      "Meet & Greets",
+      "Overall Notes",
+      "Photos",
+    ]) {
+      expect(heading(title).textContent).toContain("(optional)");
+    }
+    for (const title of ["Kennel Status", "Food & Litter Box"]) {
+      expect(heading(title).textContent).not.toContain("(optional)");
+    }
+  });
+
+  test("a cat's dialog marks only its notes optional", async () => {
+    const user = userEvent.setup();
+    renderWithQuery(<ShiftReportForm onSuccess={() => {}} />);
+    await pickShift(user);
+
+    await user.selectOptions(await screen.findByRole("combobox", { name: /add a cat/i }), [
+      "cat:1",
+    ]);
+    const dialog = await openEditor(user, "Pepsi");
+
+    const optional = Array.from(dialog.querySelectorAll("label"))
+      .map((label) => label.textContent ?? "")
+      .filter((text) => text.includes("(optional)"));
+    expect(optional).toEqual(["Pee/Poop Notes (optional)", "Food Notes (optional)"]);
+  });
+
   test("a Mid-day report hides Wet Food (snacks only) but keeps Dry Food", async () => {
     const user = userEvent.setup();
     renderWithQuery(<ShiftReportForm onSuccess={() => {}} />);
@@ -409,7 +451,9 @@ describe("ShiftReportForm", () => {
     expect(screen.getByRole("heading", { name: "Each cat" })).toBeInTheDocument();
     // Each cat's food notes is a growing text box, not a one-line input.
     expect(
-      screen.getByLabelText("Food Notes", { selector: '[id$=".catDetails.0.foodNotes"]' }).tagName,
+      screen.getByLabelText("Food Notes (optional)", {
+        selector: '[id$=".catDetails.0.foodNotes"]',
+      }).tagName,
     ).toBe("TEXTAREA");
     expect(screen.queryByText(/Water noted/)).not.toBeInTheDocument();
   });
