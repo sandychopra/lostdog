@@ -3,7 +3,8 @@ import { formatWhen } from "../lib/notifications";
 import { useQuery } from "@tanstack/react-query";
 import Pagination from "./Pagination";
 import { useClientPagination } from "../lib/usePagination";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
+import CatHistoryLink from "./CatHistoryLink";
 import {
   Pencil,
   Trash2,
@@ -18,6 +19,7 @@ import {
   CircleCheck,
   Pill,
   PillBottle,
+  History,
 } from "lucide-react";
 import { DewormerStatus } from "shared/constants/dewormerStatus.ts";
 import { CatStatus, CAT_STATUS_LABELS } from "shared/constants/catStatus.ts";
@@ -416,6 +418,7 @@ export default function CatsTable({
                   </p>
                 )}
                 <CatFlags cat={cat} />
+                <CatHistoryLink cat={cat} />
               </div>
             </Card>
           </li>
@@ -453,6 +456,7 @@ function CatFlags({ cat }: { cat: Cat }) {
 
 // A cat that has left PetSmart is read-only; an Admin can only bring it back.
 export function LeftCatActions({ cat, onReadmit }: { cat: Cat; onReadmit: (cat: Cat) => void }) {
+  const navigate = useNavigate();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -461,6 +465,10 @@ export function LeftCatActions({ cat, onReadmit }: { cat: Cat; onReadmit: (cat: 
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent>
+        <DropdownMenuItem onClick={() => navigate(`/cats/${cat.id}`)}>
+          <History className="h-4 w-4" />
+          View history
+        </DropdownMenuItem>
         <DropdownMenuItem onClick={() => onReadmit(cat)}>
           <Undo2 className="h-4 w-4" />
           Bring back to PetSmart
@@ -486,8 +494,16 @@ export function CatActions({
   onStopProbiotic,
   canDelete,
   canTransfer,
-}: CatActionHandlers & { cat: Cat; canDelete: boolean; canTransfer: boolean }) {
+  showHistory = true,
+}: CatActionHandlers & {
+  cat: Cat;
+  canDelete: boolean;
+  canTransfer: boolean;
+  /** Off on the cat's own page. */
+  showHistory?: boolean;
+}) {
   const partnerName = usePartnerName();
+  const navigate = useNavigate();
   const isAdmin = useIsLocationAdmin();
   const dewormerDue = cat.dewormerStatus === DewormerStatus.Due;
   return (
@@ -499,6 +515,12 @@ export function CatActions({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent>
+          {showHistory && (
+            <DropdownMenuItem onClick={() => navigate(`/cats/${cat.id}`)}>
+              <History className="h-4 w-4" />
+              View history
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onClick={() => onEdit(cat)}>
             <Pencil className="h-4 w-4" />
             Edit
