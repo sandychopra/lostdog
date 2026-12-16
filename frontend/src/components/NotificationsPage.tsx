@@ -5,7 +5,6 @@ import { api } from "../lib/api";
 import {
   kindFiltersFor,
   type KindFilter,
-  MEDICAL_TYPES,
   notificationTypeLabel,
   type Notification,
   type SubAction,
@@ -65,6 +64,7 @@ import { Card } from "./ui/card";
 import CollarDot from "./CollarDot";
 import EmptyState from "./EmptyState";
 import KennelTile from "./KennelTile";
+import NotificationTypeIcon from "./NotificationTypeIcon";
 import NotificationPostedDialog, {
   postedFrom,
   type PostedNotice,
@@ -934,9 +934,7 @@ export default function NotificationsPage() {
                   on phones the date goes under the type instead of wrapping. */}
               <p className="flex min-w-0 flex-col gap-x-3 sm:flex-row sm:flex-wrap sm:items-baseline">
                 <span className="flex items-center gap-1 text-sm font-bold text-blue sm:self-center">
-                  {MEDICAL_TYPES.includes(notification.type) && (
-                    <Pill className="size-4" aria-hidden="true" />
-                  )}
+                  <NotificationTypeIcon notification={notification} />
                   {typeLabel}
                 </span>
                 <span

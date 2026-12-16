@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronLeft, ChevronRight, Lightbulb } from "lucide-react";
+import NotificationTypeIcon from "./NotificationTypeIcon";
 import { KENNEL_STATE_LABELS, KennelState } from "shared/constants/kennelState.ts";
 import { NotificationType } from "shared/constants/notificationType.ts";
 import { shiftTypeLabel } from "shared/constants/shiftType.ts";
@@ -218,7 +219,8 @@ function NeedsActionCard({ notifications }: { notifications: Notification[] | un
       <ul className="divide-y">
         {open.slice(0, NEEDS_ACTION_SHOWN).map((n) => (
           <li key={n.id} className="py-2 first:pt-0 last:pb-0">
-            <span className="text-sm text-muted-foreground">
+            <span className="flex items-center gap-1 text-sm text-muted-foreground">
+              <NotificationTypeIcon notification={n} />
               {notificationTypeLabel(n, partnerName)}
             </span>
             <p className="font-medium">{notificationHeadline(n)}</p>
@@ -249,7 +251,8 @@ function MedicalCard({ notifications }: { notifications: Notification[] | undefi
         <ul className="divide-y">
           {open.slice(0, NEEDS_ACTION_SHOWN).map((n) => (
             <li key={n.id} className="py-2 first:pt-0 last:pb-0">
-              <span className="text-sm text-muted-foreground">
+              <span className="flex items-center gap-1 text-sm text-muted-foreground">
+                <NotificationTypeIcon notification={n} />
                 {notificationTypeLabel(n, partnerName)}
               </span>
               <p className="font-medium">{notificationHeadline(n)}</p>
