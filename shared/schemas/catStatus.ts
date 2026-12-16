@@ -2,8 +2,8 @@ import { z } from "zod";
 import { CatStatus } from "../constants/catStatus.ts";
 import { emptyToUndefined } from "./helpers.ts";
 
-// PickedUp is handed to confirmPickup (no scheduled pickup needed); pickupAt is
-// ignored for it.
+// PickedUp is handed to confirmPickup (no scheduled pickup needed). Only an
+// Adopted cat has a pickup time: pickupAt is ignored for every other status.
 export const changeCatStatusSchema = z.object({
   status: z.enum([
     CatStatus.Available,

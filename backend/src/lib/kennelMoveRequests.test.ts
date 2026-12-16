@@ -45,6 +45,7 @@ describe("createKennelMoveRequest", () => {
       type: NotificationType.KennelMoveRequested,
       catId: cat.id,
       resolved: false,
+      createdById: ADMIN,
     });
     expect(request).toMatchObject({
       catId: cat.id,

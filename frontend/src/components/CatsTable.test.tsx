@@ -92,6 +92,34 @@ describe("CatsPage sorting and filtering", () => {
       expect(within(menu).getByRole("menuitem", { name: item })).toBeInTheDocument();
     }
     expect(within(menu).queryByRole("menuitem", { name: /Delete/ })).toBeNull();
+    expect(within(menu).queryByRole("menuitem", { name: /dewormer|probiotic/i })).toBeNull();
+  });
+
+  test("an Admin sets the dewormer and probiotic from the menu, matching the cat", async () => {
+    role = "Admin";
+    roster = [
+      cat(3, "Apple"),
+      cat(5, "Mocha", {
+        dewormerStatus: "Due",
+        dewormerDueDate: "2026-12-20T00:00:00.000Z",
+        needsProbiotic: true,
+      }),
+    ];
+    const user = userEvent.setup();
+    await renderPage();
+
+    await user.click(screen.getByRole("button", { name: "Actions for Apple" }));
+    let menu = await screen.findByRole("menu");
+    expect(within(menu).getByRole("menuitem", { name: "Dewormer due" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Start probiotic" })).toBeInTheDocument();
+    expect(within(menu).queryByRole("menuitem", { name: "Mark dewormer given" })).toBeNull();
+    await user.keyboard("{Escape}");
+
+    await user.click(screen.getByRole("button", { name: "Actions for Mocha" }));
+    menu = await screen.findByRole("menu");
+    for (const item of ["Change dewormer due date", "Mark dewormer given", "Stop probiotic"]) {
+      expect(within(menu).getByRole("menuitem", { name: item })).toBeInTheDocument();
+    }
   });
 
   test("a cat that left has no actions for a Volunteer", async () => {

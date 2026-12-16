@@ -2,6 +2,8 @@ import { Router, type Request, type Response } from "express";
 import {
   createCatSchema,
   readmitCatSchema,
+  setDewormerDueSchema,
+  setProbioticSchema,
   transferCatSchema,
   updateCatSchema,
   updateGroupedCatSchema,
@@ -9,6 +11,7 @@ import {
 import { changeCatStatusSchema, returnToPartnerSchema } from "shared/schemas/catStatus.ts";
 import { DewormerStatus } from "shared/constants/dewormerStatus.ts";
 import { CatStatus } from "shared/constants/catStatus.ts";
+import { NotificationType } from "shared/constants/notificationType.ts";
 import { LocationRole } from "shared/constants/locationRole.ts";
 import { partnerRescueLabel } from "shared/constants/partnerRescue.ts";
 import { ActivityAction, ActivityEntityType } from "shared/constants/activityLog.ts";
@@ -32,6 +35,7 @@ import {
   undoPickup,
 } from "../lib/catStatus.ts";
 import { resolveLocationAccess } from "../lib/locationAccess.ts";
+import { lastNotificationId, postedSince } from "../lib/postedNotifications.ts";
 import { markKennelNeedsReset, markKennelOccupied } from "../lib/kennelResets.ts";
 import { KennelOccupiedError, placeCatInKennel } from "../lib/kennelMates.ts";
 import { describeChanges, logActivity } from "../lib/activityLog.ts";
@@ -255,7 +259,8 @@ const kennelOccupied = {
 router.post("/", async (req, res: Response) => {
   const data = validate(createCatSchema, req.body, res);
   if (!data) return;
-  const { kennelId, shareKennel, bonded, ...fields } = data;
+  // A new cat is Available, and only an Adopted cat has a pickup time.
+  const { kennelId, shareKennel, bonded, pickupAt: _pickupAt, ...fields } = data;
 
   const kennel = await prisma.kennel.findUnique({
     where: { id: kennelId, locationId: activeLocation(req).id, deletedAt: null },
@@ -295,6 +300,24 @@ router.post("/", async (req, res: Response) => {
   }
 });
 
+// A dewormer due date is date-only (stored as UTC midnight): "Fri, Dec 20".
+function formatDueDate(date: Date): string {
+  return date.toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+// Only an Adopted cat has a pickup time; for any other cat the edit form
+// doesn't show it, and a stray value is dropped.
+function withoutPickupUnlessAdopted<T extends { pickupAt?: Date }>(data: T, status: string): T {
+  if (status === CatStatus.Adopted) return data;
+  const { pickupAt: _pickupAt, ...rest } = data;
+  return rest as T;
+}
+
 router.put("/:id", async (req, res: Response) => {
   const id = Number(req.params.id);
 
@@ -309,23 +332,25 @@ router.put("/:id", async (req, res: Response) => {
   const actorId = currentUser(req).id;
 
   if (existing.kennelMatesId !== null) {
-    const data = validate(updateGroupedCatSchema, req.body, res);
-    if (!data) return;
+    const parsed = validate(updateGroupedCatSchema, req.body, res);
+    if (!parsed) return;
+    const data = withoutPickupUnlessAdopted(parsed, existing.status);
 
     const cat = await prisma.$transaction(async (tx) => {
       const updated = await tx.cat.update({ where: { id }, data, include: catInclude });
       await logCatEdit(tx, existing, updated, actorId);
-      await syncDewormerNotification(tx, { catId: id, actorId, previous: existing });
-      await syncProbioticNotification(tx, { catId: id, actorId, previous: existing });
       return updated;
     });
     res.json({ cat });
     return;
   }
 
-  const data = validate(updateCatSchema, req.body, res);
-  if (!data) return;
-  const { kennelId, shareKennel, bonded, ...fields } = data;
+  const parsed = validate(updateCatSchema, req.body, res);
+  if (!parsed) return;
+  const { kennelId, shareKennel, bonded, ...fields } = withoutPickupUnlessAdopted(
+    parsed,
+    existing.status,
+  );
 
   const kennelChanged = kennelId !== existing.kennelId;
 
@@ -358,8 +383,6 @@ router.put("/:id", async (req, res: Response) => {
       if (kennelChanged && existing.kennelId !== null) {
         await markKennelNeedsReset(tx, existing.kennelId, actorId);
       }
-      await syncDewormerNotification(tx, { catId: id, actorId, previous: existing });
-      await syncProbioticNotification(tx, { catId: id, actorId, previous: existing });
       return updated;
     });
     res.json({ cat });
@@ -486,6 +509,93 @@ router.patch("/:id/dewormer", async (req, res: Response) => {
   res.json({ cat: forViewer(cat, req) });
 });
 
+// An Admin's "Dewormer due…" from the cat's ⋮ menu. The reminder card stays
+// hidden (under Admins' Upcoming) until the date; changing the date of an open
+// reminder just moves it, since the card reads the date from the cat.
+router.patch("/:id/dewormer-due", requireLocationAdmin, async (req, res: Response) => {
+  const id = Number(req.params.id);
+  const data = validate(setDewormerDueSchema, req.body, res);
+  if (!data) return;
+
+  const existing = Number.isInteger(id)
+    ? await prisma.cat.findFirst({ where: { id, locationId: activeLocation(req).id } })
+    : null;
+  if (!existing) {
+    res.status(404).json({ error: "Cat not found" });
+    return;
+  }
+  if (!existing.active) {
+    res.status(409).json({ error: `${existing.name} isn't at PetSmart` });
+    return;
+  }
+  const actorId = currentUser(req).id;
+
+  const cat = await prisma.$transaction(async (tx) => {
+    const updated = await tx.cat.update({
+      where: { id },
+      data: { dewormerStatus: DewormerStatus.Due, dewormerDueDate: data.dueDate },
+      include: catInclude,
+    });
+    await logActivity(tx, {
+      entityType: ActivityEntityType.Cat,
+      entityId: id,
+      action: ActivityAction.Update,
+      actorId,
+      description: `Dewormer due ${formatDueDate(data.dueDate)}`,
+    });
+    await syncDewormerNotification(tx, { catId: id, actorId, previous: existing });
+    return updated;
+  });
+
+  res.json({ cat: forViewer(cat, req) });
+});
+
+// An Admin's "Start probiotic" / "Stop probiotic" (from the cat's ⋮ menu or
+// the probiotic card). Starting posts the card; stopping closes it.
+router.patch("/:id/probiotic", requireLocationAdmin, async (req, res: Response) => {
+  const id = Number(req.params.id);
+  const data = validate(setProbioticSchema, req.body, res);
+  if (!data) return;
+
+  const existing = Number.isInteger(id)
+    ? await prisma.cat.findFirst({ where: { id, locationId: activeLocation(req).id } })
+    : null;
+  if (!existing) {
+    res.status(404).json({ error: "Cat not found" });
+    return;
+  }
+  if (data.needsProbiotic && !existing.active) {
+    res.status(409).json({ error: `${existing.name} isn't at PetSmart` });
+    return;
+  }
+  const actorId = currentUser(req).id;
+  const before = await lastNotificationId(id);
+
+  const cat = await prisma.$transaction(async (tx) => {
+    const updated = await tx.cat.update({
+      where: { id },
+      data: { needsProbiotic: data.needsProbiotic },
+      include: catInclude,
+    });
+    if (existing.needsProbiotic !== data.needsProbiotic) {
+      await logActivity(tx, {
+        entityType: ActivityEntityType.Cat,
+        entityId: id,
+        action: ActivityAction.Update,
+        actorId,
+        description: data.needsProbiotic ? "Probiotic started" : "Probiotic stopped",
+      });
+    }
+    await syncProbioticNotification(tx, { catId: id, actorId, previous: existing });
+    return updated;
+  });
+
+  res.json({
+    cat: forViewer(cat, req),
+    posted: await postedSince(id, before, [NotificationType.ProbioticNeeded]),
+  });
+});
+
 router.post("/:id/probiotic-dose", async (req, res: Response) => {
   const id = Number(req.params.id);
   const actorId = currentUser(req).id;
@@ -517,6 +627,7 @@ router.patch("/:id/status", async (req, res: Response) => {
     return;
   }
   const actorId = currentUser(req).id;
+  const before = await lastNotificationId(id);
 
   try {
     const cat = await prisma.$transaction(async (tx) => {
@@ -533,7 +644,7 @@ router.patch("/:id/status", async (req, res: Response) => {
       }
       return tx.cat.findUniqueOrThrow({ where: { id }, include: catInclude });
     });
-    res.json({ cat: forViewer(cat, req) });
+    res.json({ cat: forViewer(cat, req), posted: await postedSince(id, before) });
   } catch (err) {
     if (err instanceof InvalidCatStatusTransitionError || err instanceof InvalidPickupError) {
       res.status(409).json({ error: err.message });
@@ -561,13 +672,14 @@ router.patch("/:id/returned-to-partner", async (req, res: Response) => {
     return;
   }
   const actorId = currentUser(req).id;
+  const before = await lastNotificationId(id);
 
   const cat = await prisma.$transaction(async (tx) => {
     await returnCatToPartner(tx, { catId: id, reason: data.reason, actorId });
     return tx.cat.findUniqueOrThrow({ where: { id }, include: catInclude });
   });
 
-  res.json({ cat });
+  res.json({ cat, posted: await postedSince(id, before) });
 });
 
 // Admin-only: brings a cat that left (returned to RCC or picked up) back onto
@@ -596,13 +708,14 @@ router.patch("/:id/readmit", requireLocationAdmin, async (req, res: Response) =>
     return;
   }
   const actorId = currentUser(req).id;
+  const before = await lastNotificationId(id);
 
   try {
     const cat = await prisma.$transaction(async (tx) => {
       await readmitCat(tx, { catId: id, ...data, actorId });
       return tx.cat.findUniqueOrThrow({ where: { id }, include: catInclude });
     });
-    res.json({ cat });
+    res.json({ cat, posted: await postedSince(id, before) });
   } catch (err) {
     if (err instanceof KennelOccupiedError) {
       res.status(409).json(kennelOccupied);
@@ -650,6 +763,8 @@ router.patch("/:id/transfer", requireLocationAdmin, async (req, res: Response) =
     return;
   }
 
+  const before = await lastNotificationId(id);
+
   try {
     await prisma.$transaction((tx) =>
       transferCat(tx, {
@@ -662,7 +777,10 @@ router.patch("/:id/transfer", requireLocationAdmin, async (req, res: Response) =
         actorId: currentUser(req).id,
       }),
     );
-    res.json({ moved: { catId: id, toLocationId: destination.id, kennelNumber: kennel.number } });
+    res.json({
+      moved: { catId: id, toLocationId: destination.id, kennelNumber: kennel.number },
+      posted: await postedSince(id, before),
+    });
   } catch (err) {
     if (err instanceof KennelOccupiedError) {
       res.status(409).json(kennelOccupied);
@@ -689,12 +807,14 @@ router.patch("/:id/confirm-pickup", async (req, res: Response) => {
     return;
   }
 
+  const before = await lastNotificationId(id);
+
   try {
     const cat = await prisma.$transaction(async (tx) => {
       await confirmPickup(tx, { catId: id, actorId });
       return tx.cat.findUniqueOrThrow({ where: { id }, include: catInclude });
     });
-    res.json({ cat: forViewer(cat, req) });
+    res.json({ cat: forViewer(cat, req), posted: await postedSince(id, before) });
   } catch (err) {
     if (err instanceof InvalidPickupError) {
       res.status(409).json({ error: err.message });

@@ -309,8 +309,20 @@ describe("PATCH /api/cats/:id/undo-pickup", () => {
 
 describe("PATCH /api/cats/:id/transfer", () => {
   beforeEach(() => {
-    db.insert("location", { id: 1, organizationId: 1, name: "7 Corners", archivedAt: null });
-    db.insert("location", { id: 2, organizationId: 1, name: "Fairfax", archivedAt: null });
+    db.insert("location", {
+      id: 1,
+      organizationId: 1,
+      name: "7 Corners",
+      archivedAt: null,
+      notificationEmails: ["corners@example.org"],
+    });
+    db.insert("location", {
+      id: 2,
+      organizationId: 1,
+      name: "Fairfax",
+      archivedAt: null,
+      notificationEmails: [],
+    });
     adminAt = { 1: 1, 2: 1 };
   });
 
@@ -330,6 +342,19 @@ describe("PATCH /api/cats/:id/transfer", () => {
 
     expect(res.status).toBe(200);
     expect(db.get("cat", cat.id)).toMatchObject({ locationId: 2, kennelId: there.id });
+    // One card at each location, each with its own location's email answer.
+    expect(res.body.posted).toEqual([
+      expect.objectContaining({
+        type: "TransferredOut",
+        locationName: "7 Corners",
+        email: "will_send",
+      }),
+      expect.objectContaining({
+        type: "TransferredIn",
+        locationName: "Fairfax",
+        email: "no_recipients",
+      }),
+    ]);
   });
 
   test("someone who isn't an Admin at the destination can't", async () => {
@@ -386,5 +411,151 @@ describe("PATCH /api/cats/:id/transfer", () => {
     expect(res.body.locations).toEqual([
       { id: 2, name: "Fairfax", kennels: [expect.objectContaining({ number: 1, occupants: [] })] },
     ]);
+  });
+});
+
+describe("what a status change posted", () => {
+  const changeStatus = (catId: number, body: Record<string, unknown>) =>
+    server.call("PATCH", `/${catId}/status`, admin, body);
+
+  test("says a card was posted and will be emailed to the location's recipients", async () => {
+    db.insert("location", { id: 1, name: "Store 1", notificationEmails: ["team@example.org"] });
+    const { cat } = seedCat();
+
+    const res = await changeStatus(cat.id, { status: "Adopted" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.posted).toEqual([
+      expect.objectContaining({ type: "Adopted", locationName: "Store 1", email: "will_send" }),
+    ]);
+  });
+
+  test("says the email is off when Email settings switched that kind off", async () => {
+    db.insert("location", { id: 1, name: "Store 1", notificationEmails: ["team@example.org"] });
+    db.insert("emailSetting", { key: "PendingAdoption", enabled: false });
+    const { cat } = seedCat();
+
+    const res = await changeStatus(cat.id, { status: "PendingAdoption" });
+
+    expect(res.body.posted).toEqual([
+      expect.objectContaining({ type: "PendingAdoption", email: "off" }),
+    ]);
+  });
+
+  test("says no recipients are set when the location has none", async () => {
+    db.insert("location", { id: 1, name: "Store 1", notificationEmails: [] });
+    const { cat } = seedCat();
+
+    const res = await changeStatus(cat.id, { status: "Adopted" });
+
+    expect(res.body.posted).toEqual([expect.objectContaining({ email: "no_recipients" })]);
+  });
+
+  test("a pickup reschedule posts nothing", async () => {
+    db.insert("location", { id: 1, name: "Store 1", notificationEmails: ["team@example.org"] });
+    const { cat } = seedCat();
+    cat.status = "Adopted";
+
+    const res = await changeStatus(cat.id, {
+      status: "Adopted",
+      pickupAt: "2026-12-20T17:00:00Z",
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.posted).toEqual([]);
+    expect(cat.pickupAt).toEqual(new Date("2026-12-20T17:00:00Z"));
+  });
+
+  test("Pending adoption keeps no pickup time even if one is sent", async () => {
+    db.insert("location", { id: 1, name: "Store 1", notificationEmails: [] });
+    const { cat } = seedCat();
+
+    await changeStatus(cat.id, { status: "PendingAdoption", pickupAt: "2026-12-20T17:00:00Z" });
+
+    expect(cat.pickupAt).toBeNull();
+  });
+});
+
+describe("Admin dewormer and probiotic", () => {
+  const volunteer = { id: "vol", role: "Volunteer" } as const;
+  beforeEach(() => {
+    db.insert("location", { id: 1, name: "Store 1", notificationEmails: ["team@example.org"] });
+  });
+
+  test("Dewormer due sets the date and opens one reminder, moved when the date changes", async () => {
+    const { cat } = seedCat();
+    Object.assign(cat, { dewormerStatus: "NotNeeded", dewormerDueDate: null });
+
+    const first = await server.call("PATCH", `/${cat.id}/dewormer-due`, admin, {
+      dueDate: "2026-12-20",
+    });
+    await server.call("PATCH", `/${cat.id}/dewormer-due`, admin, { dueDate: "2026-12-27" });
+
+    expect(first.status).toBe(200);
+    expect(cat).toMatchObject({
+      dewormerStatus: "Due",
+      dewormerDueDate: new Date("2026-12-27T00:00:00Z"),
+    });
+    expect(db.where("notification", { catId: cat.id, type: "DewormerDue" })).toHaveLength(1);
+    expect(db.where("activityLog", { entityId: cat.id }).map((a) => a.description)).toEqual([
+      "Dewormer due Sun, Dec 20",
+      "Dewormer due Sun, Dec 27",
+    ]);
+  });
+
+  test("only an Admin sets them", async () => {
+    const { cat } = seedCat();
+
+    const due = await server.call("PATCH", `/${cat.id}/dewormer-due`, volunteer, {
+      dueDate: "2026-12-20",
+    });
+    const probiotic = await server.call("PATCH", `/${cat.id}/probiotic`, volunteer, {
+      needsProbiotic: true,
+    });
+
+    expect(due.status).toBe(403);
+    expect(probiotic.status).toBe(403);
+  });
+
+  test("starting a probiotic posts its card, which isn't emailed; stopping closes it", async () => {
+    const { cat } = seedCat();
+    cat.needsProbiotic = false;
+
+    const start = await server.call("PATCH", `/${cat.id}/probiotic`, admin, {
+      needsProbiotic: true,
+    });
+    expect(start.body.posted).toEqual([
+      expect.objectContaining({ type: "ProbioticNeeded", email: "not_emailed" }),
+    ]);
+
+    await server.call("PATCH", `/${cat.id}/probiotic`, admin, { needsProbiotic: false });
+    expect(db.where("notification", { catId: cat.id, type: "ProbioticNeeded" })).toEqual([
+      expect.objectContaining({ resolved: true, resolvedById: "admin" }),
+    ]);
+  });
+
+  test("editing a cat leaves its dewormer and probiotic alone", async () => {
+    const { cat, kennel } = seedCat();
+    Object.assign(cat, {
+      dewormerStatus: "NotNeeded",
+      dewormerDueDate: null,
+      needsProbiotic: false,
+    });
+
+    const res = await server.call("PUT", `/${cat.id}`, admin, {
+      name: "Renamed",
+      kennelId: kennel.id,
+      dewormerStatus: "Due",
+      dewormerDueDate: "2026-12-20",
+      needsProbiotic: true,
+    });
+
+    expect(res.status).toBe(200);
+    expect(cat).toMatchObject({
+      name: "Renamed",
+      dewormerStatus: "NotNeeded",
+      needsProbiotic: false,
+    });
+    expect(db.rows("notification")).toHaveLength(0);
   });
 });

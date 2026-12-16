@@ -190,9 +190,10 @@ describe("NotificationsPage filters", () => {
       const cardFor = (name: string) =>
         cards().find((item) => item.querySelector("h2")!.textContent === name)!;
       expect(within(cardFor("Pepsi")).queryByRole("button", { name: "Cancel task" })).toBeNull();
-      expect(
-        within(cardWithType("Probiotic")).getByRole("button", { name: "Cancel task" }),
-      ).toBeTruthy();
+      // The probiotic card closes with its own Stop probiotic instead.
+      const probiotic = cardWithType("Probiotic");
+      expect(within(probiotic).getByRole("button", { name: "Stop probiotic" })).toBeTruthy();
+      expect(within(probiotic).queryByRole("button", { name: "Cancel task" })).toBeNull();
     } finally {
       role = "Volunteer";
     }
@@ -401,9 +402,40 @@ describe("NotificationsPage finished cards", () => {
     const plain = cards().find((c) => c.textContent?.includes("Kennel 7"))!;
     const commented = cards().find((c) => c.textContent?.includes("Kennel 8"))!;
     expect(within(plain).getByText("Done")).toBeTruthy();
-    expect(within(plain).getByText(/^Done .* by Vera/)).toBeTruthy();
+    // Who did it shows once, on the task row, not again in a footer.
+    expect(within(plain).getByText(/— Vera,/)).toBeTruthy();
+    expect(within(plain).queryByText(/^Done .* by Vera/)).toBeNull();
     expect(within(plain).queryByRole("button", { name: /comment/ })).toBeNull();
     expect(within(commented).getByRole("button", { name: "Edit comment" })).toBeTruthy();
+  });
+
+  test("an announcement marked done still says who closed it", async () => {
+    current = [
+      notification(32, "Manual", {
+        title: "Vet visit Friday",
+        resolved: true,
+        resolvedAt: now,
+        resolvedBy: { id: "u1", name: "Vera" },
+      }),
+    ];
+    renderShowingAll();
+    await screen.findByText("Vet visit Friday");
+    expect(within(cards()[0]!).getByText(/^Done .* by Vera/)).toBeTruthy();
+  });
+});
+
+describe("NotificationsPage who posted a card", () => {
+  test("says by whom, or Automatic for the app's own reminders", async () => {
+    current = [
+      notification(40, "Adopted", { cat: pepsi, createdBy: { id: "u2", name: "Sandy" } }),
+      notification(41, "KennelNeedsReset", { kennel: { id: 9, number: 9 } }),
+    ];
+    renderShowingAll();
+    await screen.findByText("Kennel 9");
+    const adopted = cards().find((c) => c.textContent?.includes("Pepsi"))!;
+    const reset = cards().find((c) => c.textContent?.includes("Kennel 9"))!;
+    expect(within(adopted).getByText(/by Sandy$/)).toBeTruthy();
+    expect(within(reset).getByText(/, Automatic$/)).toBeTruthy();
   });
 });
 
@@ -967,5 +999,114 @@ describe("medical concerns", () => {
     await renderPage();
     expect(await screen.findByRole("button", { name: "Edit comment" })).toBeInTheDocument();
     role = "Volunteer";
+  });
+});
+
+describe("NotificationsPage Upcoming dewormer reminders", () => {
+  const nextWeek = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const reminder = () =>
+    notification(60, "DewormerDue", {
+      cat: {
+        ...cat(6, "Nehi"),
+        dewormerStatus: "Due",
+        dewormerDueDate: `${nextWeek}T00:00:00.000Z`,
+      },
+    });
+
+  test("an Admin finds a reminder not due yet under Upcoming, and nowhere else", async () => {
+    role = "Admin";
+    current = [reminder(), notification(61, "NewArrival", { cat: pepsi })];
+    try {
+      renderWithQuery(<NotificationsPage />, { role });
+      await screen.findByRole("link", { name: "Pepsi" });
+      expect(screen.queryByRole("link", { name: "Nehi" })).toBeNull();
+
+      fireEvent.click(screen.getByRole("radio", { name: /Upcoming/ }));
+      expect(await screen.findByRole("link", { name: "Nehi" })).toBeTruthy();
+      expect(screen.queryByRole("link", { name: "Pepsi" })).toBeNull();
+    } finally {
+      role = "Volunteer";
+    }
+  });
+
+  test("an upcoming reminder isn't gold, says Upcoming, and an Admin can still cancel it", async () => {
+    role = "Admin";
+    current = [reminder()];
+    try {
+      renderWithQuery(<NotificationsPage />, { role });
+      fireEvent.click(await screen.findByRole("radio", { name: /Upcoming/ }));
+      await screen.findByRole("link", { name: "Nehi" });
+      const card = cards()[0]!;
+      expect(within(card).getByText("Upcoming")).toBeTruthy();
+      expect(within(card).queryByText("Needs action")).toBeNull();
+      // Gold means "needs attention now"; nothing is due yet.
+      expect(card.querySelector(".border-l-gold")).toBeNull();
+      expect(within(card).getByRole("button", { name: "Cancel task" })).toBeTruthy();
+    } finally {
+      role = "Volunteer";
+    }
+  });
+
+  test("Volunteers don't get the Upcoming chip", async () => {
+    current = [reminder()];
+    renderShowingAll();
+    await screen.findByRole("radio", { name: "Done" });
+    expect(screen.queryByRole("radio", { name: /Upcoming/ })).toBeNull();
+  });
+});
+
+describe("NotificationsPage stopping a probiotic", () => {
+  const probiotic = () => notification(70, "ProbioticNeeded", { cat: biscuit });
+
+  test("an Admin can stop it from the card, after confirming", async () => {
+    role = "Admin";
+    current = [probiotic()];
+    patch.mockClear();
+    try {
+      renderShowingAll();
+      fireEvent.click(await screen.findByRole("button", { name: "Stop probiotic" }));
+      const dialog = await screen.findByRole("alertdialog");
+      fireEvent.click(within(dialog).getByRole("button", { name: "Stop probiotic" }));
+      await waitFor(() =>
+        expect(patch).toHaveBeenCalledWith("/api/cats/2/probiotic", { needsProbiotic: false }),
+      );
+    } finally {
+      role = "Volunteer";
+    }
+  });
+
+  test("a stopped probiotic keeps only its dose history", async () => {
+    current = [
+      notification(71, "ProbioticNeeded", {
+        cat: biscuit,
+        resolved: true,
+        resolvedAt: now,
+        resolvedBy: { id: "u1", name: "Vera" },
+        doses: [{ loggedAt: now, loggedBy: "Vera" }],
+        lastProbioticGivenAt: now,
+      }),
+    ];
+    renderShowingAll();
+    await screen.findByText("1 dose logged");
+    expect(screen.queryByRole("button", { name: "Log dose" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Stop probiotic" })).toBeNull();
+  });
+
+  test("'more than 24 hours ago' only follows a logged dose", async () => {
+    const twoDaysAgo = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
+    current = [
+      probiotic(),
+      notification(72, "ProbioticNeeded", { cat: pepsi, lastProbioticGivenAt: twoDaysAgo }),
+    ];
+    renderShowingAll();
+    expect(await screen.findByText("No dose logged yet")).toBeTruthy();
+    expect(screen.getByText(/^Last dose .* \(more than 24 hours ago\)$/)).toBeTruthy();
+  });
+
+  test("a Volunteer only logs doses", async () => {
+    current = [probiotic()];
+    renderShowingAll();
+    await screen.findByRole("button", { name: "Log dose" });
+    expect(screen.queryByRole("button", { name: "Stop probiotic" })).toBeNull();
   });
 });

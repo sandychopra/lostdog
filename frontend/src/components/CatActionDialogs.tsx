@@ -21,6 +21,12 @@ import CatStatusForm from "./CatStatusForm";
 import ReturnToPartnerForm from "./ReturnToPartnerForm";
 import ReadmitCatForm from "./ReadmitCatForm";
 import TransferCatForm from "./TransferCatForm";
+import NotificationPostedDialog, {
+  postedFrom,
+  type PostedNotice,
+} from "./NotificationPostedDialog";
+import DewormerDueForm from "./DewormerDueForm";
+import { Button } from "./ui/button";
 import { removeFromKennelMatesText, type Cat, type CatActionHandlers } from "./CatsTable";
 
 type DialogState =
@@ -32,7 +38,33 @@ type DialogState =
   | { mode: "returned-to-partner"; cat: Cat }
   | { mode: "readmit"; cat: Cat }
   | { mode: "transfer"; cat: Cat }
+  | { mode: "dewormer-due"; cat: Cat }
   | null;
+
+// The Admin's one-tap dewormer/probiotic actions, each confirmed first.
+type QuickAction = "dewormer-given" | "start-probiotic" | "stop-probiotic";
+
+const QUICK_ACTION_TEXT: Record<
+  QuickAction,
+  { title: (name: string) => string; body: (name: string) => string; confirm: string }
+> = {
+  "dewormer-given": {
+    title: (name) => `Mark ${name}'s dewormer given?`,
+    body: () =>
+      "Its Dewormer due card is marked done. It's a one-time treatment, so this can't be undone.",
+    confirm: "Mark given",
+  },
+  "start-probiotic": {
+    title: (name) => `Start probiotic for ${name}?`,
+    body: () => "A probiotic card is posted on Notifications, where anyone can log doses.",
+    confirm: "Start probiotic",
+  },
+  "stop-probiotic": {
+    title: (name) => `Stop probiotic for ${name}?`,
+    body: () => "The probiotic card is marked done. Its dose history is kept.",
+    confirm: "Stop probiotic",
+  },
+};
 
 /**
  * Everything a cat's ⋮ menu opens (edit, kennel mates, siblings, status,
@@ -50,6 +82,44 @@ export function useCatActionDialogs({ onDeleted }: { onDeleted?: () => void } = 
   const [deletingCat, setDeletingCat] = useState<Cat | null>(null);
   const [removingFromKennelMates, setRemovingFromKennelMates] = useState<Cat | null>(null);
   const close = () => setDialog(null);
+  // After a status change, return, bring-back or move: what it posted.
+  const [postedNotice, setPostedNotice] = useState<PostedNotice | null>(null);
+  const closeWithNotice = (notice: PostedNotice) => {
+    setDialog(null);
+    setPostedNotice(notice);
+  };
+  const [quick, setQuick] = useState<{ action: QuickAction; cat: Cat } | null>(null);
+
+  const quickMutation = useMutation({
+    mutationFn: async ({ action, cat }: { action: QuickAction; cat: Cat }) => {
+      if (action === "dewormer-given") {
+        await api.patch(`/api/cats/${cat.id}/dewormer`);
+        return [];
+      }
+      const { data } = await api.patch(`/api/cats/${cat.id}/probiotic`, {
+        needsProbiotic: action === "start-probiotic",
+      });
+      return postedFrom(data);
+    },
+    onSuccess: (posted, { action, cat }) => {
+      queryClient.invalidateQueries({ queryKey: ["cats"] });
+      queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      queryClient.invalidateQueries({ queryKey: ["activity"] });
+      setQuick(null);
+      if (action === "start-probiotic") {
+        setPostedNotice({
+          headline: `Probiotic started for ${cat.name}`,
+          catId: cat.id,
+          catName: cat.name,
+          posted,
+        });
+      }
+    },
+  });
+  const openQuick = (action: QuickAction) => (cat: Cat) => {
+    quickMutation.reset();
+    setQuick({ action, cat });
+  };
 
   const deleteMutation = useMutation({
     mutationFn: (id: number) => api.delete(`/api/cats/${id}`),
@@ -80,6 +150,10 @@ export function useCatActionDialogs({ onDeleted }: { onDeleted?: () => void } = 
     onReturnToPartner: (cat) => setDialog({ mode: "returned-to-partner", cat }),
     onReadmit: (cat) => setDialog({ mode: "readmit", cat }),
     onTransfer: (cat) => setDialog({ mode: "transfer", cat }),
+    onSetDewormerDue: (cat) => setDialog({ mode: "dewormer-due", cat }),
+    onMarkDewormerGiven: openQuick("dewormer-given"),
+    onStartProbiotic: openQuick("start-probiotic"),
+    onStopProbiotic: openQuick("stop-probiotic"),
   };
 
   const title =
@@ -97,7 +171,9 @@ export function useCatActionDialogs({ onDeleted }: { onDeleted?: () => void } = 
                 ? `Bring ${dialog.cat.name} back to PetSmart`
                 : dialog?.mode === "transfer"
                   ? `Move ${dialog.cat.name} to another location`
-                  : "Create Cat";
+                  : dialog?.mode === "dewormer-due"
+                    ? `Dewormer due for ${dialog.cat.name}`
+                    : "Create Cat";
 
   const dialogs = (
     <>
@@ -116,13 +192,15 @@ export function useCatActionDialogs({ onDeleted }: { onDeleted?: () => void } = 
           ) : dialog?.mode === "siblings" ? (
             <SiblingsForm catId={dialog.cat.id} />
           ) : dialog?.mode === "status" ? (
-            <CatStatusForm cat={dialog.cat} onSuccess={close} />
+            <CatStatusForm cat={dialog.cat} onSuccess={closeWithNotice} />
           ) : dialog?.mode === "returned-to-partner" ? (
-            <ReturnToPartnerForm cat={dialog.cat} onSuccess={close} />
+            <ReturnToPartnerForm cat={dialog.cat} onSuccess={closeWithNotice} />
           ) : dialog?.mode === "readmit" ? (
-            <ReadmitCatForm cat={dialog.cat} onSuccess={close} />
+            <ReadmitCatForm cat={dialog.cat} onSuccess={closeWithNotice} />
           ) : dialog?.mode === "transfer" ? (
-            <TransferCatForm cat={dialog.cat} onSuccess={close} />
+            <TransferCatForm cat={dialog.cat} onSuccess={closeWithNotice} />
+          ) : dialog?.mode === "dewormer-due" ? (
+            <DewormerDueForm cat={dialog.cat} onSuccess={closeWithNotice} />
           ) : (
             <CatForm
               key={dialog?.mode === "edit" ? dialog.cat.id : "create"}
@@ -132,6 +210,36 @@ export function useCatActionDialogs({ onDeleted }: { onDeleted?: () => void } = 
           )}
         </DialogContent>
       </Dialog>
+      <NotificationPostedDialog notice={postedNotice} onClose={() => setPostedNotice(null)} />
+      <AlertDialog
+        open={quick !== null}
+        onOpenChange={(open) => {
+          if (!open) setQuick(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {quick && QUICK_ACTION_TEXT[quick.action].title(quick.cat.name)}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {quick && QUICK_ACTION_TEXT[quick.action].body(quick.cat.name)}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {quickMutation.isError && <ErrorAlert error={quickMutation.error} />}
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <Button
+              disabled={quickMutation.isPending}
+              onClick={() => quick && quickMutation.mutate(quick)}
+            >
+              {quickMutation.isPending
+                ? "Saving..."
+                : quick && QUICK_ACTION_TEXT[quick.action].confirm}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog
         open={deletingCat !== null}
         onOpenChange={(open) => {
