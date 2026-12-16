@@ -65,13 +65,63 @@ describe("CatStatusForm", () => {
     const user = userEvent.setup();
     renderWithQuery(<CatStatusForm cat={makeCat()} onSuccess={() => {}} />);
 
-    await user.selectOptions(screen.getByLabelText("New Status"), "PendingAdoption");
+    await user.selectOptions(screen.getByLabelText("New Status"), "Adopted");
     await user.type(screen.getByLabelText("Pickup Date"), "2026-12-05");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
     const [, payload] = patch.mock.calls[0] as unknown as [string, { pickupAt: Date }];
     expect(payload.pickupAt).toEqual(new Date("2026-12-05T12:00"));
+  });
+
+  test("Pending adoption has no pickup fields and sends no pickup time", async () => {
+    const user = userEvent.setup();
+    renderWithQuery(<CatStatusForm cat={makeCat()} onSuccess={() => {}} />);
+
+    await user.selectOptions(screen.getByLabelText("New Status"), "PendingAdoption");
+    expect(screen.queryByLabelText("Pickup Date")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
+    expect(patch.mock.calls[0]).toEqual([
+      "/api/cats/7/status",
+      { status: "PendingAdoption" },
+    ] as never);
+  });
+
+  test("a Pending cat isn't offered a 'no change' option", () => {
+    renderWithQuery(
+      <CatStatusForm cat={makeCat({ status: "PendingAdoption" })} onSuccess={() => {}} />,
+    );
+
+    const options = within(screen.getByLabelText("New Status")).getAllByRole("option");
+    expect(options.map((o) => o.textContent)).not.toContain(expect.stringContaining("no change"));
+  });
+
+  test("hands back what the change posted", async () => {
+    patch.mockResolvedValueOnce({
+      data: {
+        cat: {},
+        posted: [
+          { id: 1, type: "Adopted", locationId: 1, locationName: "Store", email: "will_send" },
+        ],
+      },
+    } as never);
+    const onSuccess = mock(() => {});
+    const user = userEvent.setup();
+    renderWithQuery(<CatStatusForm cat={makeCat()} onSuccess={onSuccess} />);
+
+    await user.selectOptions(screen.getByLabelText("New Status"), "Adopted");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(onSuccess).toHaveBeenCalledWith({
+        headline: "Pepsi is now Adopted",
+        catId: 7,
+        catName: "Pepsi",
+        posted: [expect.objectContaining({ email: "will_send" })],
+      }),
+    );
   });
 
   test("clearing the pickup date on an adopted cat sends pickupAt: null", async () => {

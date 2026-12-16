@@ -6,8 +6,11 @@ import {
 } from "shared/constants/kennelState.ts";
 import { ChecklistActionType } from "shared/constants/checklistActionType.ts";
 import {
+  foodRow,
   foodSummary,
+  litterBoxRow,
   litterBoxSummary,
+  type FoodRow,
   type FoodSummary,
 } from "shared/constants/catEntrySummary.ts";
 import type { Prisma } from "../generated/prisma/client.ts";
@@ -72,7 +75,7 @@ export const shiftReportEmailInclude = {
     orderBy: { id: "asc" },
     include: {
       cat: catSelect,
-      kennelMates: { select: { cats: catSelect } },
+      kennelMates: { select: { cats: catSelect, bonded: true } },
       kennelMatesDetails: { include: { cat: catSelect } },
     },
   },
@@ -265,7 +268,10 @@ interface EmailItem {
 
 interface EmailSection {
   heading: string;
+  /** The plain-text email's lines, and the HTML's unless there's a table. */
   items: EmailItem[];
+  /** HTML only: a table in place of the list (text tables don't line up in mail clients). */
+  table?: { headers: string[]; rows: (string | null)[][] };
 }
 
 function escapeHtml(value: string): string {
@@ -302,9 +308,36 @@ function itemHtml(label: string | undefined, text: string): string {
     : `<strong>${escapeHtml(label)}</strong>`;
 }
 
+const CELL_STYLE = "padding:4px 12px 4px 0;text-align:left;vertical-align:top";
+
+// Like the report page's tables; a cell not recorded reads "—".
+function tableHtml(table: NonNullable<EmailSection["table"]>): string {
+  const head = table.headers
+    .map((h) => `<th style="${CELL_STYLE};border-bottom:1px solid #e5e7eb">${escapeHtml(h)}</th>`)
+    .join("");
+  const rows = table.rows
+    .map(
+      (row) =>
+        `<tr>${row
+          .map(
+            (cell) =>
+              `<td style="${CELL_STYLE}">${
+                cell === null
+                  ? `<span style="color:#6b7280">—</span>`
+                  : escapeHtml(cell).replace(/\n/g, "<br>")
+              }</td>`,
+          )
+          .join("")}</tr>`,
+    )
+    .join("");
+  return `<table style="border-collapse:collapse;font-size:14px"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+}
+
 function sectionsToHtml(sections: EmailSection[]): string {
   return sections
     .map((section) => {
+      const heading = `<p style="margin:16px 0 4px"><strong>${escapeHtml(section.heading)}</strong></p>`;
+      if (section.table) return heading + tableHtml(section.table);
       const items = section.items
         .map((item) => {
           const sub =
@@ -316,7 +349,7 @@ function sectionsToHtml(sections: EmailSection[]): string {
           return `<li style="margin:2px 0">${itemHtml(item.label, item.text)}${sub}</li>`;
         })
         .join("");
-      return `<p style="margin:16px 0 4px"><strong>${escapeHtml(section.heading)}</strong></p><ul style="margin:0;padding-left:20px">${items}</ul>`;
+      return `${heading}<ul style="margin:0;padding-left:20px">${items}</ul>`;
     })
     .join("");
 }
@@ -334,8 +367,8 @@ export function renderShiftReportEmail(report: ShiftReportForEmail): EmailConten
   const volunteer = `Volunteer: ${report.author.name}`;
 
   const sections: EmailSection[] = [];
-  const add = (heading: string, items: EmailItem[]) => {
-    if (items.length > 0) sections.push({ heading, items });
+  const add = (heading: string, items: EmailItem[], table?: EmailSection["table"]) => {
+    if (items.length > 0) sections.push({ heading, items, table });
   };
 
   const kennelsToReport = report.kennelsStatus
@@ -352,10 +385,38 @@ export function renderShiftReportEmail(report: ShiftReportForEmail): EmailConten
       ? [{ text: ALL_KENNELS_OCCUPIED }]
       : kennelsToReport,
   );
-  add("Litter box", report.catEntries.map(litterBoxSummary));
+  const catCell = (row: { label: string; bonded: boolean }) =>
+    row.bonded ? `${row.label} (bonded pair)` : row.label;
+  add("Litter box", report.catEntries.map(litterBoxSummary), {
+    headers: ["Cat", "Fecal score", "Pee", "Notes"],
+    rows: report.catEntries.map(litterBoxRow).map((r) =>
+      // Only a draft can be blank (submitting requires fecal and pee); say so once.
+      r.fecal === null && r.pee === null && r.notes === null
+        ? [catCell(r), "Not recorded", "", ""]
+        : [catCell(r), r.fecal, r.pee, r.notes],
+    ),
+  });
+  const foodRows = report.catEntries.map(foodRow).filter((r): r is FoodRow => r !== null);
   add(
     "Food",
     report.catEntries.map(foodSummary).filter((f): f is FoodSummary => f !== null),
+    {
+      headers: ["Cat", "Dry food", "Wet food", "Notes"],
+      rows: foodRows.map((r) => {
+        // Kennel mates' wet food and notes are per cat ("Obsidian: Some").
+        const wet = r.perCat.filter((c) => c.wet !== null).map((c) => `${c.name}: ${c.wet}`);
+        const notes = [
+          ...(r.notes ? [r.notes] : []),
+          ...r.perCat.filter((c) => c.notes !== null).map((c) => `${c.name}: ${c.notes}`),
+        ];
+        return [
+          catCell(r),
+          r.dry,
+          wet.length > 0 ? wet.join("\n") : r.wet,
+          notes.length > 0 ? notes.join("\n") : null,
+        ];
+      }),
+    },
   );
   add(
     "Medical notes",

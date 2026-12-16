@@ -82,17 +82,38 @@ export const createCatSchema = z
   .refine(requireDewormerDueDate, dewormerDueDateRequired);
 export type CreateCatInput = z.infer<typeof createCatSchema>;
 
-export const updateCatSchema = z
-  .object(catFields)
-  .refine(requireDewormerDueDate, dewormerDueDateRequired);
+// Editing a cat leaves its dewormer and probiotic alone: after intake an Admin
+// sets those from the cat's ⋮ menu (setDewormerDueSchema, setProbioticSchema).
+// Zod strips them if an older app version still sends them.
+const {
+  dewormerStatus: _dewormerStatus,
+  dewormerDueDate: _dewormerDueDate,
+  needsProbiotic: _needsProbiotic,
+  ...catEditFieldsBase
+} = catFieldsBase;
+
+export const updateCatSchema = z.object({
+  ...catEditFieldsBase,
+  ...kennelIdField,
+  ...shareKennelFields,
+});
 export type UpdateCatInput = z.infer<typeof updateCatSchema>;
 
 // For a cat that's part of KennelMates: its kennel comes from the KennelMates row, not the
 // Cat, so kennelId doesn't apply here.
-export const updateGroupedCatSchema = z
-  .object(catFieldsBase)
-  .refine(requireDewormerDueDate, dewormerDueDateRequired);
+export const updateGroupedCatSchema = z.object(catEditFieldsBase);
 export type UpdateGroupedCatInput = z.infer<typeof updateGroupedCatSchema>;
+
+// An Admin's "Dewormer due…" from the cat's ⋮ menu: the reminder appears on
+// Notifications on this date.
+export const setDewormerDueSchema = z.object({
+  dueDate: z.preprocess(emptyToUndefined, z.coerce.date({ error: "Choose a due date" })),
+});
+export type SetDewormerDueInput = z.infer<typeof setDewormerDueSchema>;
+
+// An Admin's "Start probiotic" / "Stop probiotic".
+export const setProbioticSchema = z.object({ needsProbiotic: z.boolean() });
+export type SetProbioticInput = z.infer<typeof setProbioticSchema>;
 
 // Bringing a cat that left (returned to RCC or picked up) back to PetSmart:
 // a kennel to put it in (sharing as with Add Cat) and its dewormer/probiotic

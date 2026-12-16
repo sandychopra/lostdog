@@ -326,6 +326,41 @@ describe("renderShiftReportEmail litter box and food", () => {
     expect(text).toContain("Litter box:\n- Carrie: Fecal 2\n- Regan: Not recorded\n");
   });
 
+  test("the HTML copy shows Litter box and Food as tables", () => {
+    const html = renderShiftReportEmail(report).html ?? "";
+    const cells = (from: string) =>
+      [...html.slice(html.indexOf(from)).matchAll(/<t[hd](?=[\s>])[^>]*>(.*?)<\/t[hd]>/g)].map(
+        (m) => m[1],
+      );
+
+    expect(cells("<strong>Litter box</strong>").slice(0, 12)).toEqual([
+      "Cat",
+      "Fecal score",
+      "Pee",
+      "Notes",
+      "Obsidian &amp; Dovey",
+      "5",
+      "Yes",
+      '<span style="color:#6b7280">—</span>',
+      "Carrie",
+      "None",
+      "No",
+      '<span style="color:#6b7280">—</span>',
+    ]);
+    // Carrie had no food data, so no Food row; only Obsidian had wet food.
+    expect(cells("<strong>Food</strong>").slice(0, 8)).toEqual([
+      "Cat",
+      "Dry food",
+      "Wet food",
+      "Notes",
+      "Obsidian &amp; Dovey",
+      "All",
+      "Obsidian: None",
+      '<span style="color:#6b7280">—</span>',
+    ]);
+    expect(html).not.toMatch(/<strong>Food<\/strong>[\s\S]*Carrie[\s\S]*Meet &amp; greets/);
+  });
+
   test("bolds headings in the HTML copy and escapes volunteer text", () => {
     const { html } = renderShiftReportEmail(report);
     expect(html).toContain("<strong>Meet &amp; greets</strong>");

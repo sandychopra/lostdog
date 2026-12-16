@@ -2,7 +2,7 @@ import { useState } from "react";
 import { PhoneFiltersButton, usePhoneFilters } from "./PhoneFilters";
 import { shiftTypeLabel } from "shared/constants/shiftType.ts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { Download, Pencil } from "lucide-react";
 import { api } from "../lib/api";
 import { authClient } from "../lib/auth-client";
@@ -184,8 +184,12 @@ export default function PhotosPage() {
   const isAdmin = useIsLocationAdmin();
   const myId = session?.user.id;
 
-  const [scope, setScope] = useState<PhotoScope>("current");
-  const [catId, setCatId] = useState<number | null>(null);
+  // A cat's page links here with ?catId=, across all its photos (a cat that
+  // has left keeps them). Read once; the filters are ordinary state after.
+  const [searchParams] = useSearchParams();
+  const linkedCatId = Number(searchParams.get("catId")) || null;
+  const [scope, setScope] = useState<PhotoScope>(linkedCatId ? "all" : "current");
+  const [catId, setCatId] = useState<number | null>(linkedCatId);
   const [from, setFrom] = useState("");
   const phoneFilters = usePhoneFilters();
   const [to, setTo] = useState("");

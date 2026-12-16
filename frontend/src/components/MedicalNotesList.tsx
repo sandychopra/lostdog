@@ -338,6 +338,7 @@ export default function MedicalNotesList({
       title="Medical Notes"
       count={fieldArray.fields.length}
       anchorId="section-medical-notes"
+      optional
       headerExtra={
         <Button
           type="button"

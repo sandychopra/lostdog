@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { NotificationType } from "shared/constants/notificationType.ts";
 import { api } from "../lib/api";
 import {
-  KIND_FILTERS,
+  kindFiltersFor,
   type KindFilter,
   MEDICAL_TYPES,
   notificationTypeLabel,
@@ -12,9 +12,11 @@ import {
   type SubActionKind,
   getSubActions,
   formatWhen,
+  createdByLabel,
   isAboutDepartedCat,
   isInformational,
   isNotYetDue,
+  dueDateKey,
   isOverdue,
   isProbioticOverdue,
   kennelNumberOf,
@@ -63,6 +65,10 @@ import { Card } from "./ui/card";
 import CollarDot from "./CollarDot";
 import EmptyState from "./EmptyState";
 import KennelTile from "./KennelTile";
+import NotificationPostedDialog, {
+  postedFrom,
+  type PostedNotice,
+} from "./NotificationPostedDialog";
 import { NativeSelect, NativeSelectOption } from "./ui/native-select";
 import { Link, useSearchParams } from "react-router";
 import {
@@ -151,6 +157,7 @@ function ProbioticStatus({
   onLogDose,
   isLoggingDose,
   logDoseError,
+  onStop,
 }: {
   notification: Notification;
   collapsed: boolean;
@@ -158,21 +165,31 @@ function ProbioticStatus({
   onLogDose: () => void;
   isLoggingDose: boolean;
   logDoseError: unknown;
+  /** Admin-only, while the card is open. */
+  onStop?: () => void;
 }) {
   const overdue = isProbioticOverdue(notification);
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Button size="sm" variant="outline" disabled={isLoggingDose} onClick={onLogDose}>
-          Log dose
-        </Button>
-        <span className="text-sm text-muted-foreground">
-          {notification.lastProbioticGivenAt
-            ? `Last dose ${formatWhen(notification.lastProbioticGivenAt)}`
-            : "No dose logged yet"}
-          {overdue && " (more than 24 hours ago)"}
-        </span>
-      </div>
+      {/* A stopped probiotic keeps only its dose history. */}
+      {!notification.resolved && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Button size="sm" variant="outline" disabled={isLoggingDose} onClick={onLogDose}>
+            Log dose
+          </Button>
+          <span className="text-sm text-muted-foreground">
+            {notification.lastProbioticGivenAt
+              ? `Last dose ${formatWhen(notification.lastProbioticGivenAt)}`
+              : "No dose logged yet"}
+            {overdue && notification.lastProbioticGivenAt && " (more than 24 hours ago)"}
+          </span>
+          {onStop && (
+            <Button size="sm" variant="ghost" className="ml-auto" onClick={onStop}>
+              Stop probiotic
+            </Button>
+          )}
+        </div>
+      )}
       {logDoseError !== undefined && (
         <div className="mt-1">
           <ErrorAlert error={logDoseError} />
@@ -275,7 +292,14 @@ export default function NotificationsPage() {
   // across all dates, since open tasks can be older than the default week.
   const [searchParams] = useSearchParams();
   const linkedKind = searchParams.get("kind");
-  const fromHome = KIND_FILTERS.some(([k]) => k === linkedKind);
+  const fromHome = kindFiltersFor(isAdmin).some(([k]) => k === linkedKind);
+  // "View notification" after a status change links here as ?cat=<id>&catName=…,
+  // showing all of that cat's cards (the new one may already be Done).
+  const linkedCatId = Number(searchParams.get("cat"));
+  const linkedCat =
+    Number.isInteger(linkedCatId) && linkedCatId > 0
+      ? { id: linkedCatId, name: searchParams.get("catName") ?? "this cat" }
+      : null;
   const initialRange = fromHome ? { from: "", to: "" } : defaultDateRange();
   const [dateFrom, setDateFrom] = useState(initialRange.from);
   const [dateTo, setDateTo] = useState(initialRange.to);
@@ -283,9 +307,9 @@ export default function NotificationsPage() {
   // who also post and review, see everything.
   const defaultKind: KindFilter = isAdmin ? "all" : "action";
   const [kindFilter, setKindFilter] = useState<KindFilter>(
-    fromHome ? (linkedKind as KindFilter) : defaultKind,
+    fromHome ? (linkedKind as KindFilter) : linkedCat ? "all" : defaultKind,
   );
-  const [catFilter, setCatFilter] = useState<{ id: number; name: string } | null>(null);
+  const [catFilter, setCatFilter] = useState<{ id: number; name: string } | null>(linkedCat);
   // On phones the dates, cat and sort sit behind a Filters button so the
   // cards start near the top; from sm up they're always shown.
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -310,6 +334,13 @@ export default function NotificationsPage() {
   // its kennel and close or reopen its cards.
   const [confirmingPickup, setConfirmingPickup] = useState<PickupTarget | null>(null);
   const [undoingPickup, setUndoingPickup] = useState<PickupTarget | null>(null);
+  // An Admin stopping a cat's probiotic from its card asks first.
+  const [stoppingProbiotic, setStoppingProbiotic] = useState<{
+    catId: number;
+    name: string;
+  } | null>(null);
+  // What a confirmed pickup posted, shown afterwards.
+  const [postedNotice, setPostedNotice] = useState<PostedNotice | null>(null);
 
   const {
     data: notifications,
@@ -349,6 +380,13 @@ export default function NotificationsPage() {
     );
   }, [notifications, dateFrom, dateTo]);
 
+  // Admins' Upcoming: dewormer reminders not due yet, whatever the dates.
+  const upcoming = useMemo(
+    () =>
+      isAdmin ? (notifications ?? []).filter((n) => isNotYetDue(n) && !isAboutDepartedCat(n)) : [],
+    [notifications, isAdmin],
+  );
+
   const catOptions = useMemo(() => {
     const byId = new Map<number, string>();
     for (const notification of inView) {
@@ -374,10 +412,17 @@ export default function NotificationsPage() {
   }
 
   const sorted = useMemo(() => {
+    const ofCat = (notification: Notification) =>
+      catFilter === null || notification.cat?.id === catFilter.id;
+    if (kindFilter === "upcoming") {
+      // Soonest due first.
+      return upcoming
+        .filter(ofCat)
+        .sort((a, b) => (dueDateKey(a.cat!) ?? "").localeCompare(dueDateKey(b.cat!) ?? ""));
+    }
     const list = inView.filter(
       (notification) =>
-        (kindFilter === "all" || kindOf(notification) === kindFilter) &&
-        (catFilter === null || notification.cat?.id === catFilter.id),
+        (kindFilter === "all" || kindOf(notification) === kindFilter) && ofCat(notification),
     );
     list.sort((a, b) => {
       const av = sortValue(a, sort.column);
@@ -386,7 +431,7 @@ export default function NotificationsPage() {
       return sort.direction === "asc" ? cmp : -cmp;
     });
     return list;
-  }, [inView, kindFilter, catFilter, sort]);
+  }, [inView, upcoming, kindFilter, catFilter, sort]);
 
   // Any filter, date or sort change goes back to page 1.
   const paging = useClientPagination(
@@ -431,11 +476,18 @@ export default function NotificationsPage() {
   });
   const confirmPickup = useMutation({
     mutationFn: (catId: number) => api.patch(`/api/cats/${catId}/confirm-pickup`),
-    onSuccess: () => {
+    onSuccess: ({ data }, catId) => {
       invalidateAll();
       queryClient.invalidateQueries({ queryKey: ["cats"] });
       queryClient.invalidateQueries({ queryKey: ["kennels"] });
+      const name = confirmingPickup?.name ?? "The cat";
       setConfirmingPickup(null);
+      setPostedNotice({
+        headline: `${name} was picked up`,
+        catId,
+        catName: name,
+        posted: postedFrom(data),
+      });
     },
   });
   const undoPickup = useMutation({
@@ -479,6 +531,15 @@ export default function NotificationsPage() {
   const logProbioticDose = useMutation({
     mutationFn: (catId: number) => api.post(`/api/cats/${catId}/probiotic-dose`),
     onSuccess: invalidateAll,
+  });
+  const stopProbiotic = useMutation({
+    mutationFn: (catId: number) =>
+      api.patch(`/api/cats/${catId}/probiotic`, { needsProbiotic: false }),
+    onSuccess: () => {
+      invalidateAll();
+      queryClient.invalidateQueries({ queryKey: ["cats"] });
+      setStoppingProbiotic(null);
+    },
   });
   const uncompleteSignTask = useMutation({
     mutationFn: (id: number) => api.patch(`/api/sign-tasks/${id}/uncomplete`),
@@ -655,6 +716,17 @@ export default function NotificationsPage() {
                 ? logProbioticDose.error
                 : undefined
             }
+            onStop={
+              isAdmin && !notification.resolved
+                ? () => {
+                    stopProbiotic.reset();
+                    setStoppingProbiotic({
+                      catId: notification.cat!.id,
+                      name: notification.cat!.name,
+                    });
+                  }
+                : undefined
+            }
           />
         ) : subActions.length === 0 ? null : notification.checklist && subActions.length > 1 ? (
           (() => {
@@ -744,6 +816,18 @@ export default function NotificationsPage() {
     if (isInformational(notification) && notification.type !== NotificationType.Manual) {
       return null;
     }
+    // When every task row already says who did it and when, the footer would
+    // only repeat it. A card with no tasks (an announcement marked done, a
+    // medical concern handled), or one closed with a step left undone, still
+    // says here who closed it.
+    const subActions = getSubActions(notification);
+    if (
+      notification.resolvedAt &&
+      subActions.length > 0 &&
+      subActions.every((a) => a.status === "done" && a.completedByName)
+    ) {
+      return null;
+    }
     if (notification.resolvedAt) {
       return (
         <p className="text-sm text-muted-foreground">
@@ -763,7 +847,14 @@ export default function NotificationsPage() {
       getSubActions(notification).length === 0;
     const canMarkHandled = isMedicalConcern && isAdmin;
     // Volunteers only tick steps off; an Admin cancels what won't get done.
-    const canDismiss = isAdmin && needsAttention(notification) && !isMedicalConcern;
+    // The probiotic card's close is its own Stop probiotic button.
+    // An upcoming dewormer reminder isn't waiting on anyone yet, but an Admin
+    // can still cancel it.
+    const canDismiss =
+      isAdmin &&
+      (needsAttention(notification) || isNotYetDue(notification)) &&
+      !isMedicalConcern &&
+      notification.type !== NotificationType.ProbioticNeeded;
     if (!canMarkResolved && !canMarkHandled && !canDismiss) return null;
     return (
       <div className="flex flex-wrap items-center gap-2">
@@ -814,6 +905,7 @@ export default function NotificationsPage() {
     const status = statusBadge(notification);
     const typeLabel = notificationTypeLabel(notification, partnerName);
     const headline = notificationHeadline(notification);
+    const createdBy = createdByLabel(notification);
     return (
       <Card
         size="sm"
@@ -852,7 +944,7 @@ export default function NotificationsPage() {
                   title={`Posted ${new Date(notification.createdAt).toLocaleString()}`}
                 >
                   {formatWhen(notification.createdAt)}
-                  {notification.createdBy && ` by ${notification.createdBy.name}`}
+                  {createdBy && (createdBy === "Automatic" ? `, ${createdBy}` : ` ${createdBy}`)}
                 </span>
               </p>
               <Badge variant={status.variant} className="shrink-0">
@@ -1144,7 +1236,7 @@ export default function NotificationsPage() {
             // Re-clicking the selected chip yields "": go back to All.
             onValueChange={(next) => setKindFilter(next === "" ? "all" : (next as KindFilter))}
           >
-            {KIND_FILTERS.map(([value, label]) => (
+            {kindFiltersFor(isAdmin).map(([value, label]) => (
               <ToggleGroupItem
                 key={value}
                 value={value}
@@ -1152,6 +1244,11 @@ export default function NotificationsPage() {
               >
                 {value === "medical" && <Pill className="size-4" aria-hidden="true" />}
                 {label}
+                {value === "upcoming" && upcoming.length > 0 && (
+                  <Badge variant="info" aria-label={`${upcoming.length} upcoming`}>
+                    {upcoming.length}
+                  </Badge>
+                )}
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
@@ -1299,13 +1396,15 @@ export default function NotificationsPage() {
           }
         >
           <p className="text-sm text-muted-foreground">
-            {kindFilter === "action" && catFilter === null
-              ? "No open tasks right now."
-              : kindFilter === "medical" && catFilter === null
-                ? "No medical concerns or reminders right now."
-                : filtersActive
-                  ? "No notifications match these filters."
-                  : "No open tasks, and nothing else posted in these dates. Widen the dates to see older ones."}
+            {kindFilter === "upcoming"
+              ? "No dewormer reminders coming up. Set one from a cat's ⋮ menu."
+              : kindFilter === "action" && catFilter === null
+                ? "No open tasks right now."
+                : kindFilter === "medical" && catFilter === null
+                  ? "No medical concerns or reminders right now."
+                  : filtersActive
+                    ? "No notifications match these filters."
+                    : "No open tasks, and nothing else posted in these dates. Widen the dates to see older ones."}
           </p>
           {kindFilter === "action" && catFilter === null ? (
             <Button
@@ -1545,6 +1644,36 @@ export default function NotificationsPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <AlertDialog
+        open={stoppingProbiotic !== null}
+        onOpenChange={(open) => {
+          if (!open) setStoppingProbiotic(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Stop probiotic for {stoppingProbiotic?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The probiotic card is marked done. Its dose history is kept.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {stopProbiotic.isError && <ErrorAlert error={stopProbiotic.error} />}
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <Button
+              disabled={stopProbiotic.isPending}
+              onClick={() => stoppingProbiotic && stopProbiotic.mutate(stoppingProbiotic.catId)}
+            >
+              {stopProbiotic.isPending ? "Saving..." : "Stop probiotic"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <NotificationPostedDialog
+        notice={postedNotice}
+        onClose={() => setPostedNotice(null)}
+        showViewLink={false}
+      />
     </AppLayout>
   );
 }

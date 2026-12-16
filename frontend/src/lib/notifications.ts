@@ -164,6 +164,27 @@ export function dueDateKey(cat: NotificationCat): string | null {
 
 // A short date and time for card lines, e.g. "Dec 6, 10:31 PM" — no seconds,
 // and the year only when it isn't this year.
+// Cards the app raises on its own, not something a person posted. Dewormer
+// and probiotic cards name the person who set them up when that's recorded;
+// older ones read Automatic.
+export const AUTOMATIC_NOTIFICATION_TYPES: readonly string[] = [
+  NotificationType.DewormerDue,
+  NotificationType.ProbioticNeeded,
+  NotificationType.KennelNeedsReset,
+];
+
+/**
+ * Who a card came from, shown after its time: "by Sandy", "Automatic", or
+ * nothing for older cards posted before the person was recorded.
+ */
+export function createdByLabel(
+  notification: Pick<Notification, "type" | "createdBy">,
+): string | null {
+  if (notification.createdBy) return `by ${notification.createdBy.name}`;
+  if (AUTOMATIC_NOTIFICATION_TYPES.includes(notification.type)) return "Automatic";
+  return null;
+}
+
 export function formatWhen(value: string | Date): string {
   const date = new Date(value);
   return date.toLocaleString(undefined, {
@@ -401,8 +422,10 @@ export function isOverdue(notification: Notification): boolean {
 
 export function statusBadge(notification: Notification): {
   label: string;
-  variant: "secondary" | "warning" | "destructive";
+  variant: "secondary" | "warning" | "destructive" | "info";
 } {
+  // A dewormer reminder before its date isn't waiting on anyone yet.
+  if (isNotYetDue(notification)) return { label: "Upcoming", variant: "info" };
   if (notification.dismissed) {
     const label = notification.dismissReason
       ? DISMISS_REASON_BADGES[notification.dismissReason]
@@ -442,6 +465,7 @@ export function hasOpenAction(notification: Notification): boolean {
 // Cards worth a volunteer's eye: an open task, or an open medical item (the
 // probiotic one has no tick-off task but still needs doses).
 export function needsAttention(notification: Notification): boolean {
+  if (isNotYetDue(notification)) return false;
   return (
     hasOpenAction(notification) ||
     (MEDICAL_TYPES.includes(notification.type) && !notification.resolved && !notification.dismissed)
@@ -458,7 +482,9 @@ export function kennelNumberOf(notification: Notification): number | null {
 }
 
 export type Kind = "action" | "medical" | "info" | "done";
-export type KindFilter = Kind | "all";
+// "upcoming" is the Admins' extra chip: dewormer reminders not due yet, which
+// every other chip hides (see isNotYetDue).
+export type KindFilter = Kind | "all" | "upcoming";
 
 export const KIND_FILTERS: [KindFilter, string][] = [
   ["all", "All"],
@@ -467,6 +493,12 @@ export const KIND_FILTERS: [KindFilter, string][] = [
   ["info", "Informational"],
   ["done", "Done"],
 ];
+
+/** The chips a viewer gets: Admins also see Upcoming, before Done. */
+export function kindFiltersFor(isAdmin: boolean): [KindFilter, string][] {
+  if (!isAdmin) return KIND_FILTERS;
+  return [...KIND_FILTERS.slice(0, -1), ["upcoming", "Upcoming"], KIND_FILTERS.at(-1)!];
+}
 
 export const MEDICAL_TYPES: NotificationType[] = [
   NotificationType.DewormerDue,

@@ -99,7 +99,8 @@ describe("changeCatStatus — entering an adoption status", () => {
       }),
     ]);
     expect(cat.status).toBe(CatStatus.PendingAdoption);
-    expect(cat.pickupAt).toEqual(pickupAt);
+    // Only an Adopted cat has a pickup time.
+    expect(cat.pickupAt).toBeNull();
   });
 
   test("available → adopted (fast track) posts only the Adopted sign task", async () => {
@@ -382,6 +383,7 @@ describe("changeCatStatus — illegal and no-op transitions", () => {
   test.each([
     [CatStatus.Adopted, CatStatus.PendingAdoption],
     [CatStatus.Available, CatStatus.Available],
+    [CatStatus.PendingAdoption, CatStatus.PendingAdoption],
     [CatStatus.PickedUp, CatStatus.Available],
     [CatStatus.PickedUp, CatStatus.Adopted],
     // Picked Up goes through confirmPickup, never changeCatStatus.
@@ -419,11 +421,11 @@ describe("changeCatStatus — illegal and no-op transitions", () => {
 
   test("a same-status change without a pickup time keeps the scheduled one", async () => {
     const scheduled = new Date("2026-12-05T17:00:00Z");
-    const cat = seedCat({ status: CatStatus.PendingAdoption, pickupAt: scheduled });
+    const cat = seedCat({ status: CatStatus.Adopted, pickupAt: scheduled });
 
     await changeCatStatus(db.tx, {
       catId: cat.id,
-      targetStatus: CatStatus.PendingAdoption,
+      targetStatus: CatStatus.Adopted,
       actorId: ADMIN,
     });
 
@@ -957,7 +959,7 @@ describe("createCatWithArrivalNotification", () => {
       NotificationType.ProbioticNeeded,
     ]);
     expect(db.where("notification", { catId: cat.id, type: NotificationType.NewArrival })).toEqual([
-      expect.objectContaining({ resolved: true, resolvedById: ADMIN }),
+      expect.objectContaining({ resolved: true, resolvedById: ADMIN, createdById: ADMIN }),
     ]);
   });
 
@@ -1236,5 +1238,47 @@ describe("readmitCat", () => {
     await expect(readmitCat(db.tx, readmitArgs(cat.id, kennel.id))).rejects.toBeInstanceOf(
       KennelOccupiedError,
     );
+  });
+});
+
+describe("who posted a status card", () => {
+  test("status changes, pickup, return, bring-back and its reminders record the person", async () => {
+    const cat = seedCat();
+    await changeCatStatus(db.tx, {
+      catId: cat.id,
+      targetStatus: CatStatus.Adopted,
+      actorId: ADMIN,
+    });
+    await changeCatStatus(db.tx, {
+      catId: cat.id,
+      targetStatus: CatStatus.Available,
+      actorId: ADMIN,
+    });
+    await confirmPickup(db.tx, {
+      catId: cat.id,
+      actorId: VOLUNTEER,
+      requireScheduledPickup: false,
+    });
+    await readmitCat(db.tx, {
+      catId: cat.id,
+      kennelId: kennel.id,
+      dewormerStatus: DewormerStatus.NotNeeded,
+      needsProbiotic: true,
+      actorId: ADMIN,
+    });
+    await returnCatToPartner(db.tx, { catId: cat.id, actorId: VOLUNTEER });
+
+    const byType = Object.fromEntries(
+      db.where("notification", { catId: cat.id }).map((n) => [n.type, n.createdById]),
+    );
+    expect(byType).toMatchObject({
+      [NotificationType.Adopted]: ADMIN,
+      [NotificationType.BackAvailable]: ADMIN,
+      [NotificationType.PickedUp]: VOLUNTEER,
+      [NotificationType.Readmitted]: ADMIN,
+      [NotificationType.ReturnedToPartner]: VOLUNTEER,
+    });
+    // The probiotic the Admin set when bringing the cat back is theirs too.
+    expect(byType[NotificationType.ProbioticNeeded]).toBe(ADMIN);
   });
 });

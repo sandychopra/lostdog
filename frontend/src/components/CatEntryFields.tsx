@@ -57,7 +57,7 @@ export default function CatEntryFields({ form, index }: CatEntryFieldsProps) {
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor={`${base}.peePoopNotes`}>Pee/Poop Notes</Label>
+        <Label htmlFor={`${base}.peePoopNotes`}>Pee/Poop Notes (optional)</Label>
         <Textarea
           id={`${base}.peePoopNotes`}
           className="min-h-16"
@@ -92,7 +92,7 @@ export default function CatEntryFields({ form, index }: CatEntryFieldsProps) {
       )}
 
       <div className="space-y-2">
-        <Label htmlFor={`${base}.foodNotes`}>Food Notes</Label>
+        <Label htmlFor={`${base}.foodNotes`}>Food Notes (optional)</Label>
         <Textarea
           id={`${base}.foodNotes`}
           className="min-h-16"

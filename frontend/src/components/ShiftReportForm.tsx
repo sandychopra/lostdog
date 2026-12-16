@@ -641,6 +641,9 @@ export default function ShiftReportForm({
           status={autosaveStatusText}
         />
       )}
+      <p className="text-sm text-muted-foreground">
+        Everything is needed to submit unless it says optional.
+      </p>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="shiftType">Shift Type</Label>
@@ -782,7 +785,7 @@ export default function ShiftReportForm({
           onEditDone={() => void autosaveRef.current()}
         />
 
-        <FormSection title="Overall Notes" count={notesCount} anchorId="section-notes">
+        <FormSection title="Overall Notes" count={notesCount} anchorId="section-notes" optional>
           <div className="space-y-2">
             <Label htmlFor="cleaningNotes">Cleaning Notes</Label>
             <Textarea id="cleaningNotes" className="min-h-16" {...register("cleaningNotes")} />
@@ -801,6 +804,7 @@ export default function ShiftReportForm({
           title="Photos"
           count={uploadedPhotos.length + photoQueue.length}
           anchorId="section-photos"
+          optional
         >
           <PhotoUploadSection
             queued={photoQueue}

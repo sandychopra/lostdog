@@ -14,7 +14,7 @@ export function joinNames(names: readonly string[]): string {
 interface SummaryEntry {
   entryType: string;
   cat?: { name: string } | null;
-  kennelMates?: { cats: { name: string }[] } | null;
+  kennelMates?: { cats: { name: string }[]; bonded?: boolean } | null;
   fecalScores?: readonly number[] | null;
   fecalEmpty?: boolean | null;
   pee?: boolean | null;
@@ -85,4 +85,68 @@ export function foodSummary(entry: SummaryEntry): FoodSummary | null {
     : [];
   if (text === "" && sub.length === 0) return null;
   return { label: catEntryLabel(entry), text, sub };
+}
+
+// Structured versions for the report page's and the email's tables: one row
+// per cat entry, one field per column. A field is null when not recorded.
+
+export interface LitterBoxRow {
+  label: string;
+  bonded: boolean;
+  /** "5, 7", or "None" when there was no bowel movement. */
+  fecal: string | null;
+  pee: "Yes" | "No" | null;
+  notes: string | null;
+}
+
+export function litterBoxRow(entry: SummaryEntry): LitterBoxRow {
+  return {
+    label: catEntryLabel(entry),
+    bonded: entry.kennelMates?.bonded === true,
+    fecal: formatFecalScore(entry) || null,
+    pee: entry.pee === true ? "Yes" : entry.pee === false ? "No" : null,
+    notes: entry.peePoopNotes || null,
+  };
+}
+
+export interface FoodRowCat {
+  name: string;
+  wet: string | null;
+  notes: string | null;
+}
+
+export interface FoodRow {
+  label: string;
+  bonded: boolean;
+  dry: string | null;
+  /** An individual cat's wet food; kennel mates have theirs in perCat. */
+  wet: string | null;
+  notes: string | null;
+  /** Kennel mates only: each cat that has its own wet food or notes. */
+  perCat: FoodRowCat[];
+}
+
+/** Null when nothing about food was recorded (e.g. a blank draft entry). */
+export function foodRow(entry: SummaryEntry): FoodRow | null {
+  const isKennelMates = entry.entryType === CatEntryType.KennelMates;
+  const perCat = isKennelMates
+    ? (entry.kennelMatesDetails ?? [])
+        .map((d) => ({
+          name: d.cat.name,
+          wet: d.wetFoodAmount || null,
+          notes: d.foodNotes || null,
+        }))
+        .filter((c) => c.wet !== null || c.notes !== null)
+    : [];
+  const row: FoodRow = {
+    label: catEntryLabel(entry),
+    bonded: entry.kennelMates?.bonded === true,
+    dry: entry.dryFoodAmount || null,
+    wet: isKennelMates ? null : entry.wetFoodAmount || null,
+    notes: entry.foodNotes || null,
+    perCat,
+  };
+  if (row.dry === null && row.wet === null && row.notes === null && perCat.length === 0)
+    return null;
+  return row;
 }

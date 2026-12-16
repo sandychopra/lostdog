@@ -24,8 +24,9 @@ import {
   AlertDialogTitle,
 } from "./ui/alert-dialog";
 import { kennelNumberOf, type Cat } from "./CatsTable";
+import { postedFrom, type PostedNotice } from "./NotificationPostedDialog";
 
-// The pickup date and time are separate fields: on phones each opens a small
+// Only an Adopted cat has a pickup time. The pickup date and time are separate fields: on phones each opens a small
 // native picker that closes after one choice, where a single datetime-local
 // picker could cover the dialog's Save button. Time is optional (noon is
 // assumed); they're combined into the API's single pickupAt on submit.
@@ -44,10 +45,7 @@ type StatusFormValues = z.infer<typeof statusFormSchema>;
 const DEFAULT_PICKUP_TIME = "12:00";
 
 function toPayload(values: StatusFormValues): ChangeCatStatusInput {
-  if (values.status === CatStatus.PickedUp) return { status: values.status };
-  const wantsPickup =
-    values.status === CatStatus.PendingAdoption || values.status === CatStatus.Adopted;
-  if (!wantsPickup) return { status: values.status };
+  if (values.status !== CatStatus.Adopted) return { status: values.status };
   // An explicit null clears a previously scheduled pickup (omitting it keeps it).
   if (values.pickupDate === "") return { status: values.status, pickupAt: null };
   const time = values.pickupTime || DEFAULT_PICKUP_TIME;
@@ -56,7 +54,8 @@ function toPayload(values: StatusFormValues): ChangeCatStatusInput {
 
 interface CatStatusFormProps {
   cat: Cat;
-  onSuccess: () => void;
+  /** Gets what the change posted, for NotificationPostedDialog. */
+  onSuccess: (notice: PostedNotice) => void;
 }
 
 export default function CatStatusForm({ cat, onSuccess }: CatStatusFormProps) {
@@ -66,16 +65,11 @@ export default function CatStatusForm({ cat, onSuccess }: CatStatusFormProps) {
   const [confirmingPickup, setConfirmingPickup] = useState(false);
   const kennelNumber = kennelNumberOf(cat);
 
-  // The current status is included as an option when it's Pending/Adopted so an
-  // Admin can reschedule pickupAt without actually changing status (see
-  // shared/lib/catStatus.ts's same-status no-op path).
+  // The current status is included as an option when it's Adopted so the
+  // pickup can be rescheduled without changing status (see changeCatStatus's
+  // same-status path in backend/src/lib/catStatus.ts).
   const targets = VALID_STATUS_TRANSITIONS[cat.status];
-  const options = [
-    ...(cat.status === CatStatus.PendingAdoption || cat.status === CatStatus.Adopted
-      ? [cat.status]
-      : []),
-    ...targets,
-  ];
+  const options = [...(cat.status === CatStatus.Adopted ? [cat.status] : []), ...targets];
 
   const [initialDate = "", initialTime = ""] = toDateTimeInputValue(cat.pickupAt).split("T");
   const form = useForm({
@@ -89,22 +83,29 @@ export default function CatStatusForm({ cat, onSuccess }: CatStatusFormProps) {
   });
 
   const selectedStatus = useWatch({ control: form.control, name: "status" });
-  const showPickupAt =
-    selectedStatus === CatStatus.PendingAdoption || selectedStatus === CatStatus.Adopted;
+  const showPickupAt = selectedStatus === CatStatus.Adopted;
 
   const mutation = useMutation({
     mutationFn: async (payload: ChangeCatStatusInput) => {
       const { data } = await api.patch(`/api/cats/${cat.id}/status`, payload);
-      return data.cat;
+      return postedFrom(data);
     },
-    onSuccess: () => {
+    onSuccess: (posted, payload) => {
       queryClient.invalidateQueries({ queryKey: ["cats"] });
       queryClient.invalidateQueries({ queryKey: ["kennels"] });
       queryClient.invalidateQueries({ queryKey: ["notifications"] });
       queryClient.invalidateQueries({ queryKey: ["sign-tasks"] });
       mutation.reset();
       setConfirmingPickup(false);
-      onSuccess();
+      onSuccess({
+        headline:
+          payload.status === CatStatus.PickedUp
+            ? `${cat.name} was picked up`
+            : `${cat.name} is now ${CAT_STATUS_LABELS[payload.status]}`,
+        catId: cat.id,
+        catName: cat.name,
+        posted,
+      });
     },
   });
 

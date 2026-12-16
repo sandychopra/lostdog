@@ -8,6 +8,7 @@ import { Checkbox } from "./ui/checkbox";
 import { Label } from "./ui/label";
 import { NativeSelect, NativeSelectOption } from "./ui/native-select";
 import { Textarea } from "./ui/textarea";
+import { postedFrom, type PostedNotice } from "./NotificationPostedDialog";
 
 export interface TransferTarget {
   id: number;
@@ -37,7 +38,8 @@ export default function TransferCatForm({
   onSuccess,
 }: {
   cat: { id: number; name: string };
-  onSuccess: () => void;
+  /** Gets what the move posted, for NotificationPostedDialog. */
+  onSuccess: (notice: PostedNotice) => void;
 }) {
   const here = useActiveLocation();
   const queryClient = useQueryClient();
@@ -53,18 +55,25 @@ export default function TransferCatForm({
   const occupied = (kennel?.occupants.length ?? 0) > 0;
 
   const transfer = useMutation({
-    mutationFn: () =>
-      api.patch(`/api/cats/${cat.id}/transfer`, {
+    mutationFn: async () => {
+      const { data } = await api.patch(`/api/cats/${cat.id}/transfer`, {
         toLocationId: Number(locationId),
         kennelId: Number(kennelId),
         ...(occupied && { shareKennel, bonded: bonded && kennel?.occupants.length === 1 }),
         ...(note.trim() && { note }),
-      }),
-    onSuccess: () => {
+      });
+      return postedFrom(data);
+    },
+    onSuccess: (posted) => {
       queryClient.invalidateQueries({ queryKey: ["cats"] });
       queryClient.invalidateQueries({ queryKey: ["kennels"] });
       queryClient.invalidateQueries({ queryKey: ["notifications"] });
-      onSuccess();
+      onSuccess({
+        headline: `${cat.name} moved to ${target?.name ?? "another location"}`,
+        catId: cat.id,
+        catName: cat.name,
+        posted,
+      });
     },
   });
 
