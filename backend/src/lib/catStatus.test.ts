@@ -1282,3 +1282,29 @@ describe("who posted a status card", () => {
     expect(byType[NotificationType.ProbioticNeeded]).toBe(ADMIN);
   });
 });
+
+describe("kennel resets remember the cat that left", () => {
+  test("a pickup that empties the kennel credits the reset to the cat", async () => {
+    const cat = seedCat();
+
+    await confirmPickup(db.tx, {
+      catId: cat.id,
+      actorId: VOLUNTEER,
+      requireScheduledPickup: false,
+    });
+
+    expect(db.where("notification", { type: NotificationType.KennelNeedsReset })).toEqual([
+      expect.objectContaining({ kennelId: kennel.id, causedByCatId: cat.id, catId: null }),
+    ]);
+  });
+
+  test("returning a cat to the partner rescue does too", async () => {
+    const cat = seedCat();
+
+    await returnCatToPartner(db.tx, { catId: cat.id, actorId: VOLUNTEER });
+
+    expect(db.where("notification", { type: NotificationType.KennelNeedsReset })).toEqual([
+      expect.objectContaining({ causedByCatId: cat.id }),
+    ]);
+  });
+});

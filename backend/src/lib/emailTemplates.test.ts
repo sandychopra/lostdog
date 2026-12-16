@@ -32,6 +32,7 @@ function notification(overrides: Partial<NotificationForEmail>): NotificationFor
     location,
     type: "NewArrival",
     catId: 1,
+    causedByCatId: null,
     checklistId: null,
     kennelId: null,
     title: null,

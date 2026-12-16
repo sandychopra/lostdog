@@ -421,7 +421,8 @@ model Cat {
   meetAndGreetTags        MeetAndGreetCat[]
   playGroupTags           PlayGroupCat[]
   medicalNotes            MedicalNote[]
-  notifications           Notification[]
+  notifications           Notification[]              @relation("NotificationCat")
+  causedNotifications     Notification[]              @relation("NotificationCausedByCat")
   signTasks               SignTask[]
   checklistActions        ChecklistAction[]
   kennelMoveRequests      KennelMoveRequest[]
@@ -817,7 +818,12 @@ model Notification {
   location       Location             @relation(fields: [locationId], references: [id])
   type           NotificationType
   catId          Int?                 @map("cat_id")
-  cat            Cat?                 @relation(fields: [catId], references: [id])
+  cat            Cat?                 @relation("NotificationCat", fields: [catId], references: [id])
+  /// A KennelNeedsReset caused by this cat leaving or moving out of the kennel,
+  /// so the cat's page can list it. catId stays null on reset cards, which are
+  /// about the kennel. Only set on resets from Dec 2026 on.
+  causedByCatId  Int?                 @map("caused_by_cat_id")
+  causedByCat    Cat?                 @relation("NotificationCausedByCat", fields: [causedByCatId], references: [id], onDelete: SetNull)
   checklistId    Int?                 @map("checklist_id")
   checklist      KennelPrepChecklist? @relation(fields: [checklistId], references: [id])
   kennelId       Int?                 @map("kennel_id")
@@ -850,6 +856,7 @@ model Notification {
   medicalNotes       MedicalNote[]
 
   @@index([catId])
+  @@index([causedByCatId])
   @@index([checklistId])
   @@index([kennelId])
   @@index([locationId])

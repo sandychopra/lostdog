@@ -340,3 +340,26 @@ describe("GET /api/notifications date range", () => {
     expect(ids).not.toContain(oldDone.id);
   });
 });
+
+describe("GET /api/notifications for one cat", () => {
+  test("lists the cat's cards and the kennel resets its leaving caused", async () => {
+    const adopted = db.insert("notification", { type: NotificationType.Adopted, catId: 5 });
+    const reset = db.insert("notification", {
+      type: NotificationType.KennelNeedsReset,
+      kennelId: 2,
+      causedByCatId: 5,
+    });
+    db.insert("notification", { type: NotificationType.Adopted, catId: 6 });
+    db.insert("notification", { type: NotificationType.KennelNeedsReset, kennelId: 3 });
+
+    const res = await server.call("GET", "/?catId=5", volunteer);
+
+    const ids = res.body.notifications.map((n: { id: number }) => n.id);
+    expect(ids.sort()).toEqual([adopted.id, reset.id].sort());
+  });
+
+  test("an invalid catId is a 400, not every card", async () => {
+    const res = await server.call("GET", "/?catId=abc", volunteer);
+    expect(res.status).toBe(400);
+  });
+});
