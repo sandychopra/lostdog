@@ -236,3 +236,15 @@ describe("CatDetailPage notifications", () => {
     expect(get).toHaveBeenCalledWith("/api/notifications", { params: { catId: 2 } });
   });
 });
+
+describe("CatDetailPage menu", () => {
+  test("its own ⋮ menu has no View history", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Actions for Pepsi" }));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByRole("menuitem", { name: "Edit" })).toBeInTheDocument();
+    expect(within(menu).queryByRole("menuitem", { name: "View history" })).toBeNull();
+  });
+});

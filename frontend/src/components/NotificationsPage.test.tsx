@@ -1110,3 +1110,19 @@ describe("NotificationsPage stopping a probiotic", () => {
     expect(screen.queryByRole("button", { name: "Stop probiotic" })).toBeNull();
   });
 });
+
+describe("NotificationsPage History links", () => {
+  test("a card about a cat links to its history; an announcement doesn't", async () => {
+    current = [
+      notification(80, "NewArrival", { cat: pepsi }),
+      notification(81, "Manual", { title: "Vet visit Friday" }),
+    ];
+    renderShowingAll();
+
+    expect(await screen.findByRole("link", { name: "History for Pepsi" })).toHaveAttribute(
+      "href",
+      `/cats/${pepsi.id}`,
+    );
+    expect(screen.getAllByRole("link", { name: /^History for / })).toHaveLength(1);
+  });
+});

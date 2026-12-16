@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
+import CatHistoryLink from "./CatHistoryLink";
 import { MoreVertical, Pencil, Trash2 } from "lucide-react";
 import {
   DropdownMenu,
@@ -95,11 +96,12 @@ export function occupantLabel(kennel: Kennel): string {
 /** A cat in a kennel card: collar ring and name, linking to the cat's page. */
 function OccupantRow({ cat }: { cat: KennelCat }) {
   return (
-    <li className="flex items-center gap-2 font-bold">
+    <li className="flex flex-wrap items-center gap-x-2 font-bold">
       <CollarDot color={cat.collarColor} />
       <Link to={`/cats/${cat.id}`} className="hover:underline">
         {cat.name}
       </Link>
+      <CatHistoryLink cat={cat} />
     </li>
   );
 }

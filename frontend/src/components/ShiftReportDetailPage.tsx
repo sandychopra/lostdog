@@ -13,7 +13,7 @@ import {
 } from "shared/constants/kennelState.ts";
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { api } from "../lib/api";
 import ErrorAlert from "./ErrorAlert";
 import { Badge } from "./ui/badge";
@@ -38,10 +38,34 @@ function Value({ value }: { value: string | null }) {
   );
 }
 
-function CatCell({ label, bonded }: { label: string; bonded: boolean }) {
+// The entry's cats, each linking to its page: "Obsidian & Dovey".
+function entryCats(entry: CatEntry): { id: number; name: string }[] {
+  return entry.kennelMates ? entry.kennelMates.cats : entry.cat ? [entry.cat] : [];
+}
+
+function CatCell({
+  label,
+  bonded,
+  cats,
+}: {
+  label: string;
+  bonded: boolean;
+  cats: { id: number; name: string }[];
+}) {
   return (
     <span className="inline-flex flex-wrap items-center gap-2 font-medium">
-      {label}
+      <span>
+        {cats.length === 0
+          ? label
+          : cats.map((c, i) => (
+              <span key={c.id}>
+                {i > 0 && (i === cats.length - 1 ? " & " : ", ")}
+                <Link to={`/cats/${c.id}`} className="text-blue underline">
+                  {c.name}
+                </Link>
+              </span>
+            ))}
+      </span>
       {bonded && <Badge variant="secondary">Bonded pair</Badge>}
     </span>
   );
@@ -58,7 +82,11 @@ function CardLine({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function LitterBoxSection({ entries }: { entries: CatEntry[] }) {
-  const rows = entries.map((entry) => ({ id: entry.id, ...litterBoxRow(entry) }));
+  const rows = entries.map((entry) => ({
+    id: entry.id,
+    cats: entryCats(entry),
+    ...litterBoxRow(entry),
+  }));
   // Submitting requires fecal and pee, so only a draft has a blank row.
   const isBlank = (r: LitterBoxRow) => r.fecal === null && r.pee === null && r.notes === null;
   return (
@@ -71,7 +99,7 @@ function LitterBoxSection({ entries }: { entries: CatEntry[] }) {
           <MobileCardList>
             {rows.map((row) => (
               <Card key={row.id} size="sm" className="gap-2 p-3">
-                <CatCell label={row.label} bonded={row.bonded} />
+                <CatCell label={row.label} bonded={row.bonded} cats={row.cats} />
                 {isBlank(row) ? (
                   <p className="text-sm text-muted-foreground">Not recorded</p>
                 ) : (
@@ -102,7 +130,7 @@ function LitterBoxSection({ entries }: { entries: CatEntry[] }) {
                 {rows.map((row) => (
                   <TableRow key={row.id}>
                     <TableCell>
-                      <CatCell label={row.label} bonded={row.bonded} />
+                      <CatCell label={row.label} bonded={row.bonded} cats={row.cats} />
                     </TableCell>
                     {isBlank(row) ? (
                       <TableCell colSpan={3} className="text-muted-foreground">
@@ -170,7 +198,7 @@ function FoodNotes({ row }: { row: FoodRow }) {
 function FoodSection({ entries }: { entries: CatEntry[] }) {
   const rows = entries.flatMap((entry) => {
     const row = foodRow(entry);
-    return row ? [{ id: entry.id, ...row }] : [];
+    return row ? [{ id: entry.id, cats: entryCats(entry), ...row }] : [];
   });
   if (rows.length === 0) return null;
   return (
@@ -179,7 +207,7 @@ function FoodSection({ entries }: { entries: CatEntry[] }) {
       <MobileCardList>
         {rows.map((row) => (
           <Card key={row.id} size="sm" className="gap-2 p-3">
-            <CatCell label={row.label} bonded={row.bonded} />
+            <CatCell label={row.label} bonded={row.bonded} cats={row.cats} />
             <dl className="space-y-1">
               <CardLine label="Dry food">
                 <Value value={row.dry} />
@@ -210,7 +238,7 @@ function FoodSection({ entries }: { entries: CatEntry[] }) {
             {rows.map((row) => (
               <TableRow key={row.id}>
                 <TableCell>
-                  <CatCell label={row.label} bonded={row.bonded} />
+                  <CatCell label={row.label} bonded={row.bonded} cats={row.cats} />
                 </TableCell>
                 <TableCell>
                   <Value value={row.dry} />

@@ -65,6 +65,7 @@ import CollarDot from "./CollarDot";
 import EmptyState from "./EmptyState";
 import KennelTile from "./KennelTile";
 import NotificationTypeIcon from "./NotificationTypeIcon";
+import CatHistoryLink from "./CatHistoryLink";
 import NotificationPostedDialog, {
   postedFrom,
   type PostedNotice,
@@ -979,6 +980,9 @@ export default function NotificationsPage() {
                     <Filter className="size-4" aria-hidden="true" />
                     Only this cat
                   </Button>
+                )}
+                {notification.cat && notification.type !== NotificationType.Manual && (
+                  <CatHistoryLink cat={notification.cat} className="px-2" />
                 )}
               </div>
             )}

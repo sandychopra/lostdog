@@ -55,10 +55,14 @@ const { default: CatsPage } = await import("./CatsPage");
 
 // Cat names in the order the cards show them.
 function catNames(): string[] {
-  return screen
-    .getAllByRole("link")
-    .filter((link) => link.getAttribute("href")?.startsWith("/cats/"))
-    .map((link) => link.textContent ?? "");
+  return (
+    screen
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("href")?.startsWith("/cats/"))
+      // Each card also has a "History for …" link to the same page.
+      .filter((link) => !link.getAttribute("aria-label")?.startsWith("History for"))
+      .map((link) => link.textContent ?? "")
+  );
 }
 
 async function renderPage() {
@@ -88,6 +92,8 @@ describe("CatsPage sorting and filtering", () => {
     expect(screen.getByRole("button", { name: /New Cat/ })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Actions for Apple" }));
     const menu = await screen.findByRole("menu");
+    // View history comes first, so a new volunteer finds the cat's page.
+    expect(within(menu).getAllByRole("menuitem")[0]).toHaveTextContent("View history");
     for (const item of ["Edit", "Manage Siblings", "Change Status", "Return to RCC"]) {
       expect(within(menu).getByRole("menuitem", { name: item })).toBeInTheDocument();
     }
@@ -122,6 +128,16 @@ describe("CatsPage sorting and filtering", () => {
     }
   });
 
+  test("every card has a History link to the cat's page", async () => {
+    await renderPage();
+
+    expect(screen.getByRole("link", { name: "History for Apple" })).toHaveAttribute(
+      "href",
+      "/cats/3",
+    );
+    expect(screen.getAllByRole("link", { name: /^History for / })).toHaveLength(catNames().length);
+  });
+
   test("a cat that left has no actions for a Volunteer", async () => {
     const user = userEvent.setup();
     await renderPage();
@@ -143,7 +159,7 @@ describe("CatsPage sorting and filtering", () => {
       within(menu)
         .getAllByRole("menuitem")
         .map((item) => item.textContent),
-    ).toEqual(["Bring back to PetSmart"]);
+    ).toEqual(["View history", "Bring back to PetSmart"]);
     await user.click(within(menu).getByRole("menuitem", { name: "Bring back to PetSmart" }));
 
     const dialog = await screen.findByRole("dialog");
