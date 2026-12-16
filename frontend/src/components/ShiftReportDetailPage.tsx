@@ -27,6 +27,19 @@ import ShiftReportHeader from "./ShiftReportHeader";
 import type { CatEntry, ShiftReport } from "./ShiftReportsTable";
 import AppLayout from "./AppLayout";
 
+// Litter box and Food share these widths so their columns line up, one
+// table above the other: Cat, two answers, Notes.
+function SummaryColumns() {
+  return (
+    <colgroup>
+      <col className="w-[30%]" />
+      <col className="w-[18%]" />
+      <col className="w-[18%]" />
+      <col className="w-[34%]" />
+    </colgroup>
+  );
+}
+
 // A blank cell reads as "not recorded" without shouting it.
 function Value({ value }: { value: string | null }) {
   return value === null ? (
@@ -117,7 +130,8 @@ function LitterBoxSection({ entries }: { entries: CatEntry[] }) {
             ))}
           </MobileCardList>
           <DesktopOnly>
-            <Table aria-label="Litter box">
+            <Table aria-label="Litter box" className="table-fixed [&_td]:break-words">
+              <SummaryColumns />
               <TableHeader>
                 <TableRow>
                   <TableHead>Cat</TableHead>
@@ -225,7 +239,8 @@ function FoodSection({ entries }: { entries: CatEntry[] }) {
         ))}
       </MobileCardList>
       <DesktopOnly>
-        <Table aria-label="Food">
+        <Table aria-label="Food" className="table-fixed [&_td]:break-words">
+          <SummaryColumns />
           <TableHeader>
             <TableRow>
               <TableHead>Cat</TableHead>
