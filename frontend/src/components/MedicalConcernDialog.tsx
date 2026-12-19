@@ -99,7 +99,7 @@ function ConcernForm({
     return (
       <>
         <div role="status" className="space-y-1 rounded-md bg-muted px-3 py-2 text-sm">
-          <p className="font-medium text-navy">{alreadyReportedLabel(existing)}.</p>
+          <p className="font-medium text-brand">{alreadyReportedLabel(existing)}.</p>
           {existing.message && <p className="whitespace-pre-line">{existing.message}</p>}
           <p className="text-muted-foreground">
             Staff have been alerted, so nothing new was sent. To add what you&apos;ve seen, comment
@@ -197,7 +197,7 @@ export function ReportMedicalConcernButton({
       <Button
         variant={variant}
         size={size}
-        // Blue icon and text pick it out without a second solid-blue button
+        // Blue icon and text pick it out without a second solid button
         // beside New on Notifications.
         className={variant === "outline" ? "text-primary hover:text-primary" : undefined}
         // Short on screen so it sits neatly in a header; the full meaning

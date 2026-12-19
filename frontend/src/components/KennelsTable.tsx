@@ -79,10 +79,10 @@ const LEGEND: KennelState[] = [
 ];
 
 const LEGEND_SWATCH: Record<KennelState, string> = {
-  [KennelState.Occupied]: "border-blue bg-blue",
-  [KennelState.Ready]: "border-navy bg-white",
+  [KennelState.Occupied]: "border-action bg-action",
+  [KennelState.Ready]: "border-brand bg-white",
   [KennelState.NeedsReset]: "border-gold bg-gold",
-  [KennelState.Planned]: "border-dashed border-navy/45 bg-mist",
+  [KennelState.Planned]: "border-dashed border-brand/45 bg-mist",
 };
 
 export function occupantLabel(kennel: Kennel): string {
@@ -180,7 +180,7 @@ export default function KennelsTable({ onEdit, onDelete }: KennelsTableProps) {
                     <div className="flex items-baseline justify-between gap-2">
                       <Link
                         to={`/kennels/${kennel.id}`}
-                        className="font-display text-lg font-semibold text-navy hover:underline"
+                        className="font-display text-lg font-semibold text-brand hover:underline"
                       >
                         Kennel {kennel.number}
                       </Link>

@@ -2,10 +2,10 @@ import { KennelState } from "shared/constants/kennelState.ts";
 import { cn } from "../lib/utils";
 
 const STATE_CLASSES: Record<KennelState, string> = {
-  [KennelState.Occupied]: "border-blue bg-blue text-white [&>small]:text-white/80",
-  [KennelState.Ready]: "border-navy bg-white text-navy",
-  [KennelState.NeedsReset]: "border-gold bg-gold text-navy [&>small]:text-navy/75",
-  [KennelState.Planned]: "border-dashed border-navy/45 bg-mist text-navy/70",
+  [KennelState.Occupied]: "border-action bg-action text-white [&>small]:text-white/80",
+  [KennelState.Ready]: "border-brand bg-white text-brand",
+  [KennelState.NeedsReset]: "border-gold bg-gold text-brand [&>small]:text-brand/75",
+  [KennelState.Planned]: "border-dashed border-brand/45 bg-mist text-brand/70",
 };
 
 interface KennelTileProps {
@@ -35,16 +35,16 @@ export default function KennelTile({
         state
           ? STATE_CLASSES[state]
           : attention
-            ? "border-gold bg-gold-wash text-navy"
+            ? "border-gold bg-gold-wash text-brand"
             : hasNumber
-              ? "border-navy bg-white text-navy"
+              ? "border-brand bg-white text-brand"
               : "border-dashed border-input bg-white text-muted-foreground",
         className,
       )}
     >
       {hasNumber ? (
         <>
-          <small className="text-[11px] font-semibold text-navy/70">Kennel</small>
+          <small className="text-[11px] font-semibold text-brand/70">Kennel</small>
           <span
             className={cn(
               "mt-0.5 font-display font-extrabold tabular-nums",

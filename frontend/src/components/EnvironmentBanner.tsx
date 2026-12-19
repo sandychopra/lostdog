@@ -8,7 +8,7 @@ import { FlaskConical } from "lucide-react";
 const configuredLabel = import.meta.env.PUBLIC_ENVIRONMENT_LABEL?.trim() ?? "";
 
 /**
- * A gold strip at the top of the navy page header. It sits inside the header
+ * A gold strip at the top of the pine page header. It sits inside the header
  * (below its safe-area padding) so it never lands under a phone's notch.
  */
 export default function EnvironmentBanner({ label = configuredLabel }: { label?: string }) {
@@ -17,7 +17,7 @@ export default function EnvironmentBanner({ label = configuredLabel }: { label?:
   return (
     <div
       role="status"
-      className="flex items-center justify-center gap-2 bg-gold px-4 py-1 text-center text-sm font-semibold text-navy"
+      className="flex items-center justify-center gap-2 bg-gold px-4 py-1 text-center text-sm font-semibold text-brand"
     >
       <FlaskConical className="size-4 shrink-0" aria-hidden="true" />
       <span>{label} site: not the real app. Data here is for testing and may be wiped.</span>

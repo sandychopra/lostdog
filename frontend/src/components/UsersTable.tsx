@@ -176,7 +176,7 @@ export default function UsersTable({
   if (!isLoading && shown.length === 0) {
     return (
       <Card className="items-center px-4 py-10 text-center">
-        <p className="font-display text-lg font-semibold text-navy">
+        <p className="font-display text-lg font-semibold text-brand">
           {filtersActive ? "No users match" : "No users yet"}
         </p>
         {filtersActive && (
@@ -209,7 +209,7 @@ export default function UsersTable({
             )}
           >
             <div className="min-w-0 space-y-1">
-              <p className="font-medium text-navy">{user.name}</p>
+              <p className="font-medium text-brand">{user.name}</p>
               <p className="truncate">{user.email}</p>
               <div className="flex flex-wrap gap-1">
                 <RoleBadge role={user.role} />

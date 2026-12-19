@@ -92,7 +92,10 @@ function PhotoTile({
       </button>
       <div className="mt-1 space-y-0.5">
         {photo.shiftReport ? (
-          <Link to={`/shift-reports/${photo.shiftReport.id}`} className="text-blue hover:underline">
+          <Link
+            to={`/shift-reports/${photo.shiftReport.id}`}
+            className="text-action hover:underline"
+          >
             {formatReportDate(photo.shiftReport.date)} ·{" "}
             {shiftTypeLabel(photo.shiftReport.shiftType)}
           </Link>
@@ -106,7 +109,7 @@ function PhotoTile({
             {canEditTags && (
               <button
                 type="button"
-                className="-m-1.5 p-1.5 text-blue"
+                className="-m-1.5 p-1.5 text-action"
                 onClick={() => setEditing((v) => !v)}
                 aria-label="Edit tags"
               >
@@ -116,7 +119,7 @@ function PhotoTile({
             {canDownload && (
               <button
                 type="button"
-                className="-m-1.5 p-1.5 text-blue"
+                className="-m-1.5 p-1.5 text-action"
                 onClick={() =>
                   downloadFromApi(
                     `/api/photos/${photo.id}/download`,
@@ -170,7 +173,7 @@ const SCOPES: [PhotoScope, string][] = [
 ];
 
 const CHIP_CLASS =
-  "h-9 rounded-full bg-white px-3 text-foreground data-[state=on]:border-navy data-[state=on]:bg-navy data-[state=on]:text-white data-[state=on]:hover:bg-navy data-[state=on]:hover:text-white";
+  "h-9 rounded-full bg-white px-3 text-foreground data-[state=on]:border-brand data-[state=on]:bg-brand data-[state=on]:text-white data-[state=on]:hover:bg-brand data-[state=on]:hover:text-white";
 
 /** The cats the picker offers under each chip. */
 function catFitsScope(cat: CatOption, scope: PhotoScope): boolean {

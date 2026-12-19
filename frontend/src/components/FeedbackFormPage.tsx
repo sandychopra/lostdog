@@ -21,7 +21,7 @@ import { Textarea } from "./ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
 
 const TYPE_CLASS =
-  "h-10 flex-1 rounded-md bg-white px-4 data-[state=on]:border-navy data-[state=on]:bg-navy data-[state=on]:text-white data-[state=on]:hover:bg-navy data-[state=on]:hover:text-white";
+  "h-10 flex-1 rounded-md bg-white px-4 data-[state=on]:border-brand data-[state=on]:bg-brand data-[state=on]:text-white data-[state=on]:hover:bg-brand data-[state=on]:hover:text-white";
 
 export async function uploadFeedbackScreenshot(feedbackId: number, file: File) {
   const formData = new FormData();

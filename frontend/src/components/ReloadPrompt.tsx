@@ -19,7 +19,7 @@ export default function ReloadPrompt() {
         role="status"
         className="w-full max-w-sm flex-row items-center justify-between gap-3 px-4 shadow-lg"
       >
-        <p className="text-sm text-navy">A new version is available.</p>
+        <p className="text-sm text-brand">A new version is available.</p>
         <div className="flex shrink-0 gap-2">
           <Button variant="ghost" onClick={() => setNeedRefresh(false)}>
             Later

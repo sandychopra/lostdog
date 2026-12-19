@@ -47,7 +47,7 @@ export default function KennelDetailPage() {
               {kennel.cats.map((cat, i) => (
                 <span key={cat.id}>
                   {i > 0 && ", "}
-                  <Link to={`/cats/${cat.id}`} className="text-blue underline">
+                  <Link to={`/cats/${cat.id}`} className="text-action underline">
                     {cat.name}
                   </Link>
                 </span>
@@ -62,7 +62,7 @@ export default function KennelDetailPage() {
                 {kennelMates.cats.map((cat, i) => (
                   <span key={cat.id}>
                     {i > 0 && ", "}
-                    <Link to={`/cats/${cat.id}`} className="text-blue underline">
+                    <Link to={`/cats/${cat.id}`} className="text-action underline">
                       {cat.name}
                     </Link>
                   </span>
@@ -72,7 +72,10 @@ export default function KennelDetailPage() {
             </p>
           ))}
           <p className="text-sm">
-            <Link to={`/shift-reports?kennelId=${kennel.id}`} className="text-blue hover:underline">
+            <Link
+              to={`/shift-reports?kennelId=${kennel.id}`}
+              className="text-action hover:underline"
+            >
               Shift reports for Kennel {kennel.number}
             </Link>
           </p>

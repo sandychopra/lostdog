@@ -153,7 +153,7 @@ function MedicalNoteCard({
         </div>
         {note.trim() && <p className="line-clamp-2 text-sm text-muted-foreground">{note.trim()}</p>}
         {concernId ? (
-          <p className="text-xs font-medium text-navy">
+          <p className="text-xs font-medium text-brand">
             {alreadyReported ? `${alreadyReported} — staff alerted` : "Staff alerted"}
           </p>
         ) : (

@@ -177,7 +177,7 @@ export default function ShiftReportsTable({
           <Link key={report.id} to={`/shift-reports/${report.id}`} className="block">
             <Card className="gap-1 px-4">
               <div className="flex items-center justify-between gap-3">
-                <span className="text-base font-medium text-blue">
+                <span className="text-base font-medium text-action">
                   {formatReportDate(report.date)} · {shiftTypeLabel(report.shiftType)}
                 </span>
                 <Badge variant={shiftReportStatusBadgeVariant(report.status)}>
@@ -229,7 +229,7 @@ export default function ShiftReportsTable({
                     <TableCell>
                       <Link
                         to={`/shift-reports/${report.id}`}
-                        className="text-blue hover:underline"
+                        className="text-action hover:underline"
                       >
                         {formatReportDate(report.date)}
                       </Link>

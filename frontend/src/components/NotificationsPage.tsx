@@ -918,7 +918,7 @@ export default function NotificationsPage() {
         {kennelNumberOf(notification) === null ? (
           // Not about a kennel (e.g. a general post): a plain notification mark
           // instead of an empty kennel tile.
-          <div className="grid h-14 w-13 shrink-0 place-content-center rounded-lg bg-secondary text-navy">
+          <div className="grid h-14 w-13 shrink-0 place-content-center rounded-lg bg-secondary text-brand">
             {notification.checklist ? (
               <ListChecks className="size-6" aria-hidden="true" />
             ) : (
@@ -934,7 +934,7 @@ export default function NotificationsPage() {
               {/* Type and posted date share the top line to keep cards short;
                   on phones the date goes under the type instead of wrapping. */}
               <p className="flex min-w-0 flex-col gap-x-3 sm:flex-row sm:flex-wrap sm:items-baseline">
-                <span className="flex items-center gap-1 text-sm font-bold text-blue sm:self-center">
+                <span className="flex items-center gap-1 text-sm font-bold text-action sm:self-center">
                   <NotificationTypeIcon notification={notification} />
                   {typeLabel}
                 </span>
@@ -1242,7 +1242,7 @@ export default function NotificationsPage() {
               <ToggleGroupItem
                 key={value}
                 value={value}
-                className="h-9 rounded-full bg-white px-3 text-foreground data-[state=on]:border-navy data-[state=on]:bg-navy data-[state=on]:text-white data-[state=on]:hover:bg-navy data-[state=on]:hover:text-white"
+                className="h-9 rounded-full bg-white px-3 text-foreground data-[state=on]:border-brand data-[state=on]:bg-brand data-[state=on]:text-white data-[state=on]:hover:bg-brand data-[state=on]:hover:text-white"
               >
                 {value === "medical" && <Pill className="size-4" aria-hidden="true" />}
                 {label}

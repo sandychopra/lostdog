@@ -32,13 +32,13 @@ const MORE_ITEMS: {
 
 const tabClass =
   "flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg text-[11px] text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
-const activeTabClass = "font-bold text-navy";
+const activeTabClass = "font-bold text-brand";
 
 function isReportFormPath(pathname: string) {
   return pathname === "/shift-reports/new" || /^\/shift-reports\/\d+\/edit$/.test(pathname);
 }
 
-/** Phone navigation: four tabs plus a raised navy "New Report" (or "Edit Draft") button in the middle. */
+/** Phone navigation: four tabs plus a raised pine "New Report" (or "Edit Draft") button in the middle. */
 export default function BottomNav() {
   const { data: session } = authClient.useSession();
   const { pathname } = useLocation();
@@ -60,12 +60,12 @@ export default function BottomNav() {
       onClick={() => setMoreOpen(false)}
       className={({ isActive }) =>
         cn(
-          "flex min-h-12 items-center gap-3 rounded-lg px-3 text-base text-navy",
+          "flex min-h-12 items-center gap-3 rounded-lg px-3 text-base text-brand",
           isActive && "bg-muted font-bold",
         )
       }
     >
-      <Icon className="size-5 text-blue" />
+      <Icon className="size-5 text-action" />
       {label}
     </NavLink>
   );
@@ -96,9 +96,9 @@ export default function BottomNav() {
           <Link
             to={reportShortcut.to}
             aria-current={onReportForm ? "page" : undefined}
-            className={cn(tabClass, "font-bold text-navy")}
+            className={cn(tabClass, "font-bold text-brand")}
           >
-            <span className="-mt-7 grid size-14 place-content-center rounded-full border-4 border-white bg-navy text-white shadow-[0_6px_14px_-6px_rgb(0_31_112/0.6)]">
+            <span className="-mt-7 grid size-14 place-content-center rounded-full border-4 border-white bg-brand text-white shadow-[0_6px_14px_-6px_rgb(0_31_112/0.6)]">
               <ReportIcon className="size-7" strokeWidth={2.5} />
             </span>
             {reportShortcut.label}
@@ -129,7 +129,7 @@ export default function BottomNav() {
           className="rounded-t-2xl pr-[env(safe-area-inset-right)] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)]"
         >
           <SheetHeader>
-            <SheetTitle className="text-navy">{session.user.name}</SheetTitle>
+            <SheetTitle className="text-brand">{session.user.name}</SheetTitle>
             <SheetDescription className="sr-only">More pages</SheetDescription>
           </SheetHeader>
           <div className="flex flex-col px-2">
@@ -147,12 +147,12 @@ export default function BottomNav() {
               onClick={() => setMoreOpen(false)}
               className={({ isActive }) =>
                 cn(
-                  "mt-2 flex min-h-12 items-center gap-3 rounded-lg border-t px-3 text-base text-navy",
+                  "mt-2 flex min-h-12 items-center gap-3 rounded-lg border-t px-3 text-base text-brand",
                   isActive && "bg-muted font-bold",
                 )
               }
             >
-              <KeyRound className="size-5 text-blue" />
+              <KeyRound className="size-5 text-action" />
               Change password
             </NavLink>
             <button
@@ -161,9 +161,9 @@ export default function BottomNav() {
                 setMoreOpen(false);
                 void signOut();
               }}
-              className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg px-3 text-base text-navy"
+              className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg px-3 text-base text-brand"
             >
-              <LogOut className="size-5 text-blue" />
+              <LogOut className="size-5 text-action" />
               Sign out
             </button>
           </div>
