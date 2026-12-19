@@ -37,7 +37,7 @@ export default function LocationSwitcher({ className }: { className?: string }) 
       {active.organization.logoVersion ? (
         <OrganizationLogo organization={active.organization} className="size-4" />
       ) : (
-        <MapPin className="size-4 shrink-0 text-gold" aria-hidden />
+        <MapPin className="size-4 shrink-0 text-rose" aria-hidden />
       )}
       <span className="truncate">
         {showOrganization && `${active.organization.name} · `}
@@ -64,7 +64,7 @@ export default function LocationSwitcher({ className }: { className?: string }) 
       <DropdownMenuTrigger
         aria-label={`Location: ${active.name}. Switch location`}
         className={cn(
-          "flex min-w-0 cursor-pointer items-center gap-1 rounded-md text-sm font-medium text-white/90 hover:text-white focus-visible:ring-2 focus-visible:ring-gold focus-visible:outline-none",
+          "flex min-w-0 cursor-pointer items-center gap-1 rounded-md text-sm font-medium text-white/90 hover:text-white focus-visible:ring-2 focus-visible:ring-rose focus-visible:outline-none",
           className,
         )}
       >

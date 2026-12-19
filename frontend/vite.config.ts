@@ -53,8 +53,8 @@ export default defineConfig(({ mode }) => {
         manifest: {
           name: "Biscuits",
           short_name: "Biscuits",
-          theme_color: "#001F70",
-          background_color: "#EEF1F6",
+          theme_color: "#123D3A",
+          background_color: "#EDF3F1",
           display: "standalone",
           start_url: "/",
           icons: [

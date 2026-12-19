@@ -366,8 +366,8 @@ function OrganizationCard({
   return (
     <Card className="gap-4 p-4" aria-labelledby={headingId} role="region">
       <div className="flex flex-wrap items-center gap-2">
-        <Building2 className="size-5 text-navy" aria-hidden />
-        <h2 id={headingId} className="font-display text-xl font-semibold text-navy">
+        <Building2 className="size-5 text-brand" aria-hidden />
+        <h2 id={headingId} className="font-display text-xl font-semibold text-brand">
           {organization.name}
         </h2>
         {organization.archivedAt && <Badge variant="secondary">Archived</Badge>}

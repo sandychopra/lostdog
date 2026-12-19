@@ -10,9 +10,9 @@ export default function OfflineBanner() {
 
   return (
     <div className="sticky top-0 z-40 px-4 pt-2 sm:px-6">
-      <Alert className="mx-auto max-w-6xl border-gold bg-gold/15 text-navy">
+      <Alert className="mx-auto max-w-6xl border-gold bg-gold/15 text-brand">
         <WifiOff />
-        <AlertDescription className="text-navy">
+        <AlertDescription className="text-brand">
           You&apos;re offline. Changes won&apos;t save until you reconnect.
         </AlertDescription>
       </Alert>

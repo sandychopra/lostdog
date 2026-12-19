@@ -36,7 +36,7 @@ export default function ShiftReportFormOutline({ items, status }: ShiftReportFor
           <a
             key={item.key}
             href={`#${item.anchorId}`}
-            className="shrink-0 whitespace-nowrap rounded-full border border-navy bg-white px-3 py-1 text-sm font-medium text-navy transition-colors hover:bg-navy hover:text-white focus-visible:bg-navy focus-visible:text-white focus-visible:outline-none"
+            className="shrink-0 whitespace-nowrap rounded-full border border-brand bg-white px-3 py-1 text-sm font-medium text-brand transition-colors hover:bg-brand hover:text-white focus-visible:bg-brand focus-visible:text-white focus-visible:outline-none"
           >
             {item.label}
             {item.count > 0 && ` (${item.count})`}

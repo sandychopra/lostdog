@@ -27,7 +27,7 @@ function StepRow({ step }: { step: SubAction }) {
   return (
     <li className="flex items-start gap-2">
       <Icon
-        className={`mt-0.5 size-4 shrink-0 ${step.status === "done" ? "text-navy" : "text-muted-foreground"}`}
+        className={`mt-0.5 size-4 shrink-0 ${step.status === "done" ? "text-brand" : "text-muted-foreground"}`}
         aria-hidden="true"
       />
       <span>
@@ -63,7 +63,7 @@ function NotificationRow({
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span className="flex items-center gap-1 font-bold text-blue">
+            <span className="flex items-center gap-1 font-bold text-action">
               <NotificationTypeIcon notification={n} />
               {notificationTypeLabel(n, partnerName)}
             </span>
@@ -178,7 +178,7 @@ export default function CatNotificationsSection({
               <NotificationRow key={n.id} notification={n} partnerName={partnerName} />
             ))}
           </ul>
-          <Link to={viewAll} className="inline-block text-sm text-blue hover:underline">
+          <Link to={viewAll} className="inline-block text-sm text-action hover:underline">
             {data.length > SHOWN
               ? `See all ${data.length} on Notifications`
               : "See them on Notifications"}

@@ -32,7 +32,7 @@ export default function ResetPasswordPage() {
           <p>This link is invalid or has expired. Each link works only once.</p>
           <Link
             to="/forgot-password"
-            className="text-sm text-blue underline-offset-4 hover:underline"
+            className="text-sm text-action underline-offset-4 hover:underline"
           >
             Send a new link
           </Link>

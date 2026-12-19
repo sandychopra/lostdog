@@ -41,7 +41,7 @@ const TYPE_CHIPS: [string, string][] = [
 ];
 
 const CHIP_CLASS =
-  "h-9 rounded-full bg-white px-3 text-foreground data-[state=on]:border-navy data-[state=on]:bg-navy data-[state=on]:text-white data-[state=on]:hover:bg-navy data-[state=on]:hover:text-white";
+  "h-9 rounded-full bg-white px-3 text-foreground data-[state=on]:border-brand data-[state=on]:bg-brand data-[state=on]:text-white data-[state=on]:hover:bg-brand data-[state=on]:hover:text-white";
 
 /** Local midnight of a YYYY-MM-DD date, as ISO — so "today" means the viewer's today. */
 function localDayStart(date: string, addDays = 0): string {
@@ -292,7 +292,7 @@ export default function FeedbackPage() {
               <Link key={item.id} to={`/feedback/${item.id}`} className="block">
                 <Card className="gap-1.5 px-4">
                   <div className="flex items-start justify-between gap-3">
-                    <span className="text-base font-medium text-blue">{item.title}</span>
+                    <span className="text-base font-medium text-action">{item.title}</span>
                     <FeedbackStatusBadge status={item.status} />
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -327,7 +327,7 @@ export default function FeedbackPage() {
                       <div className="flex items-center gap-3">
                         <Link
                           to={`/feedback/${item.id}`}
-                          className="font-medium text-blue hover:underline"
+                          className="font-medium text-action hover:underline"
                         >
                           {item.title}
                         </Link>

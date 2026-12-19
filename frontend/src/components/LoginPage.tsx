@@ -59,7 +59,7 @@ export default function LoginPage() {
   return (
     <AuthPageShell title="Sign in">
       {notice && (
-        <p role="status" className="mb-4 rounded-md bg-muted px-3 py-2 text-sm text-navy">
+        <p role="status" className="mb-4 rounded-md bg-muted px-3 py-2 text-sm text-brand">
           {notice}
         </p>
       )}
@@ -80,7 +80,7 @@ export default function LoginPage() {
             <Label htmlFor="password">Password</Label>
             <Link
               to="/forgot-password"
-              className="text-sm text-blue underline-offset-4 hover:underline"
+              className="text-sm text-action underline-offset-4 hover:underline"
             >
               Forgot password?
             </Link>

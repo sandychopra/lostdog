@@ -73,9 +73,9 @@ export default function OrganizationPage() {
               return (
                 <li key={location.id}>
                   <Card className="flex-row flex-wrap items-center gap-3 p-4">
-                    <MapPin className="size-5 text-navy" aria-hidden />
+                    <MapPin className="size-5 text-brand" aria-hidden />
                     <div className="min-w-0 flex-1">
-                      <h2 className="font-display text-lg font-semibold text-navy">
+                      <h2 className="font-display text-lg font-semibold text-brand">
                         {location.name}
                         {current && (
                           <Badge variant="secondary" className="ml-2 align-middle">
@@ -124,7 +124,7 @@ export default function OrganizationPage() {
           </ul>
 
           <Card className="gap-2 p-4">
-            <h2 className="font-display text-lg font-semibold text-navy">Organization admins</h2>
+            <h2 className="font-display text-lg font-semibold text-brand">Organization admins</h2>
             <ul className="text-sm">
               {data.admins.map((admin) => (
                 <li key={admin.id}>

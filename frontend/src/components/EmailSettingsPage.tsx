@@ -59,7 +59,7 @@ function DeliveryCard({ delivery }: { delivery: Delivery }) {
 
   return (
     <Card className="gap-4 p-4">
-      <h2 className="font-display text-lg font-semibold text-navy">Where emails go</h2>
+      <h2 className="font-display text-lg font-semibold text-brand">Where emails go</h2>
       {save.isError && <ErrorAlert error={save.error} fallback="Couldn't save these settings" />}
       <RecipientsField id="recipients" value={recipients} onChange={setRecipients} />
       <TimeZoneField id="timeZone" value={timeZone} onChange={setTimeZone} />
@@ -135,7 +135,7 @@ export default function EmailSettingsPage() {
           <DeliveryCard key={JSON.stringify(data.delivery)} delivery={data.delivery} />
           {groups.map((group) => (
             <Card key={group.title} className="gap-3 p-4">
-              <h2 className="font-display text-lg font-semibold text-navy">{group.title}</h2>
+              <h2 className="font-display text-lg font-semibold text-brand">{group.title}</h2>
               <ul className="space-y-3">
                 {group.settings.map((setting) => {
                   const id = `email-${setting.key}`;

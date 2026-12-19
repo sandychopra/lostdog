@@ -54,7 +54,7 @@ function HomeCard({
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-lg font-semibold">{title}</h2>
         {seeAll && (
-          <Link to={seeAll.to} className="text-sm font-medium text-blue hover:underline">
+          <Link to={seeAll.to} className="text-sm font-medium text-action hover:underline">
             {seeAll.label ?? "See all"}
           </Link>
         )}
@@ -110,18 +110,18 @@ function ReminderRotator({ reminders, isAdmin }: { reminders: Reminder[]; isAdmi
   return (
     <aside
       aria-labelledby="friendly-shift-reminder"
-      className="space-y-2 border-l-4 border-l-navy/20 py-1 pl-4"
+      className="space-y-2 border-l-4 border-l-brand/20 py-1 pl-4"
     >
       <div className="flex items-center justify-between gap-3">
         <h2
           id="friendly-shift-reminder"
-          className="flex items-center gap-2 text-base font-semibold text-navy"
+          className="flex items-center gap-2 text-base font-semibold text-brand"
         >
           <Lightbulb className="size-5" aria-hidden />
           Friendly Shift Reminder
         </h2>
         {isAdmin && (
-          <Link to="/reminders" className="text-sm font-medium text-blue hover:underline">
+          <Link to="/reminders" className="text-sm font-medium text-action hover:underline">
             Manage
           </Link>
         )}
@@ -198,11 +198,7 @@ function NeedsActionCard({ notifications }: { notifications: Notification[] | un
   if (open.length === 0) {
     return (
       <HomeCard title="Needs action">
-        <InlineEmptyState
-          illustration="heartCheck"
-          title="All caught up!"
-          text="No open tasks right now."
-        />
+        <InlineEmptyState title="All caught up!" text="No open tasks right now." />
       </HomeCard>
     );
   }
@@ -444,7 +440,7 @@ function OverviewCard() {
     <Card className={cn("gap-3", open ? "p-4" : "bg-transparent px-1 py-2 ring-0")}>
       <Collapsible open={open} onOpenChange={setOpen}>
         <CollapsibleTrigger className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-md text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-          <h2 className={cn("font-semibold", open ? "text-lg" : "text-base text-navy")}>
+          <h2 className={cn("font-semibold", open ? "text-lg" : "text-base text-brand")}>
             How this app works
           </h2>
           <ChevronDown
@@ -455,7 +451,7 @@ function OverviewCard() {
           <ul className="space-y-2 text-sm">
             {OVERVIEW.map((item) => (
               <li key={item.to}>
-                <Link to={item.to} className="font-semibold text-blue hover:underline">
+                <Link to={item.to} className="font-semibold text-action hover:underline">
                   {item.label}
                 </Link>{" "}
                 — {item.text}

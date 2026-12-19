@@ -88,7 +88,7 @@ export default function NotificationPostedDialog({
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle className="flex items-center gap-2">
-            <CircleCheck className="size-5 shrink-0 text-navy" aria-hidden />
+            <CircleCheck className="size-5 shrink-0 text-brand" aria-hidden />
             {notice?.headline}
           </AlertDialogTitle>
           <AlertDialogDescription asChild>

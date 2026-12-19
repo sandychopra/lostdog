@@ -167,7 +167,7 @@ function RecentShifts({ history }: { history: HistoryReport[] }) {
       </h2>
       <div className="overflow-x-auto rounded-xl border bg-card">
         <table className="w-full text-sm">
-          <thead className="bg-secondary text-left text-navy">
+          <thead className="bg-secondary text-left text-brand">
             <tr>
               <th className="px-3 py-2 font-semibold">Shift</th>
               <th className="px-2 py-2 font-semibold">Poop</th>
@@ -202,7 +202,7 @@ function RecentShifts({ history }: { history: HistoryReport[] }) {
                     {report.medicalNotes.length > 0 ? (
                       <a
                         href={`#report-${report.id}`}
-                        className="font-medium text-blue hover:underline"
+                        className="font-medium text-action hover:underline"
                         aria-label={`Medical note on ${reportLabel(report)}`}
                       >
                         Note
@@ -327,7 +327,7 @@ export default function CatDetailPage() {
                     .map((c, i) => (
                       <span key={c.id}>
                         {i > 0 && ", "}
-                        <Link to={`/cats/${c.id}`} className="text-blue underline">
+                        <Link to={`/cats/${c.id}`} className="text-action underline">
                           {c.name}
                         </Link>
                       </span>
@@ -343,7 +343,7 @@ export default function CatDetailPage() {
                     .map((c, i) => (
                       <span key={c.id}>
                         {i > 0 && ", "}
-                        <Link to={`/cats/${c.id}`} className="text-blue underline">
+                        <Link to={`/cats/${c.id}`} className="text-action underline">
                           {c.name}
                         </Link>
                       </span>
@@ -355,14 +355,14 @@ export default function CatDetailPage() {
           <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
             <Link
               to={`/shift-reports?catId=${cat.id}`}
-              className="inline-flex items-center gap-1 text-blue hover:underline"
+              className="inline-flex items-center gap-1 text-action hover:underline"
             >
               <ListChecks className="size-4" aria-hidden="true" />
               All shift reports for {cat.name}
             </Link>
             <Link
               to={`/photos?catId=${cat.id}`}
-              className="inline-flex items-center gap-1 text-blue hover:underline"
+              className="inline-flex items-center gap-1 text-action hover:underline"
             >
               <Images className="size-4" aria-hidden="true" />
               All photos of {cat.name}
@@ -394,7 +394,7 @@ export default function CatDetailPage() {
                 {report.location.id === activeLocationId ? (
                   <Link
                     to={`/shift-reports/${report.id}`}
-                    className="font-medium text-blue hover:underline"
+                    className="font-medium text-action hover:underline"
                   >
                     {reportLabel(report)}
                   </Link>
@@ -413,11 +413,11 @@ export default function CatDetailPage() {
               {report.medicalNotes.map((m) => (
                 <p
                   key={`med${m.id}`}
-                  className="flex items-start gap-1.5 rounded-md bg-blue/10 px-2 py-1.5 text-sm"
+                  className="flex items-start gap-1.5 rounded-md bg-action/10 px-2 py-1.5 text-sm"
                 >
-                  <Pill className="mt-0.5 size-4 shrink-0 text-blue" aria-hidden="true" />
+                  <Pill className="mt-0.5 size-4 shrink-0 text-action" aria-hidden="true" />
                   <span>
-                    <span className="font-semibold text-navy">Medical: </span>
+                    <span className="font-semibold text-brand">Medical: </span>
                     {m.note}
                   </span>
                 </p>
