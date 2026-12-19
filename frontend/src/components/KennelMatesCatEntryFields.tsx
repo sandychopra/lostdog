@@ -47,7 +47,7 @@ function KennelMatesCatDetailFields({
     >
       <h3
         id={`${base}.heading`}
-        className="flex min-w-0 items-center gap-1.5 text-base font-semibold text-navy"
+        className="flex min-w-0 items-center gap-1.5 text-base font-semibold text-brand"
       >
         <span className="truncate">{cat.name}</span>
         <CollarDot color={cat.collarColor} />
@@ -113,7 +113,7 @@ export default function KennelMatesCatEntryFields({
       />
 
       {/* One heading for the shared answers instead of "(shared)" on each label. */}
-      <h4 className="pt-1 text-sm font-semibold text-navy">Shared by these kennel mates</h4>
+      <h4 className="pt-1 text-sm font-semibold text-brand">Shared by these kennel mates</h4>
 
       <div className="space-y-2">
         <Label>Fecal Score</Label>
@@ -166,7 +166,7 @@ export default function KennelMatesCatEntryFields({
 
       {detailFields.length > 0 && (
         <div className="space-y-2">
-          <h4 className="pt-2 text-sm font-semibold text-navy">Each cat</h4>
+          <h4 className="pt-2 text-sm font-semibold text-brand">Each cat</h4>
           {isMidDay && <MidDaySnacksNote />}
           <div className="space-y-3">
             {detailFields.map((field, detailIndex) => {

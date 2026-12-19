@@ -19,7 +19,7 @@ export default function CatHistoryLink({
       to={`/cats/${cat.id}`}
       aria-label={`History for ${cat.name}`}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 text-sm font-normal text-blue hover:underline",
+        "inline-flex shrink-0 items-center gap-1 text-sm font-normal text-action hover:underline",
         className,
       )}
     >

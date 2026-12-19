@@ -68,7 +68,7 @@ export function initialsOf(name: string | undefined): string {
 }
 
 /**
- * The navy banner with a gold rule, framed like the Biscuits logo. On phones
+ * The pine banner with a rose rule, framed like the Biscuits logo. On phones
  * and iPads in portrait it only identifies the app and the location, with the
  * location menu (navigation is the bottom bar); from lg (1024px) up it also
  * carries the nav links and "New Report" (or "Edit Draft" when the user has an
@@ -86,14 +86,14 @@ export default function Navbar() {
   const adminPages = useAdminPages();
 
   return (
-    <header className="border-b-4 border-gold bg-navy pt-[env(safe-area-inset-top)] text-white">
+    <header className="border-b-4 border-rose bg-brand pt-[env(safe-area-inset-top)] text-white">
       <EnvironmentBanner />
       <nav className="mx-auto flex h-20 max-w-6xl items-center gap-4 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] sm:px-6">
         <div className="flex min-w-0 shrink items-center gap-3">
           <Link
             to="/"
             aria-label="Biscuits home"
-            className="shrink-0 rounded-md focus-visible:ring-2 focus-visible:ring-gold focus-visible:outline-none"
+            className="shrink-0 rounded-md focus-visible:ring-2 focus-visible:ring-rose focus-visible:outline-none"
           >
             <img src="/logo-mark.png" alt="" className="size-16" />
           </Link>
@@ -118,7 +118,7 @@ export default function Navbar() {
               end={item.to === "/" || item.to === "/shift-reports"}
               className={({ isActive }) =>
                 cn(
-                  "rounded-full px-3 py-1.5 text-sm whitespace-nowrap text-white/80 hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-gold focus-visible:outline-none",
+                  "rounded-full px-3 py-1.5 text-sm whitespace-nowrap text-white/80 hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-rose focus-visible:outline-none",
                   isActive && "bg-white/15 font-bold text-white",
                 )
               }
@@ -134,7 +134,7 @@ export default function Navbar() {
               to={reportShortcut.to}
               className={cn(
                 buttonVariants(),
-                "hidden bg-white font-bold text-navy hover:bg-cream focus-visible:ring-2 focus-visible:ring-gold focus-visible:outline-none lg:inline-flex",
+                "hidden bg-white font-bold text-brand hover:bg-cream focus-visible:ring-2 focus-visible:ring-rose focus-visible:outline-none lg:inline-flex",
               )}
             >
               <ReportIcon className="size-4" />
@@ -149,14 +149,16 @@ export default function Navbar() {
                   aria-label={`Account menu for ${session.user.name}`}
                   className="group flex h-11 cursor-pointer items-center gap-1 rounded-full pl-1 text-white/80 hover:text-white focus-visible:outline-none lg:h-9"
                 >
-                  <span className="grid size-9 place-content-center rounded-full bg-white/15 text-sm font-bold text-white group-hover:bg-white/25 group-focus-visible:ring-2 group-focus-visible:ring-gold">
+                  <span className="grid size-9 place-content-center rounded-full bg-white/15 text-sm font-bold text-white group-hover:bg-white/25 group-focus-visible:ring-2 group-focus-visible:ring-rose">
                     {initialsOf(session.user.name)}
                   </span>
                   {/* Says this opens a menu, not a profile page. */}
                   <ChevronDown className="size-4" aria-hidden />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <div className="px-2 py-1.5 text-sm font-bold text-navy">{session.user.name}</div>
+                  <div className="px-2 py-1.5 text-sm font-bold text-brand">
+                    {session.user.name}
+                  </div>
                   {adminPages.length > 0 && (
                     <>
                       <div className="px-2 pt-1 text-sm font-semibold text-muted-foreground">

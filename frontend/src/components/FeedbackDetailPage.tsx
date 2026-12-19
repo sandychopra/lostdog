@@ -68,7 +68,7 @@ function AdminPanel({ feedback }: { feedback: FeedbackDetail }) {
 
   return (
     <Card className="gap-4 border-gold bg-gold-wash p-4">
-      <h2 className="font-display text-lg font-semibold text-navy">Dev team</h2>
+      <h2 className="font-display text-lg font-semibold text-brand">Dev team</h2>
       <div className="flex flex-wrap gap-3">
         <div className="space-y-1">
           <Label htmlFor="adminStatus">Status</Label>
@@ -134,7 +134,7 @@ function Screenshots({ feedback, canEdit }: { feedback: FeedbackDetail; canEdit:
 
   return (
     <section className="space-y-2">
-      <h2 className="font-display text-lg font-semibold text-navy">Screenshots</h2>
+      <h2 className="font-display text-lg font-semibold text-brand">Screenshots</h2>
       <div className="flex flex-wrap gap-3">
         {feedback.attachments.map((attachment) => (
           <div key={attachment.id} className="relative">
@@ -236,7 +236,7 @@ function Thread({
 
   return (
     <section className="space-y-3">
-      <h2 className="font-display text-lg font-semibold text-navy">Conversation</h2>
+      <h2 className="font-display text-lg font-semibold text-brand">Conversation</h2>
       {feedback.comments.length === 0 ? (
         <p className="text-sm text-muted-foreground">No replies yet.</p>
       ) : (
@@ -247,10 +247,10 @@ function Thread({
               <li key={comment.id}>
                 <Card
                   size="sm"
-                  className={cn("gap-1 p-3", fromDevTeam && "border-blue/30 bg-blue/5")}
+                  className={cn("gap-1 p-3", fromDevTeam && "border-action/30 bg-action/5")}
                 >
                   <div className="flex items-center gap-2 text-sm">
-                    <span className="font-bold text-navy">{comment.author.name}</span>
+                    <span className="font-bold text-brand">{comment.author.name}</span>
                     {fromDevTeam && <Badge variant="secondary">Dev team</Badge>}
                     <span className="text-muted-foreground">
                       {formatFeedbackDateTime(comment.createdAt)}
@@ -380,7 +380,7 @@ export default function FeedbackDetailPage() {
     <AppLayout width="3xl">
       <Link
         to="/feedback"
-        className="mb-4 inline-flex items-center gap-1 text-sm text-blue hover:underline"
+        className="mb-4 inline-flex items-center gap-1 text-sm text-action hover:underline"
       >
         <ArrowLeft className="size-4" />
         All feedback

@@ -13,22 +13,26 @@
    kick in on dark-mode devices against a light-only theme. */
 @custom-variant dark (&:is(.dark *));
 
-/* Brand palette (docs/project-scope.md's Design/Branding section). Static
-   values, also usable directly as utilities: text-navy, bg-cream, … */
+/* Brand palette ("Pine and rose", Dec 2026), taken from the Biscuits logo.
+   Static values, also usable directly as utilities: text-brand, bg-cream, …
+   Gold is kept for "needs attention" only; rose is the logo's heart and the
+   banner's decoration, never an error or status color. */
 @theme {
   --font-sans: "Atkinson Hyperlegible", ui-sans-serif, system-ui, sans-serif;
   --font-display: "League Spartan Variable", "League Spartan", ui-sans-serif, system-ui, sans-serif;
 
-  --color-navy: #001f70;
-  --color-blue: #0c4ac5;
-  --color-cream: #f6f5f4;
-  --color-gray: #62646a;
+  /* Pine: the logo tile, banner and headings. Teal ("action"): buttons and links. */
+  --color-brand: #123d3a;
+  --color-action: #0e6e66;
+  --color-rose: #dd5f7e;
+  --color-cream: #fbf4e6;
+  --color-gray: #5f6866;
   --color-gold: #f0b429;
   /* Cool page background that white cards sit on, and a pale gold for
      "needs attention" surfaces (e.g. an overdue kennel tile). */
-  --color-mist: #eef1f6;
+  --color-mist: #edf3f1;
   --color-gold-wash: #fff6dc;
-  --color-ink: #273046;
+  --color-ink: #1d2b2a;
 }
 
 /* Semantic theme tokens (shadcn/ui convention). Re-theme the app by changing
@@ -41,18 +45,18 @@
   --card-foreground: var(--color-ink);
   --popover: #ffffff;
   --popover-foreground: var(--color-ink);
-  --primary: var(--color-blue);
+  --primary: var(--color-action);
   --primary-foreground: #ffffff;
-  --secondary: #e3e8f1;
-  --secondary-foreground: var(--color-navy);
-  --muted: #e3e8f1;
-  --muted-foreground: #5b6377;
+  --secondary: #e0ebe8;
+  --secondary-foreground: var(--color-brand);
+  --muted: #e0ebe8;
+  --muted-foreground: #53625f;
   --accent: var(--color-gold);
-  --accent-foreground: var(--color-navy);
+  --accent-foreground: var(--color-brand);
   --destructive: #b8321f;
-  --border: #dde2eb;
-  --input: #cdd3df;
-  --ring: var(--color-blue);
+  --border: #d7e2df;
+  --input: #c5d4d0;
+  --ring: var(--color-action);
   --radius: 0.75rem;
 }
 
@@ -94,7 +98,7 @@
   h1,
   h2,
   h3 {
-    color: var(--color-navy);
+    color: var(--color-brand);
     font-family: var(--font-display);
     letter-spacing: -0.015em;
     text-wrap: balance;

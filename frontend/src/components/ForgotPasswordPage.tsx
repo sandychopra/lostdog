@@ -15,7 +15,7 @@ const forgotPasswordSchema = z.object({ email: z.email("Enter a valid email") })
 type ForgotPasswordValues = z.infer<typeof forgotPasswordSchema>;
 
 const backToSignIn = (
-  <Link to="/login" className="text-sm text-blue underline-offset-4 hover:underline">
+  <Link to="/login" className="text-sm text-action underline-offset-4 hover:underline">
     Back to sign in
   </Link>
 );

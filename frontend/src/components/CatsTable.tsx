@@ -354,7 +354,7 @@ export default function CatsTable({
   if (shown.length === 0 && filtersActive) {
     return (
       <Card className="items-center px-4 py-10 text-center">
-        <p className="font-display text-lg font-semibold text-navy">No cats match</p>
+        <p className="font-display text-lg font-semibold text-brand">No cats match</p>
         <p className="text-sm text-muted-foreground">Try a different name or status.</p>
         {onClearFilters && (
           <Button variant="outline" size="sm" className="mt-2" onClick={onClearFilters}>
@@ -389,7 +389,7 @@ export default function CatsTable({
                 <div className="flex items-start justify-between gap-2">
                   <Link
                     to={`/cats/${cat.id}`}
-                    className="flex min-w-0 items-center gap-2 font-display text-lg leading-snug font-semibold text-navy hover:underline"
+                    className="flex min-w-0 items-center gap-2 font-display text-lg leading-snug font-semibold text-brand hover:underline"
                   >
                     <CollarDot color={cat.collarColor} />
                     <span className="min-w-0 break-words">{cat.name}</span>

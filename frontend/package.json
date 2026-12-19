@@ -7,7 +7,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p .",
-    "generate-pwa-assets": "pwa-assets-generator"
+    "generate-pwa-assets": "pwa-assets-generator && pwa-assets-generator --config pwa-assets.small.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/league-spartan": "^5.3.0",

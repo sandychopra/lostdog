@@ -73,7 +73,7 @@ function CatCell({
           : cats.map((c, i) => (
               <span key={c.id}>
                 {i > 0 && (i === cats.length - 1 ? " & " : ", ")}
-                <Link to={`/cats/${c.id}`} className="text-blue underline">
+                <Link to={`/cats/${c.id}`} className="text-action underline">
                   {c.name}
                 </Link>
               </span>

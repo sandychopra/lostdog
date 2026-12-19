@@ -36,7 +36,7 @@ export function EmptyStateIllustration({
   );
 }
 
-/** A smaller version for inside a card, such as Home's Needs action (picture beside the text) and Medical (text only). */
+/** A smaller version for inside a card, such as Home's Needs action and Medical; the picture beside the text is optional. */
 export function InlineEmptyState({
   illustration,
   title,
@@ -50,7 +50,7 @@ export function InlineEmptyState({
     <div className="flex items-center gap-4">
       {illustration && <EmptyStateIllustration name={illustration} className="h-20" />}
       <div>
-        <p className="font-display font-semibold text-navy">{title}</p>
+        <p className="font-display font-semibold text-brand">{title}</p>
         <p className="text-sm text-muted-foreground">{text}</p>
       </div>
     </div>
@@ -74,7 +74,7 @@ export default function EmptyState({
   return (
     <Card className="items-center px-4 py-10 text-center">
       {illustration && <EmptyStateIllustration name={illustration} className="mb-1" />}
-      <p className="font-display text-lg font-semibold text-navy">{title}</p>
+      <p className="font-display text-lg font-semibold text-brand">{title}</p>
       {children}
     </Card>
   );

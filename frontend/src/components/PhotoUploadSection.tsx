@@ -101,7 +101,7 @@ function QueuedThumb({
         <div className="mt-1">
           <button
             type="button"
-            className="text-xs text-blue hover:underline"
+            className="text-xs text-action hover:underline"
             onClick={() => setEditingTags((v) => !v)}
           >
             {photo.catIds.length > 0 ? `${photo.catIds.length} tagged` : "Tag cats"}
@@ -163,7 +163,7 @@ function UploadedThumb({
         {showTagPicker && (
           <button
             type="button"
-            className="shrink-0 text-blue"
+            className="shrink-0 text-action"
             onClick={() => setEditingTags((v) => !v)}
             aria-label="Edit tags"
           >

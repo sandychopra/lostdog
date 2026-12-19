@@ -233,7 +233,7 @@ export default function UsersPage() {
         </div>
       </div>
       {notice && (
-        <p role="status" className="mb-4 rounded-md bg-muted px-3 py-2 text-sm text-navy">
+        <p role="status" className="mb-4 rounded-md bg-muted px-3 py-2 text-sm text-brand">
           {notice}
         </p>
       )}
@@ -320,7 +320,7 @@ export default function UsersPage() {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              // Not destructive, so the normal navy button rather than the red default.
+              // Not destructive, so the normal brand button rather than the red default.
               className={buttonVariants()}
               onClick={(e) => {
                 // Stay open until the request succeeds, so a failure can be shown.
@@ -358,7 +358,7 @@ export default function UsersPage() {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              // Not destructive, so the normal navy button rather than the red default.
+              // Not destructive, so the normal brand button rather than the red default.
               className={buttonVariants()}
               onClick={(e) => {
                 // Stay open until the request succeeds, so a failure can be shown.
