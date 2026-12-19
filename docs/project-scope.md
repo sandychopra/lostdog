@@ -199,15 +199,19 @@ One shared deployment and database serves every organization and location, with 
 
 ## Design / Branding
 
-The app's visual design mirrors the Lost Dog & Cat Rescue Foundation website (lostdogrescue.org) for brand consistency. This means adopting the site's color palette, typography, and button styling in the app's own mobile-first, responsive UI (phone and computer) — not a literal clone of the marketing site's layout or imagery, since the app is a utilitarian internal tool (shift reports, roster, checklists) rather than a public-facing page.
+Biscuits has its own visual identity, shared by every organization that uses it. It started out mirroring the Lost Dog & Cat Rescue Foundation website (navy and gold), but once one deployment served many rescues the app moved to its own palette ("pine and rose", Dec 2026) so it doesn't wear one rescue's colors. It's a mobile-first, responsive UI (phone and computer) for a utilitarian internal tool (shift reports, roster, checklists), not a public-facing page.
 
-- **Colors**: navy (`#001F70`, headings/nav), blue (`#0C4AC5`, primary buttons/links), cream/off-white (`#F6F5F4`, background), gray (`#62646A`, body text), plus the site's gold/yellow as an accent color (underlines, highlights, badges).
-- **Typography**: League Spartan (Google Font), matching the site's font throughout.
-- **Buttons**: fully rounded pill shape, matching the site's button style.
-- **Per organization**: the app is named Biscuits for everyone. Each organization's logo (uploaded by the super admin) and the active location's name show in the banner; the colors and fonts below are shared by all organizations.
-- **Logo**: the app header reuses the organization's actual logo/wordmark (the navy shield mark) rather than a generic app icon. This needs the source logo asset from the organization, using their standard mark rather than the site's "25 years" anniversary ribbon variant, since that's tied to a specific anniversary and not evergreen.
-
-This is a design decision only for now — actual theme/CSS implementation happens once feature UI work begins; the current code is still the Phase 0 skeleton with no feature UI built yet (see `CLAUDE.md`).
+- **Colors**, taken from the Biscuits logo:
+  - Pine (`#123D3A`): the banner, headings, and the logo tile.
+  - Teal (`#0E6E66`): primary buttons and links.
+  - Rose (`#DD5F7E`): the logo's heart and the banner's bottom rule only. Never used for errors or status.
+  - Gold (`#F0B429`, with a pale gold-wash `#FFF6DC`): means "needs attention" and nothing else (open cards, kennels needing a reset, counts of open things).
+  - Cream (`#FBF4E6`), plus a pale green-grey page background (`#EDF3F1`) that white cards sit on, and dark green-grey body text (`#1D2B2A`).
+  - Errors use a separate red (`#B8321F`), distinct from rose.
+- **Typography**: League Spartan for headings and kennel numbers; Atkinson Hyperlegible for body text, chosen for readability on phones.
+- **Buttons**: fully rounded pill shape.
+- **Logo**: the Biscuits house-and-cat mark (a pine tile, cream house, pine cat silhouette in the doorway, rose heart). The app icons and the banner mark come from it; a simplified version with a bolder face (thicker eyes, no mouth) is used for the favicon and the smallest icon, since the full face's thin lines disappear below about 32px.
+- **Per organization**: the app is named Biscuits for everyone, with the same colors and fonts. Each organization's own logo (uploaded by the super admin) shows in the banner beside the active location's name.
 
 ## Out of scope for MVP (backlog)
 
